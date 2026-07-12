@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>FitnessKind</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Die zwei durchgezogenen Trennlinien -->
+<div class="line top-line"></div>
+<div class="line bottom-line"></div>
+
+<!-- Burger-Menü (Einstellungen) -->
+<div class="settings-trigger" id="openMenu">
+    <span></span>
+    <span></span>
+    <span></span>
+</div>
+
+<!-- Profilbild (oben rechts, erscheint nach Login) -->
+<div class="profile-trigger" id="openProfile" style="display: none;">
+    <img id="profileImage" src="https://via.placeholder.com/50/gray/white?text=User" alt="Profil">
+</div>
+
+<!-- FitnessKind Überschrift -->
+<h1 class="brand-title">FitnessKind</h1>
+
+<!-- Login Bereich -->
+<div class="view-container" id="loginArea">
+    <div class="login-box">
+        <input type="text" id="usernameInput" placeholder="Nutzername">
+        <input type="password" id="passwordInput" placeholder="Passwort">
+        <button class="login-btn" id="loginBtn">Jetzt einloggen</button>
+    </div>
+</div>
+
+<!-- Homescreen -->
+<div class="view-container" id="homeScreen" style="display: none;">
+
+    <!-- Sub-Nav für Studios verwalten (erscheint unter der oberen Trennlinie) -->
+    <div id="studioSubNav" class="sub-nav" style="display: none;">
+        <div class="studio-list-container">
+            <div id="studioList" class="studio-list">
+                <!-- Dynamisch gefüllt via script.js -->
+            </div>
+        </div>
+        <div class="sub-tabs-wrapper">
+            <div class="sub-tabs">
+                <span class="sub-tab active" data-sub="checkins">Check-Ins</span>
+                <span class="sub-tab" data-sub="kurse">Kurse</span>
+                <span class="sub-tab" data-sub="mitarbeiter">Mitarbeiter</span>
+                <span class="sub-tab" data-sub="mitglieder">Mitglieder</span>
+                <span class="sub-tab" data-sub="service">Service Anfragen</span>
+                <span class="sub-tab" data-sub="chats">Service Chats</span>
+            </div>
+            <div class="refresh-container">
+                <button id="refreshBtn" class="refresh-circle-btn">
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                        <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zentraler Inhaltsbereich -->
+    <div class="content-area" id="contentArea">
+        <div id="mainContentPlaceholder">Bitte wählen Sie ein Thema aus dem rechten Menü.</div>
+    </div>
+
+    <!-- Dauerhaftes Menü rechts (Main) -->
+    <div class="right-menu">
+        <div class="right-menu-item active" data-target="dashboard">Dashboard Themen</div>
+        <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
+        <div class="right-menu-item" data-target="studios">Studios verwalten</div>
+        <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
+        <div class="right-menu-item" data-target="bankverbindung">Bankverbindung</div>
+    </div>
+</div>
+
+<!-- Einstellungs-Menü (von links) -->
+<div class="side-menu" id="sideMenu">
+    <div class="side-menu-content">
+        <h2>Einstellungen</h2>
+        <div class="menu-item">
+            <span>Erscheinungsbild</span>
+            <select id="themeSelect">
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+            </select>
+        </div>
+        <div class="menu-item">Hilfe & Informationen</div>
+        <button class="close-btn" id="closeMenu">Schließen</button>
+    </div>
+</div>
+
+<!-- Profil-Menü (von links) -->
+<div class="side-menu" id="profileMenu">
+    <div class="side-menu-content">
+        <h2 id="profileUsernameDisplay">Nutzername</h2>
+        <div class="menu-item">
+            <span>Angemeldet bleiben</span>
+            <label class="switch">
+                <input type="checkbox" id="stayLoggedInToggle">
+                <span class="slider round"></span>
+            </label>
+        </div>
+        <div class="menu-item logout-item" id="logoutBtn">
+            <span>Abmelden</span>
+        </div>
+        <button class="close-btn" id="closeProfile">Schließen</button>
+    </div>
+</div>
+
+<!-- Kamera Modal / Foto ändern Toast -->
+<div id="cameraModal" class="modal-overlay" style="display: none;">
+    <div class="camera-toast">
+        <div class="camera-squares">
+            <div id="cameraPreview" class="square gray">
+                <video id="videoStream" autoplay playsinline style="display: none;"></video>
+                <canvas id="captureCanvas" style="display: none;"></canvas>
+            </div>
+            <div id="currentPicSquare" class="square">
+                <img id="currentProfilePic" src="" alt="Aktuell">
+            </div>
+        </div>
+
+        <div class="camera-info">
+            <div id="cameraStatus">Kamera wird geprüft...</div>
+            <button id="takePicBtn" class="login-btn">Neues Bild aufnehmen</button>
+        </div>
+
+        <button class="close-btn" id="closeCameraModal">Schließen</button>
+    </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
