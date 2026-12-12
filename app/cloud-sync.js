@@ -447,6 +447,22 @@
       return trackUnsub(unsub);
     },
 
+    subscribeAllUsers(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("users").onSnapshot(
+        snap => {
+          const list = [];
+          snap.forEach(doc => {
+            const u = mapFirestoreUser(doc.id, doc.data());
+            if (u) list.push(u);
+          });
+          onUpdate(list);
+        },
+        err => console.warn("all users listener:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
     async registerUser({ firstName, lastName, email, displayName, password, isMember, contract }) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const saveUsername = displayName.replace(/\s+/g, "").toLowerCase();

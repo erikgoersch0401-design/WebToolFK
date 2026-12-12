@@ -1108,3 +1108,166 @@ input:checked + .slider:before {
     position: relative;
     z-index: 1001;
 }
+
+/* Wizard Styles */
+.wizard-container {
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+}
+
+.wizard-progress-container {
+    width: 100%;
+    height: 8px;
+    background: #eee;
+    border-radius: 4px;
+    margin-bottom: 20px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.wizard-progress-bar {
+    height: 100%;
+    background: red;
+    transition: width 0.3s;
+}
+
+.wizard-step-title {
+    color: red;
+    margin-bottom: 20px;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+}
+
+.wizard-content {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 10px;
+    margin-bottom: 20px;
+}
+
+.wizard-footer {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    border-top: 1px solid #eee;
+    flex-shrink: 0;
+}
+
+.dark-mode .wizard-footer { border-top-color: #444; }
+
+.contract-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.contract-card {
+    border: 2px solid #eee;
+    border-radius: 12px;
+    padding: 20px;
+    cursor: pointer;
+    transition: 0.2s;
+    display: flex;
+    flex-direction: column;
+    background: white;
+}
+
+.dark-mode .contract-card { background: #333; border-color: #444; }
+
+.contract-card:hover {
+    border-color: rgba(255, 0, 0, 0.3);
+    transform: translateY(-5px);
+}
+
+.contract-card.selected {
+    border-color: red;
+    background: rgba(255, 0, 0, 0.05);
+}
+
+.contract-card h3 {
+    margin: 0 0 10px 0;
+    color: red;
+}
+
+.contract-card .price {
+    font-size: 1.4rem;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+.contract-card .details {
+    font-size: 0.85rem;
+    color: #666;
+    white-space: pre-line;
+    line-height: 1.4;
+}
+
+.dark-mode .contract-card .details { color: #ccc; }
+
+.wizard-input-group {
+    margin-bottom: 20px;
+}
+
+.wizard-input-group label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.wizard-input-group input, .wizard-input-group select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 1rem;
+    background: transparent;
+    color: inherit;
+}
+
+.dark-mode .wizard-input-group input, .dark-mode .wizard-input-group select { border-color: #555; }
+
+.wizard-input-group input:focus {
+    border-color: red;
+    outline: none;
+}
+
+.summary-section {
+    margin-bottom: 25px;
+    padding: 15px;
+    border: 1px solid #eee;
+    border-radius: 8px;
+}
+
+.dark-mode .summary-section { border-color: #444; }
+
+.summary-section h4 {
+    margin: 0 0 10px 0;
+    color: red;
+    border-bottom: 1px solid rgba(255,0,0,0.2);
+    padding-bottom: 5px;
+}
+
+.summary-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    font-size: 0.9rem;
+}
+
+.summary-label { color: #888; }
+
+.profile-pic-preview-large {
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    border: 4px solid red;
+    object-fit: cover;
+    margin: 0 auto 20px auto;
+    display: block;
+}

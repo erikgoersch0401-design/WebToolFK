@@ -22,77 +22,21 @@ let memberFilterCategory = "username";
 let contractTopCategory = 'Mitglieder';
 let contractStatusCategory = 'Aktiv';
 
-// Cloud Konfiguration & Berechtigte Nutzer (API-Key kommt ausschließlich aus cloud-config.local.js / sicherem Speicher)
+// Cloud Konfiguration & Berechtigte Nutzer
 const CLOUD_KEY = (window.FITNESSKIND_CLOUD_CONFIG && window.FITNESSKIND_CLOUD_CONFIG.apiKey) || "";
 const AUTHORIZED_USERS = ["FitnessKind Admin", "ErikGörsch12"];
 
-// Zentrale Nutzerliste (Simuliert die Cloud-Daten)
-let ALL_MEMBERS = JSON.parse(localStorage.getItem('ALL_MEMBERS')) || [
-    {
-        added: "15.01.2023",
-        contract: "Gold-Abo",
-        username: "Max Mustermann",
-        openPayments: "0,00 €",
-        studio: "Bergheim",
-        favStudio: "Bergheim",
-        lastCheckIn: "27.10.2023 14:20",
-        img: "https://i.pravatar.cc/150?u=max",
-        startDate: "01.01.2023",
-        earliestTermination: "31.12.2023",
-        termStatus: "Aktiv",
-        termReason: ""
-    },
-    {
-        added: "20.02.2023",
-        contract: "Basis",
-        username: "Anna Schmidt",
-        openPayments: "15,00 €",
-        studio: "Euskirchen",
-        favStudio: "Euskirchen",
-        lastCheckIn: "26.10.2023 09:15",
-        img: "https://i.pravatar.cc/150?u=anna",
-        startDate: "01.03.2023",
-        earliestTermination: "28.02.2024",
-        termStatus: "Aktiv",
-        termReason: ""
-    },
-    {
-        added: "10.05.2023",
-        contract: "Platin",
-        username: "Erik Görsch",
-        openPayments: "0,00 €",
-        studio: "Koblenz",
-        favStudio: "Koblenz",
-        lastCheckIn: "27.10.2023 18:45",
-        img: "https://i.pravatar.cc/150?u=erik",
-        startDate: "01.06.2023",
-        earliestTermination: "31.05.2024",
-        termStatus: "Aktiv",
-        termReason: ""
-    }
-];
+let currentUser = null;
+
+// Zentrale Nutzerliste (Wird aus der Cloud synchronisiert)
+let ALL_MEMBERS = [];
 
 const CONTRACT_TYPES = ["Basis", "Silber", "Gold-Abo", "Platin", "Premium"];
 const STATUS_TYPES = ["Aktiv", "Gekündigt", "Stillgelegt"];
 
-// Mock-Chats
-let ALL_CHATS = JSON.parse(localStorage.getItem('ALL_CHATS')) || [
-    { id: "c1", username: "Max Mustermann", lastMessage: "Hallo, mein Schrank klemmt.", time: "10:30", studio: "Bergheim", status: "open", created: "27.10.2023", messageCount: 3 },
-    { id: "c2", username: "Anna Schmidt", lastMessage: "Danke für die Hilfe!", time: "09:45", studio: "Euskirchen", status: "closed", created: "26.10.2023", messageCount: 5 },
-    { id: "c3", username: "Erik Görsch", lastMessage: "Wann startet der HIIT Kurs?", time: "Gestern", studio: "Koblenz", status: "open", created: "25.10.2023", messageCount: 2 }
-];
-
-let CHAT_MESSAGES = JSON.parse(localStorage.getItem('CHAT_MESSAGES')) || {
-    "c1": [
-        { sender: "User", text: "Hallo, mein Schrank klemmt.", time: "10:20", date: "27.10.2023" },
-        { sender: "Support", text: "Welche Nummer hat der Schrank?", time: "10:25", date: "27.10.2023" },
-        { sender: "User", text: "Die 124 in der Herrenumkleide.", time: "10:30", date: "27.10.2023" }
-    ],
-    "c3": [
-        { sender: "User", text: "Wann startet der HIIT Kurs?", time: "18:00", date: "25.10.2023" },
-        { sender: "Support", text: "Morgen um 10:30 Uhr.", time: "18:05", date: "25.10.2023" }
-    ]
-};
+// Cloud-Chats
+let ALL_CHATS = [];
+let CHAT_MESSAGES = {};
 
 // Mock-Buchungen
 let MOCK_BOOKINGS = JSON.parse(localStorage.getItem('MOCK_BOOKINGS')) || {
@@ -199,28 +143,100 @@ openProfile.addEventListener('click', (e) => {
 });
 
 // 3: Login Logik
-function performLogin() {
+async function performLogin() {
     const user = usernameInput.value.trim();
+    const pw = passwordInput.value.trim();
 
-    // Suche nach dem Nutzer (Case-Insensitive)
-    const isAuthorized = AUTHORIZED_USERS.some(u => u.toLowerCase() === user.toLowerCase());
+    if (!user || !pw) {
+        alert("Bitte Nutzername und Passwort eingeben.");
+        return;
+    }
 
-    if (isAuthorized) {
-        if (stayLoggedInToggle && stayLoggedInToggle.checked) {
-            localStorage.setItem('stayLoggedInUser', user);
+    try {
+        const result = await window.FKCloud.loginUser(user, pw);
+        if (result.ok) {
+            const cloudUser = result.user;
+            const isAuthorized = cloudUser.isAdmin || AUTHORIZED_USERS.some(u => u.toLowerCase() === cloudUser.view_username.toLowerCase());
+
+            if (isAuthorized) {
+                currentUser = cloudUser;
+                if (stayLoggedInToggle && stayLoggedInToggle.checked) {
+                    localStorage.setItem('stayLoggedInUser', user);
+                }
+
+                const profileDisplay = document.getElementById('profileUsernameDisplay');
+                if (profileDisplay) profileDisplay.textContent = cloudUser.view_username;
+
+                const profileImg = document.getElementById('profileImage');
+                if (profileImg && cloudUser.profilePicUrl && cloudUser.profilePicUrl !== 'default') {
+                    profileImg.src = cloudUser.profilePicUrl;
+                }
+
+                loginArea.style.display = 'none';
+                homeScreen.style.display = 'block';
+                openProfile.style.display = 'block';
+
+                showView('dashboard');
+                initStudios();
+                startCloudSubscriptions();
+            } else {
+                alert("Zugriff verweigert: Dieser Nutzer ist kein Administrator.");
+            }
+        } else {
+            alert("Login fehlgeschlagen: " + (result.reason === 'not_found' ? "Nutzer nicht gefunden" : "Falsches Passwort"));
         }
+    } catch (e) {
+        alert("Cloud-Fehler: " + e.message);
+    }
+}
 
-        const profileDisplay = document.getElementById('profileUsernameDisplay');
-        if (profileDisplay) profileDisplay.textContent = user;
+function startCloudSubscriptions() {
+    // 1. Alle Mitglieder / Nutzer abonnieren
+    window.FKCloud.subscribeAllUsers((users) => {
+        ALL_MEMBERS = users.map(u => ({
+            ...u,
+            username: u.view_username,
+            added: u.memberSince || "—",
+            contract: u.contract || "Kein Vertrag",
+            openPayments: "0,00 €",
+            studio: u.favStudio || "Bergheim",
+            img: (u.profilePicUrl && u.profilePicUrl !== 'default') ? u.profilePicUrl : `https://i.pravatar.cc/150?u=${u.uid}`,
+            termStatus: u.isMember ? 'Aktiv' : (u.isGuest ? 'Gast' : 'Interessent'),
+            lastCheckIn: u.lastCheckIn ? window.FKCloud.formatDateTime(u.lastCheckIn) : "—"
+        }));
 
-        loginArea.style.display = 'none';
-        homeScreen.style.display = 'block';
-        openProfile.style.display = 'block';
+        refreshActiveViews();
+    });
 
-        showView('dashboard');
-        initStudios();
-    } else {
-        alert("Zugriff verweigert: Dieser Nutzer ist nicht berechtigt.");
+    // 2. Service Chats abonnieren
+    if (currentUser) {
+        window.FKCloud.subscribeDirectChats(currentUser.uid, (chats) => {
+            ALL_CHATS = chats.map(c => ({
+                id: c.id,
+                username: c.title,
+                targetUid: c.targetUid,
+                targetUser: c.targetUser,
+                lastMessage: c.lastMessage,
+                time: c.lastTime,
+                studio: c.targetUser?.favStudio || "Unbekannt",
+                status: c.unread > 0 ? "open" : "closed", // Vereinfachte Logik für WebTool
+                created: window.FKCloud.formatTimeShort(c.timestamp),
+                messageCount: "?" // Firestore liefert dies nicht direkt im Summary
+            }));
+            refreshActiveViews();
+        });
+    }
+}
+
+function refreshActiveViews() {
+    const activeView = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
+    if (activeView === 'dashboard') renderDashboard();
+    if (activeView === 'daten') renderDataSummary();
+
+    if (activeView === 'studios') {
+        const activeSubTab = document.querySelector('.sub-tab.active')?.getAttribute('data-sub');
+        if (activeSubTab === 'mitglieder') renderMembers(selectedStudios);
+        if (activeSubTab === 'chats') renderServiceChats(selectedStudios);
     }
 }
 
@@ -353,29 +369,45 @@ window.showView = function(target) {
 }
 
 function renderDashboard() {
+    const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const checkInsToday = ALL_MEMBERS.filter(m => m.lastCheckIn && m.lastCheckIn.includes(today)).length;
+
+    // Einfache Logik für "Neue Mitglieder diesen Monat"
+    const currentMonth = new Date().getMonth();
+    const currentYear = new Date().getFullYear();
+    const newMembersThisMonth = ALL_MEMBERS.filter(m => {
+        if (!m.memberSince) return false;
+        // Erwartet "DD. MMMM YY" oder ähnliches von window.FKCloud.formatMemberSince
+        // Da wir es in script.js mapen: added: u.memberSince || "—"
+        // Vereinfachte Prüfung:
+        return m.added.includes(new Date().toLocaleDateString('de-DE', { month: 'long' }));
+    }).length;
+
+    const unreadChats = ALL_CHATS.filter(c => c.unread > 0).length;
+
     placeholderText.innerHTML = `
         <div class="dashboard-view">
             <h2 style="color: red; margin-bottom: 30px; text-align: left;">Dashboard Themen</h2>
             <div class="dashboard-grid">
                 <div class="dash-card">
                     <div class="user-info-label">Check-Ins Heute</div>
-                    <div class="dash-value">${ALL_MEMBERS.length + 12}</div>
-                    <div style="color: green; font-size: 0.8rem;">↑ 12% vs. gestern</div>
+                    <div class="dash-value">${checkInsToday}</div>
+                    <div style="color: #666; font-size: 0.8rem;">Live aus der Cloud</div>
                 </div>
                 <div class="dash-card">
                     <div class="user-info-label">Neue Mitglieder (Monat)</div>
-                    <div class="dash-value">42</div>
-                    <div style="color: green; font-size: 0.8rem;">↑ 5% vs. Vormonat</div>
+                    <div class="dash-value">${newMembersThisMonth}</div>
+                    <div style="color: green; font-size: 0.8rem;">Aktueller Monat</div>
                 </div>
                 <div class="dash-card">
                     <div class="user-info-label">Offene Service Anfragen</div>
                     <div class="dash-value">${ALL_SERVICE_REQUESTS.filter(r => r.status !== 'Abgeschlossen').length}</div>
-                    <div style="color: red; font-size: 0.8rem;">3 Dringend</div>
+                    <div style="color: red; font-size: 0.8rem;">Aktion erforderlich</div>
                 </div>
                 <div class="dash-card">
-                    <div class="user-info-label">Aktive Chats</div>
-                    <div class="dash-value">${ALL_CHATS.filter(c => c.status === 'open').length}</div>
-                    <div style="color: #666; font-size: 0.8rem;">Durchschn. Antwortzeit: 4 Min.</div>
+                    <div class="user-info-label">Ungelesene Chats</div>
+                    <div class="dash-value">${unreadChats}</div>
+                    <div style="color: ${unreadChats > 0 ? 'red' : '#666'}; font-size: 0.8rem;">${unreadChats > 0 ? 'Neue Nachrichten!' : 'Alles gelesen'}</div>
                 </div>
             </div>
 
@@ -491,7 +523,7 @@ function updateStudioView() {
 
 function renderCheckIns(studios) {
     if (checkInMode === 'aktuell') {
-        const filtered = ALL_MEMBERS.filter(m => studios.length === 0 || studios.includes(m.studio));
+        const filtered = ALL_MEMBERS.filter(m => (studios.length === 0 || studios.includes(m.studio)) && m.isOnline);
         placeholderText.innerHTML = `
             <div class="checkins-view">
                 <div class="view-toggle-buttons">
@@ -500,13 +532,13 @@ function renderCheckIns(studios) {
                 </div>
                 <div class="user-grid">
                     ${filtered.map(m => `
-                        <div class="user-card" onclick="showUserDetails('${m.username}')">
+                        <div class="user-card" onclick="showUserDetails('${m.uid}')">
                             <img src="${m.img}" alt="${m.username}">
                             <div class="user-name">${m.username}</div>
-                            <div class="user-time">${m.lastCheckIn.split(' ')[1]}</div>
+                            <div class="user-time">${m.lastCheckIn.includes('·') ? m.lastCheckIn.split('·')[1].trim() : m.lastCheckIn}</div>
                         </div>
                     `).join('')}
-                    ${filtered.length === 0 ? '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #888;">Keine Mitglieder aktuell im Studio.</div>' : ''}
+                    ${filtered.length === 0 ? '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #888;">Keine Mitglieder aktuell online/im Studio.</div>' : ''}
                 </div>
             </div>
         `;
@@ -611,7 +643,7 @@ function renderMembers(studios) {
                     </thead>
                     <tbody>
                         ${filtered.map(m => `
-                            <tr onclick="showUserDetails('${m.username}')" style="cursor:pointer;">
+                            <tr onclick="showUserDetails('${m.uid}')" style="cursor:pointer;">
                                 <td><strong>${m.username}</strong><br><small>Hinzugefügt: ${m.added}</small></td>
                                 <td>${m.studio}</td>
                                 <td>${m.contract}</td>
@@ -625,36 +657,371 @@ function renderMembers(studios) {
     `;
 }
 
-window.showAddMemberForm = function() {
+let joinWizardData = {};
+
+window.showJoinWizard = function(step = 0) {
+    if (step === 0) joinWizardData = { step: 0 };
+    else joinWizardData.step = step;
+
+    const progress = ((step + 1) / 10) * 100;
+
+    let stepHtml = '';
+    let footerHtml = `
+        <div class="wizard-footer">
+            ${step > 0 ? `<button class="toggle-btn" onclick="showJoinWizard(${step - 1})">Zurück</button>` : '<div></div>'}
+            ${step < 9 ? `<button class="toggle-btn active" onclick="saveWizardStep(${step})">Weiter</button>` : `<button class="toggle-btn active" style="background:green; border-color:green;" onclick="submitJoinProcess()">Mitgliedschaft abschließen</button>`}
+        </div>
+    `;
+
+    switch(step) {
+        case 0: // Membership Selection
+            const activeContracts = ALL_CONTRACTS.filter(c => c.status === 'Aktiv');
+            stepHtml = `
+                <div class="contract-card-grid">
+                    ${activeContracts.map(c => `
+                        <div class="contract-card ${joinWizardData.contractName === c.name ? 'selected' : ''}" onclick="selectWizardContract('${c.name}')">
+                            <h3>${c.name}</h3>
+                            <div class="price">${c.monthly} € / Monat</div>
+                            <div class="details">${c.leistungen}</div>
+                            <div style="margin-top:auto; font-size:0.8rem; color:red;">MLVZ: ${c.term} Monate</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            break;
+        case 1: // Personal Data
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Vorname</label>
+                    <input type="text" id="wizFirst" value="${joinWizardData.firstName || ''}" placeholder="Max">
+                </div>
+                <div class="wizard-input-group">
+                    <label>Nachname</label>
+                    <input type="text" id="wizLast" value="${joinWizardData.lastName || ''}" placeholder="Mustermann">
+                </div>
+                <div class="wizard-input-group">
+                    <label>Heimatstudio</label>
+                    <select id="wizStudio">
+                        ${STUDIOS.map(s => `<option value="${s}" ${joinWizardData.studio === s ? 'selected' : ''}>${s}</option>`).join('')}
+                    </select>
+                </div>
+            `;
+            break;
+        case 2: // DOB (Minor logic)
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Geburtsdatum</label>
+                    <input type="text" id="wizDob" value="${joinWizardData.dob || ''}" placeholder="tt.mm.jjjj" oninput="formatDateInput(event, this)" onchange="checkWizAge(this.value)">
+                </div>
+                <div id="guardianSection" style="display: ${joinWizardData.isMinor ? 'block' : 'none'}; border: 1px dashed red; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                    <h4 style="margin-top:0; color:red;">Erziehungsberechtigter (Minderjährig)</h4>
+                    <div class="wizard-input-group">
+                        <label>Name des Erziehungsberechtigten</label>
+                        <input type="text" id="wizGuardianName" value="${joinWizardData.guardianName || ''}" placeholder="Vorname Nachname">
+                    </div>
+                </div>
+            `;
+            break;
+        case 3: // Gender
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Geschlecht</label>
+                    <select id="wizGender">
+                        <option value="männlich" ${joinWizardData.gender === 'männlich' ? 'selected' : ''}>männlich</option>
+                        <option value="weiblich" ${joinWizardData.gender === 'weiblich' ? 'selected' : ''}>weiblich</option>
+                        <option value="divers" ${joinWizardData.gender === 'divers' ? 'selected' : ''}>divers</option>
+                    </select>
+                </div>
+            `;
+            break;
+        case 4: // Address
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Straße + Nr.</label>
+                    <input type="text" id="wizStreet" value="${joinWizardData.street || ''}" placeholder="Musterstraße 123">
+                </div>
+                <div style="display:flex; gap:15px;">
+                    <div class="wizard-input-group" style="flex:1;">
+                        <label>PLZ</label>
+                        <input type="text" id="wizZip" value="${joinWizardData.zip || ''}" maxlength="5" placeholder="12345">
+                    </div>
+                    <div class="wizard-input-group" style="flex:2;">
+                        <label>Stadt</label>
+                        <input type="text" id="wizCity" value="${joinWizardData.city || ''}" placeholder="Musterstadt">
+                    </div>
+                </div>
+            `;
+            break;
+        case 5: // Contact
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>E-Mail Adresse</label>
+                    <input type="email" id="wizEmail" value="${joinWizardData.email || ''}" placeholder="name@beispiel.de">
+                </div>
+                <div class="wizard-input-group">
+                    <label>Mobiltelefon</label>
+                    <input type="text" id="wizMobile" value="${joinWizardData.mobile || ''}" placeholder="0170 1234567">
+                </div>
+            `;
+            break;
+        case 6: // Bank Details
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Kontoinhaber</label>
+                    <input type="text" id="wizBankHolder" value="${joinWizardData.bankHolder || (joinWizardData.firstName + ' ' + joinWizardData.lastName)}" placeholder="Name des Inhabers">
+                </div>
+                <div class="wizard-input-group">
+                    <label>IBAN</label>
+                    <input type="text" id="wizIban" value="${joinWizardData.iban || ''}" placeholder="DE00 0000 ..." oninput="formatIban(this)">
+                </div>
+                <div class="wizard-input-group">
+                    <label>BIC (optional)</label>
+                    <input type="text" id="wizBic" value="${joinWizardData.bic || ''}" placeholder="XXXXXXXX">
+                </div>
+            `;
+            break;
+        case 7: // Profile Picture
+            stepHtml = `
+                <div style="text-align:center;">
+                    <img id="wizProfilePreview" src="${joinWizardData.profilePic || 'https://via.placeholder.com/200?text=Kein+Foto'}" class="profile-pic-preview-large">
+                    <button class="toggle-btn active" onclick="openWizCamera()">Foto aufnehmen</button>
+                    <p style="margin-top:15px; color:#666; font-size:0.9rem;">Ein Profilbild hilft uns bei der Identifikation im Studio.</p>
+                </div>
+            `;
+            break;
+        case 8: // Security (Password)
+            stepHtml = `
+                <div class="wizard-input-group">
+                    <label>Passwort festlegen</label>
+                    <input type="password" id="wizPassword" placeholder="Mind. 6 Zeichen">
+                </div>
+                <div class="wizard-input-group">
+                    <label>Passwort wiederholen</label>
+                    <input type="password" id="wizPasswordConfirm" placeholder="Bestätigung">
+                </div>
+            `;
+            break;
+        case 9: // Summary & Legal
+            stepHtml = `
+                <div class="summary-section">
+                    <h4>Gewählte Mitgliedschaft</h4>
+                    <div class="summary-row"><span class="summary-label">Vertrag:</span> <span>${joinWizardData.contractName}</span></div>
+                </div>
+                <div class="summary-section">
+                    <h4>Persönliche Daten</h4>
+                    <div class="summary-row"><span class="summary-label">Name:</span> <span>${joinWizardData.firstName} ${joinWizardData.lastName}</span></div>
+                    <div class="summary-row"><span class="summary-label">Geburtstag:</span> <span>${joinWizardData.dob} ${joinWizardData.isMinor ? '(Minderjährig)' : ''}</span></div>
+                    <div class="summary-row"><span class="summary-label">Anschrift:</span> <span>${joinWizardData.street}, ${joinWizardData.zip} ${joinWizardData.city}</span></div>
+                </div>
+                <div style="margin-top:20px;">
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer;">
+                        <input type="checkbox" id="wizLegal">
+                        <span>Ich akzeptiere die AGB und die Datenschutzerklärung.</span>
+                    </label>
+                </div>
+            `;
+            break;
+    }
+
     placeholderText.innerHTML = `
-        <div class="add-member-view" style="width:100%; text-align:left; max-width: 600px; margin: 0 auto;">
-            <button class="back-btn" onclick="updateStudioView()">
-                <svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
-                Zurück
-            </button>
-            <h2 style="color:red; margin-bottom:20px;">Neues Mitglied anlegen</h2>
-
-            <table class="member-data-table" style="width:100%; margin-bottom:30px;">
-                <tr><td><strong>Vorname</strong></td><td><input type="text" id="addMemberFirst" placeholder="Max"></td></tr>
-                <tr><td><strong>Nachname</strong></td><td><input type="text" id="addMemberLast" placeholder="Mustermann"></td></tr>
-                <tr><td><strong>Studio</strong></td><td>
-                    <select id="addMemberStudio">
-                        ${STUDIOS.map(s => `<option value="${s}">${s}</option>`).join('')}
-                    </select>
-                </td></tr>
-                <tr><td><strong>Vertrag</strong></td><td>
-                    <select id="addMemberContract">
-                        ${ALL_CONTRACTS.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}
-                    </select>
-                </td></tr>
-            </table>
-
-            <button class="login-btn" style="width:100%;" onclick="saveNewMember()">Mitglied speichern</button>
+        <div class="wizard-container">
+            <div class="wizard-progress-container">
+                <div class="wizard-progress-bar" style="width: ${progress}%"></div>
+            </div>
+            <h2 class="wizard-step-title">Schritt ${step + 1} von 10: ${getStepTitle(step)}</h2>
+            <div class="wizard-content">
+                ${stepHtml}
+            </div>
+            ${footerHtml}
         </div>
     `;
 };
 
-window.saveNewMember = function() {
+function getStepTitle(step) {
+    const titles = [
+        "Mitgliedschaft wählen",
+        "Persönliche Daten",
+        "Geburtsdatum",
+        "Geschlecht",
+        "Anschrift",
+        "Kontakt",
+        "Bankverbindung",
+        "Profilbild",
+        "Sicherheit",
+        "Zusammenfassung"
+    ];
+    return titles[step];
+}
+
+window.selectWizardContract = function(name) {
+    joinWizardData.contractName = name;
+    showJoinWizard(0); // Refresh view to show selection
+};
+
+window.checkWizAge = function(dob) {
+    const parts = dob.split('.');
+    if (parts.length === 3) {
+        const birthDate = new Date(parts[2], parts[1] - 1, parts[0]);
+        const today = new Date();
+        let age = today.getFullYear() - birthDate.getFullYear();
+        const m = today.getMonth() - birthDate.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) age--;
+
+        joinWizardData.isMinor = age < 18;
+        const section = document.getElementById('guardianSection');
+        if (section) section.style.display = joinWizardData.isMinor ? 'block' : 'none';
+    }
+};
+
+window.saveWizardStep = function(step) {
+    // Collect data from current step
+    switch(step) {
+        case 0:
+            if (!joinWizardData.contractName) { alert("Bitte wählen Sie einen Vertrag."); return; }
+            break;
+        case 1:
+            joinWizardData.firstName = document.getElementById('wizFirst').value.trim();
+            joinWizardData.lastName = document.getElementById('wizLast').value.trim();
+            joinWizardData.studio = document.getElementById('wizStudio').value;
+            if (!joinWizardData.firstName || !joinWizardData.lastName) { alert("Vor- und Nachname erforderlich."); return; }
+            break;
+        case 2:
+            const dobVal = document.getElementById('wizDob').value.trim();
+            const dobRegex = /^(\d{2})\.(\d{2})\.(\d{4})$/;
+            if (!dobRegex.test(dobVal)) {
+                alert("Bitte geben Sie ein gültiges Geburtsdatum im Format tt.mm.jjjj ein.");
+                return;
+            }
+            joinWizardData.dob = dobVal;
+            checkWizAge(dobVal); // Ensure isMinor is up to date
+            if (joinWizardData.isMinor) {
+                joinWizardData.guardianName = document.getElementById('wizGuardianName').value.trim();
+                if (!joinWizardData.guardianName) { alert("Name des Erziehungsberechtigten erforderlich."); return; }
+            }
+            break;
+        case 3:
+            joinWizardData.gender = document.getElementById('wizGender').value;
+            break;
+        case 4:
+            joinWizardData.street = document.getElementById('wizStreet').value.trim();
+            joinWizardData.zip = document.getElementById('wizZip').value.trim();
+            joinWizardData.city = document.getElementById('wizCity').value.trim();
+            break;
+        case 5:
+            const email = document.getElementById('wizEmail').value.trim();
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+                alert("Bitte geben Sie eine gültige E-Mail-Adresse ein.");
+                return;
+            }
+            joinWizardData.email = email;
+            joinWizardData.mobile = document.getElementById('wizMobile').value.trim();
+            if (!joinWizardData.mobile) { alert("Mobilnummer erforderlich."); return; }
+            break;
+        case 6:
+            joinWizardData.bankHolder = document.getElementById('wizBankHolder').value.trim();
+            joinWizardData.iban = document.getElementById('wizIban').value.trim().replace(/\s+/g, '');
+            joinWizardData.bic = document.getElementById('wizBic').value.trim();
+            if (joinWizardData.iban.length < 15) { alert("Bitte geben Sie eine gültige IBAN ein."); return; }
+            break;
+        case 8:
+            const p1 = document.getElementById('wizPassword').value;
+            const p2 = document.getElementById('wizPasswordConfirm').value;
+
+            if (p1.length < 8) {
+                alert("Das Passwort muss mindestens 8 Zeichen lang sein.");
+                return;
+            }
+
+            const hasUpper = /[A-Z]/.test(p1);
+            const hasLower = /[a-z]/.test(p1);
+            const hasNum = /\d/.test(p1);
+            const hasSpec = /[!@#$%^&*(),.?":{}|<>]/.test(p1);
+
+            if (!(hasUpper && hasLower && (hasNum || hasSpec))) {
+                alert("Passwort-Stärke ungenügend: Bitte verwenden Sie Groß- und Kleinbuchstaben sowie Zahlen oder Sonderzeichen.");
+                return;
+            }
+
+            if (p1 !== p2) {
+                alert("Passwörter stimmen nicht überein.");
+                return;
+            }
+            joinWizardData.password = p1;
+            break;
+    }
+    showJoinWizard(step + 1);
+};
+
+window.formatIban = function(input) {
+    let v = input.value.replace(/\s+/g, '').toUpperCase();
+    let parts = v.match(/.{1,4}/g);
+    input.value = parts ? parts.join(' ') : v;
+};
+
+window.openWizCamera = function() {
+    window.onCameraCaptureCallback = (dataUrl) => {
+        joinWizardData.profilePic = dataUrl;
+        const preview = document.getElementById('wizProfilePreview');
+        if (preview) preview.src = dataUrl;
+    };
+    // Mock user UID for internal camera logic if needed, but we use the callback
+    openCameraModal('WIZARD');
+};
+
+window.submitJoinProcess = async function() {
+    if (!document.getElementById('wizLegal').checked) {
+        alert("Bitte akzeptieren Sie die AGB.");
+        return;
+    }
+
+    try {
+        const displayName = `${joinWizardData.firstName} ${joinWizardData.lastName}`;
+        console.log("Submitting join process for:", displayName);
+
+        const newUser = await window.FKCloud.registerUser({
+            firstName: joinWizardData.firstName,
+            lastName: joinWizardData.lastName,
+            email: joinWizardData.email,
+            displayName: displayName,
+            password: joinWizardData.password,
+            isMember: true,
+            contract: joinWizardData.contractName
+        });
+
+        console.log("User registered with UID:", newUser.uid);
+
+        const profileUpdates = {
+            gender: joinWizardData.gender,
+            birthday: joinWizardData.dob,
+            street: joinWizardData.street,
+            zip: joinWizardData.zip,
+            city: joinWizardData.city,
+            mobile: joinWizardData.mobile,
+            bankHolder: joinWizardData.bankHolder,
+            iban: joinWizardData.iban,
+            bic: joinWizardData.bic,
+            profilePicUrl: joinWizardData.profilePic || 'default',
+            favoriteStudio: joinWizardData.studio,
+            studios: [joinWizardData.studio]
+        };
+
+        if (joinWizardData.isMinor) {
+            profileUpdates.guardianName = joinWizardData.guardianName;
+        }
+
+        console.log("Updating profile with:", profileUpdates);
+        await window.FKCloud.updateUserProfile(newUser.uid, profileUpdates);
+
+        console.log("Profile update successful");
+        alert("Willkommen bei FitnessKind! Die Registrierung war erfolgreich.");
+        showView('dashboard');
+    } catch (e) {
+        alert("Fehler bei der Registrierung: " + e.message);
+    }
+};
+
+window.saveNewMember = async function() {
     const first = document.getElementById('addMemberFirst').value.trim();
     const last = document.getElementById('addMemberLast').value.trim();
     const studio = document.getElementById('addMemberStudio').value;
@@ -665,25 +1032,32 @@ window.saveNewMember = function() {
         return;
     }
 
-    const newMember = {
-        added: new Date().toLocaleDateString('de-DE'),
-        contract: contract,
-        username: `${first} ${last}`,
-        openPayments: "0,00 €",
-        studio: studio,
-        favStudio: studio,
-        lastCheckIn: "-",
-        img: `https://i.pravatar.cc/150?u=${first.toLowerCase()}${Date.now()}`,
-        startDate: new Date().toLocaleDateString('de-DE'),
-        earliestTermination: "-",
-        termStatus: "Aktiv",
-        termReason: ""
-    };
+    try {
+        const displayName = `${first} ${last}`;
+        // Standard-Passwort für neu angelegte Mitglieder (sollte später vom User geändert werden)
+        const tempPassword = "FitnessKind" + Math.floor(1000 + Math.random() * 9000);
 
-    ALL_MEMBERS.push(newMember);
-    saveData();
-    alert(`Mitglied ${newMember.username} wurde angelegt.`);
-    updateStudioView();
+        const newUser = await window.FKCloud.registerUser({
+            firstName: first,
+            lastName: last,
+            email: `${first.toLowerCase()}.${last.toLowerCase()}@fitnesskind-member.de`, // Fallback Email
+            displayName: displayName,
+            password: tempPassword,
+            isMember: true,
+            contract: contract
+        });
+
+        // Wir setzen das Studio manuell, da registerUser es auf Default setzt
+        await window.FKCloud.updateUserProfile(newUser.uid, {
+            favoriteStudio: studio,
+            studios: [studio]
+        });
+
+        alert(`Mitglied ${displayName} wurde angelegt.\nVorläufiges Passwort: ${tempPassword}`);
+        updateStudioView();
+    } catch (e) {
+        alert("Fehler beim Anlegen des Mitglieds: " + e.message);
+    }
 };
 
 function renderKurse(studios) {
@@ -731,6 +1105,10 @@ function renderKurse(studios) {
 window.searchMembers = function(term) {
     memberSearchTerm = term;
     renderMembers(selectedStudios);
+};
+
+window.showAddMemberForm = function() {
+    showJoinWizard(0);
 };
 
 window.formatDateInput = function(e, input) {
@@ -1356,9 +1734,12 @@ window.showBookingManagement = function(username) {
     showUserDetails(username, 'Zahlungen', 'Forderungen');
 };
 
-window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
-    const user = ALL_MEMBERS.find(m => m.username === username);
+window.showUserDetails = function(uidOrUsername, tab = 'Daten', subTab = null) {
+    const user = ALL_MEMBERS.find(m => m.uid === uidOrUsername || m.username === uidOrUsername);
     if (!user) return;
+
+    const username = user.username;
+    const uid = user.uid;
 
     // Initialisiere Mock-Daten falls nicht vorhanden
     if (!MOCK_PAYMENTS[username]) {
@@ -1390,7 +1771,7 @@ window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
         const createEditBox = (val, field, type = 'text', options = null) => {
             let inputHtml = '';
             if (type === 'select' && options) {
-                inputHtml = `<select onchange="updateMemberField('${user.username}', '${field}', this.value)">
+                inputHtml = `<select onchange="updateMemberField('${user.uid}', '${field}', this.value)">
                     ${options.map(opt => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
                 </select>`;
             } else {
@@ -1398,7 +1779,7 @@ window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
                                field === 'email' ? 'oninput="validateEmailInput(this)"' : '';
                 const maxLen = field === 'zip' ? 'maxlength="5"' : '';
 
-                inputHtml = `<input type="text" value="${val}" ${maxLen} ${onInput} onkeydown="handleMemberInputKey(event, '${user.username}', '${field}', this)">`;
+                inputHtml = `<input type="text" value="${val}" ${maxLen} ${onInput} onkeydown="handleMemberInputKey(event, '${user.uid}', '${field}', this)">`;
             }
 
             return `<div class="edit-box"><span class="old-val">${val}</span>${inputHtml}</div>`;
@@ -1428,8 +1809,8 @@ window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
                     <td>${createEditBox(city, 'city')}</td>
                     <td><strong>Geburtsdatum</strong></td>
                     <td>${createEditBox(birthday, 'birthday')}</td>
-                    <td><strong>Telefon (Festnetz)</strong></td>
-                    <td>${createEditBox(phone, 'phone')}</td>
+                    <td><strong>UID (Cloud)</strong></td>
+                    <td><input type="text" value="${uid}" readonly style="background: #f0f0f0; border: none; font-family: monospace; font-size: 0.8rem;"></td>
                 </tr>
                 <tr>
                     <td><strong>Str. + Nr</strong></td>
@@ -1483,20 +1864,20 @@ window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
                 <tr><td><strong>Aktueller Vertrag</strong></td><td>${user.contract}</td></tr>
                 <tr><td><strong>Nutzungsbeginn</strong></td><td>${user.startDate || '01.01.2023'}</td></tr>
                 <tr><td><strong>Kündigungsstatus</strong></td><td>
-                    <select onchange="updateMemberField('${username}', 'termStatus', this.value)">
+                    <select onchange="updateMemberField('${uid}', 'termStatus', this.value)">
                         ${STATUS_TYPES.map(st => `<option value="${st}" ${termStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
                     </select>
                 </td></tr>
                 <tr><td><strong>Frühestmögliche Kündigung</strong></td><td>
                     <div style="display:flex; gap:5px;">
                         <input type="text" id="editTermDate" value="${earliestTermination}" style="width:100px;">
-                        <button class="mini-btn" onclick="saveMemberDate('${username}', 'earliestTermination', 'editTermDate')">OK</button>
+                        <button class="mini-btn" onclick="saveMemberDate('${uid}', 'earliestTermination', 'editTermDate')">OK</button>
                     </div>
                 </td></tr>
                 <tr><td><strong>Kündigungsgrund</strong></td><td>
                     <div style="display:flex; gap:5px;">
                         <input type="text" id="editTermReason" value="${termReason}" placeholder="Grund eingeben">
-                        <button class="mini-btn" onclick="saveMemberDate('${username}', 'termReason', 'editTermReason')">OK</button>
+                        <button class="mini-btn" onclick="saveMemberDate('${uid}', 'termReason', 'editTermReason')">OK</button>
                     </div>
                 </td></tr>
             </table>
@@ -1523,7 +1904,7 @@ window.showUserDetails = function(username, tab = 'Daten', subTab = null) {
 
             ${tab === 'Daten' ? `
             <div class="membership-profile-corner">
-                <img src="${user.img}" alt="Profilbild" onclick="openCameraModal('${username}')">
+                <img src="${user.img}" alt="Profilbild" onclick="openCameraModal('${user.uid}')">
                 <div class="member-profile-name">${user.username}</div>
             </div>
             ` : ''}
@@ -1817,13 +2198,17 @@ function renderServiceChats(studios) {
     `;
 }
 
+let currentChatUnsub = null;
+
 window.showChatHistory = function(chatId) {
     const chat = ALL_CHATS.find(c => c.id === chatId);
-    const messages = CHAT_MESSAGES[chatId] || [];
     if (!chat) return;
 
-    // Gruppierung nach Datum (optional, hier einfach nur visuelle Trennung)
-    let lastDate = "";
+    // Vorheriges Abo beenden
+    if (currentChatUnsub) {
+        currentChatUnsub();
+        currentChatUnsub = null;
+    }
 
     placeholderText.innerHTML = `
         <div class="chat-history-view">
@@ -1832,9 +2217,9 @@ window.showChatHistory = function(chatId) {
                     <svg viewBox="0 0 24 24" width="24" height="24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
                 </button>
                 <div class="user-header-info">
-                    <img src="https://i.pravatar.cc/150?u=${chat.username}" class="chat-avatar" alt="Avatar">
+                    <img src="${chat.avatar === 'default' ? 'https://i.pravatar.cc/150?u=' + chat.username : chat.avatar}" class="chat-avatar" alt="Avatar">
                     <div class="user-text">
-                        <div class="chat-title" onclick="showUserDetails('${chat.username}')" style="cursor:pointer;">${chat.username}</div>
+                        <div class="chat-title" onclick="showUserDetails('${chat.targetUid}')" style="cursor:pointer;">${chat.username}</div>
                         <div class="user-status ${chat.status === 'open' ? 'online' : 'offline'}">${chat.status === 'open' ? 'Online' : 'Geschlossen'}</div>
                     </div>
                 </div>
@@ -1844,22 +2229,7 @@ window.showChatHistory = function(chatId) {
             </div>
             <div class="chat-divider"></div>
             <div class="chat-messages" id="chatMessageContainer">
-                ${messages.map(m => {
-                    const dateStr = m.date || "Heute"; // Falls kein Datum da ist
-                    let dateHeader = "";
-                    if (dateStr !== lastDate) {
-                        dateHeader = `<div class="chat-date-separator"><span>${dateStr}</span></div>`;
-                        lastDate = dateStr;
-                    }
-                    return `
-                        ${dateHeader}
-                        <div class="message ${m.sender === 'Support' ? 'support' : 'user'}">
-                            ${m.isImage ? `<img src="${m.imageUrl}" style="width:100%; border-radius:8px; margin-bottom:5px; border: 1px solid rgba(255,255,255,0.2);">` : ''}
-                            <div class="msg-text">${m.text}</div>
-                            <div class="msg-time">${m.time}</div>
-                        </div>
-                    `;
-                }).join('')}
+                <div style="text-align:center; padding:20px; color:#888;">Lade Nachrichten...</div>
             </div>
             <div class="chat-divider"></div>
             <div class="chat-input-bar">
@@ -1873,71 +2243,64 @@ window.showChatHistory = function(chatId) {
             </div>
         </div>
     `;
-    const container = document.getElementById('chatMessageContainer');
-    if (container) container.scrollTop = container.scrollHeight;
+
+    // Abo für Nachrichten starten
+    currentChatUnsub = window.FKCloud.subscribeChatMessages("direct", chatId, currentUser.uid, currentUser.save_username, (messages) => {
+        const container = document.getElementById('chatMessageContainer');
+        if (!container) return;
+
+        let lastDate = "";
+        container.innerHTML = messages.map(m => {
+            const dateStr = m.date || "Heute";
+            let dateHeader = "";
+            if (dateStr !== lastDate) {
+                dateHeader = `<div class="chat-date-separator"><span>${dateStr}</span></div>`;
+                lastDate = dateStr;
+            }
+            return `
+                ${dateHeader}
+                <div class="message ${m.from === 'me' ? 'support' : 'user'}">
+                    ${m.isImage ? `<img src="${m.imageUrl}" style="width:100%; border-radius:8px; margin-bottom:5px; border: 1px solid rgba(255,255,255,0.2);">` : ''}
+                    <div class="msg-text">${m.text}</div>
+                    <div class="msg-time">${m.time}</div>
+                </div>
+            `;
+        }).join('');
+        container.scrollTop = container.scrollHeight;
+    });
+
+    // Chat als gelesen markieren
+    window.FKCloud.markChatRead("direct", chatId, currentUser.uid);
 };
 
-window.sendChatImage = function(chatId) {
-    const now = new Date();
-    const newMsg = {
-        sender: "Support",
-        text: "📸 Foto von der Reparatur gesendet.",
-        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: now.toLocaleDateString('de-DE'),
-        isImage: true,
-        imageUrl: "https://via.placeholder.com/300x200/gray/white?text=FitnessKind+Service+Foto"
-    };
-
-    if (!CHAT_MESSAGES[chatId]) CHAT_MESSAGES[chatId] = [];
-    CHAT_MESSAGES[chatId].push(newMsg);
-
-    const chat = ALL_CHATS.find(c => c.id === chatId);
-    if (chat) {
-        chat.messageCount++;
-        chat.lastMessage = "📸 Foto gesendet";
-    }
-
-    saveData();
-    showChatHistory(chatId);
-};
-
-window.toggleChatStatus = function(chatId) {
-    const chat = ALL_CHATS.find(c => c.id === chatId);
-    if (chat) {
-        chat.status = chat.status === 'open' ? 'closed' : 'open';
-        saveData();
-        showChatHistory(chatId);
-    }
-};
-
-window.sendChatReply = function(chatId) {
+window.sendChatReply = async function(chatId) {
     const input = document.getElementById('chatReplyInput');
     if (!input || !input.value.trim()) return;
 
-    const now = new Date();
-    const newMsg = {
-        sender: "Support",
-        text: input.value.trim(),
-        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: now.toLocaleDateString('de-DE')
-    };
-
-    if (!CHAT_MESSAGES[chatId]) CHAT_MESSAGES[chatId] = [];
-    CHAT_MESSAGES[chatId].push(newMsg);
-
     const chat = ALL_CHATS.find(c => c.id === chatId);
-    if (chat) {
-        chat.messageCount++;
-        chat.lastMessage = newMsg.text;
-    }
+    if (!chat || !chat.targetUser) return;
 
+    const text = input.value.trim();
     input.value = '';
-    saveData();
-    showChatHistory(chatId);
+
+    try {
+        await window.FKCloud.sendDirectMessage(currentUser, chat.targetUser, text);
+        // UI aktualisiert sich über Subscription
+    } catch (e) {
+        alert("Fehler beim Senden: " + e.message);
+    }
+};
+
+window.sendChatImage = function(chatId) {
+    alert("Bild-Upload wird in dieser Version noch nicht unterstützt. Bitte nutzen Sie Textnachrichten.");
+};
+
+window.toggleChatStatus = function(chatId) {
+    alert("Status-Wechsel (Offen/Geschlossen) ist in der Cloud-Version aktuell nur für Nutzer verfügbar.");
 };
 
 
-window.handleMemberInputKey = function(event, username, field, input) {
+window.handleMemberInputKey = function(event, uid, field, input) {
     if (event.key === 'Enter') {
         let value = input.value.trim();
 
@@ -1981,8 +2344,7 @@ window.handleMemberInputKey = function(event, username, field, input) {
         }
 
         input.classList.remove('input-error');
-        updateMemberField(username, field, value);
-        saveData();
+        updateMemberField(uid, field, value);
         input.blur();
     }
 };
@@ -1996,25 +2358,47 @@ window.validateEmailInput = function(input) {
     }
 };
 
-window.updateMemberField = function(username, field, value) {
-    const user = ALL_MEMBERS.find(m => m.username === username);
+window.updateMemberField = async function(uid, field, value) {
+    const user = ALL_MEMBERS.find(m => m.uid === uid);
     if (!user) return;
 
+    const updates = {};
     if (field === 'firstName' || field === 'lastName') {
         const parts = user.username.split(' ');
-        if (field === 'firstName') parts[0] = value;
-        else parts[1] = value;
-        user.username = parts.join(' ');
-    } else {
-        user[field] = value;
+        if (field === 'firstName') {
+            parts[0] = value;
+            updates.firstName = value;
+        } else {
+            parts[1] = value;
+            updates.lastName = value;
+        }
+        updates.view_username = parts.join(' ');
+        updates.profileName = updates.view_username;
+        updates.save_username = updates.view_username.replace(/\s+/g, "").toLowerCase();
+    } else if (field === 'gender') {
+        updates.gender = value;
+    } else if (field === 'zip') {
+        updates.zip = value;
+    } else if (field === 'city') {
+        updates.city = value;
+    } else if (field === 'email') {
+        updates.email = value;
+    } else if (field === 'mobile') {
+        updates.mobile = value;
+    } else if (field === 'street') {
+        updates.street = value;
+    } else if (field === 'birthday') {
+        updates.birthday = value;
+    } else if (field === 'termStatus') {
+        updates.isMember = (value === 'Aktiv');
     }
 
-    saveData();
-    console.log(`Updated ${field} for ${username} to ${value}`);
-    if (field === 'firstName' || field === 'lastName') {
-        showUserDetails(user.username, 'Daten');
-    } else if (field === 'termStatus') {
-        showUserDetails(user.username, 'Vertragdetails');
+    try {
+        await window.FKCloud.updateUserProfile(uid, updates);
+        console.log(`Updated cloud field ${field} for ${uid} to ${value}`);
+        // UI aktualisiert sich über den Cloud-Subscription-Stream automatisch.
+    } catch (e) {
+        alert("Fehler beim Speichern in der Cloud: " + e.message);
     }
 };
 
@@ -2068,11 +2452,11 @@ window.addEventListener('DOMContentLoaded', () => {
 let currentStream = null;
 let currentPhotoUser = null;
 
-window.openCameraModal = function(username) {
-    const user = ALL_MEMBERS.find(m => m.username === username);
+window.openCameraModal = function(uid) {
+    const user = (uid === 'WIZARD') ? { img: joinWizardData.profilePic || 'https://via.placeholder.com/150?text=User', username: 'Neuer Nutzer' } : ALL_MEMBERS.find(m => m.uid === uid);
     if (!user) return;
 
-    currentPhotoUser = username;
+    currentPhotoUser = (uid === 'WIZARD') ? null : uid;
     const modal = document.getElementById('cameraModal');
     const currentImg = document.getElementById('currentProfilePic');
     const statusText = document.getElementById('cameraStatus');
@@ -2142,18 +2526,27 @@ function capturePhoto() {
     canvas.height = video.videoHeight;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
 
-    const user = ALL_MEMBERS.find(m => m.username === currentPhotoUser);
-    if (user) {
-        user.img = dataUrl;
-        saveData();
-        console.log("Neues Profilbild für " + currentPhotoUser + " gespeichert.");
+    if (window.onCameraCaptureCallback) {
+        window.onCameraCaptureCallback(dataUrl);
+        window.onCameraCaptureCallback = null;
+    } else {
+        const user = ALL_MEMBERS.find(m => m.uid === currentPhotoUser);
+        if (user) {
+            window.FKCloud.updateUserProfile(user.uid, {
+                profilePicUrl: dataUrl
+            }).then(() => {
+                console.log("Neues Profilbild für " + user.username + " in Cloud gespeichert.");
+            }).catch(err => {
+                alert("Fehler beim Upload des Profilbilds: " + err.message);
+            });
+        }
     }
 
     stopCamera();
     closeCameraModalFunc();
-    showUserDetails(currentPhotoUser);
+    if (currentPhotoUser) showUserDetails(currentPhotoUser);
 }
 
 function stopCamera() {
