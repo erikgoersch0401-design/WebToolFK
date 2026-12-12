@@ -1,0 +1,3031 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>FitnessKind</title>
+<meta name="claude:search" content="Web-Vorschau der FitnessKind-Fitness-App mit Login-Screen, Berechtigungen (Mitglied, Interessent, Gast) und vier interaktiven Hauptbereichen: Home, Training, Community und Crownbot-Chat.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#000;--surface:#1b1b1d;--card:#1b1b1d;--card2:#2a272e;--line:#2c2c30;
+  --red:#f00;--txt:#fff;--mut:#8a8a8f;--blue:#2196f3;--sheet:#1b1b1b;--input:#161618;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html.light{
+  color-scheme:light;
+  --bg:#f4f4f6;--surface:#fff;--card:#fff;--card2:#f0eef3;--line:#dcdce2;
+  --txt:#111;--mut:#666670;--sheet:#fff;--input:#efefef;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Roboto,"Segoe UI",system-ui,sans-serif;min-height:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.hidden{display:none!important}
+
+/* --- Login Screen (aus FitnessKindV6 activity_login.xml) --- */
+#loginScreen{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+.login-hotbar{
+  height:60px;background:var(--bg);border-bottom:2px solid var(--red);
+  display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:5;padding:0 12px;
+}
+.login-hotbar .lbtn{position:absolute;left:12px;width:44px;height:44px;display:grid;place-items:center}
+.login-hotbar h2{margin:0;font-size:19px;font-weight:700}
+.login-body{
+  flex:1;display:flex;flex-direction:column;align-items:center;
+  max-width:520px;width:100%;margin:0 auto;padding:14px 16px 104px;
+}
+.ver-pill{background:#2a2a2e;color:#fff;border-radius:999px;padding:6px 16px;font-size:12px;font-weight:700;letter-spacing:.2px;margin-top:4px}
+html.light .ver-pill{background:#222;color:#fff}
+.login-logo{width:144px;height:104px;margin:14px auto 8px;border-radius:16px;overflow:hidden;display:grid;place-items:center;background:#111;border:2px solid #26262a}
+.login-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;margin-top:12px}
+.lcard{
+  background:var(--card);border:2px solid var(--line);border-radius:18px;
+  aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:14px;gap:6px;transition:transform .12s,border-color .15s;
+}
+.lcard:hover{border-color:var(--red)}.lcard:active{transform:scale(.97)}
+.lcard svg{width:36px;height:36px;fill:var(--mut)}
+.lcard.primary svg{fill:var(--red)}
+.lcard b{font-size:16px;font-weight:700;color:var(--txt);line-height:1.25}
+.lcard small{font-size:11px;color:var(--mut);line-height:1.3}
+.login-bottom-pill{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:22px;
+  width:min(460px,calc(100% - 48px));height:58px;border-radius:32px;
+  background:var(--card);border:1.5px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45);
+  display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:500;z-index:6;
+}
+.login-bottom-pill:hover{border-color:var(--red);color:var(--red)}
+
+/* --- App Header & Main --- */
+header{border-bottom:2px solid var(--red);position:sticky;top:0;background:var(--bg);z-index:5}
+.bar{display:flex;align-items:center;justify-content:space-between;max-width:900px;margin:0 auto;padding:10px 16px}
+.logo{width:64px;height:40px;background:#111;border-radius:4px;display:grid;place-items:center}
+.ico{width:34px;height:34px;fill:var(--txt)}
+nav{display:flex;max-width:900px;margin:0 auto}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 10px;color:var(--mut);font-size:15px;border-bottom:3px solid transparent}
+nav button svg{width:26px;height:26px;fill:currentColor}
+nav button.on{color:var(--red);border-bottom-color:var(--red)}
+main{max-width:900px;margin:0 auto;padding:12px 16px 40px;position:relative}
+main>section{display:none;position:relative;min-height:calc(100vh - 160px)}
+main>section.on{display:block}
+h1{text-align:center;font-weight:500;font-size:34px;margin:8px 0 28px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:560px;margin:30px auto}
+.tile{position:relative;background:var(--card);border:2px solid #3a3a45;border-radius:28px;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#9a9a9a;font-size:24px;text-align:center;padding:12px;transition:transform .1s,border-color .1s}
+.tile:hover{border-color:var(--red)}.tile:active{transform:scale(.97)}
+.tile svg{width:46px;height:46px;fill:#8a8a8a}
+.tile.dis,.tile:disabled{opacity:.4;border-color:#26262a;color:#6c6c72;cursor:not-allowed;pointer-events:none;filter:grayscale(1)}
+html.light .tile{border-color:#d0d0da;color:#444}
+html.light .tile.dis,html.light .tile:disabled{border-color:#e2e2e8;color:#999}
+.tile.wide{grid-column:1/-1;justify-self:center;width:calc(50% - 9px)}
+.cnt-badge{
+  position:absolute;top:14px;right:14px;min-width:24px;height:24px;padding:0 6px;
+  border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:700;
+  display:grid;place-items:center;
+}
+.badge{display:block;width:max-content;margin:6px auto 0;background:#3b3b3d;color:#fff;border-radius:8px;padding:6px 12px;font-size:16px;font-weight:600;letter-spacing:.4px}
+.badge.member{background:#1b5e20}.badge.guest{background:#555}
+.avatar{width:170px;height:170px;border-radius:50%;background:var(--card);border:2px solid var(--line);margin:10px auto 0;display:grid;place-items:center;position:relative;cursor:pointer}
+.avatar svg{width:110px;fill:#8a8a8a}
+.cam{position:absolute;top:0;right:0;width:56px;height:56px;border-radius:50%;background:#8a8a8f;display:grid;place-items:center;cursor:pointer}
+.cam svg{width:34px;fill:#fff}
+.cam.dim{opacity:.45}
+.row{display:flex;justify-content:space-between;align-items:center;max-width:560px;margin:22px auto 0;padding:0 40px}
+.row svg{width:32px;fill:var(--red)}.row .bell{position:relative}.row .bell svg{fill:#aaa}
+.bell-dot{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:20px;max-width:560px;margin:18px auto;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.hero .box{background:var(--card);border:1px solid var(--line);border-radius:22px;width:46%;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;gap:8px}
+.hero .box small{color:var(--mut);font-size:14px;line-height:1.35}
+.hero .box b{font-size:18px}
+.steckbrief-btn{background:var(--red);color:#fff;border-radius:20px;padding:8px 16px;font-size:14px;font-weight:600}
+.pill{background:#808084;color:#fff;border-radius:40px;padding:22px 0;width:48%;text-align:center;font-size:24px}
+.pill:hover{background:#9a9a9e}
+.tip{max-width:560px;margin:24px auto 0;border:5px solid var(--red);border-radius:30px;overflow:hidden;background:var(--card2);text-align:center;cursor:pointer;transition:transform .12s}
+.tip:active{transform:scale(.99)}
+.tip .t{padding:26px 20px 54px;font-size:26px}
+.tip .t b{display:block;font-weight:600;margin-bottom:16px}
+.tip .t span{font-size:22px;line-height:1.35;display:block}
+.tip .f{background:#15151a;color:#fff;padding:12px 16px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.tip-nav-btn{color:#bbb;font-size:18px;padding:2px 10px}
+.tip-nav-btn:hover{color:#fff}
+.prog{max-width:560px;margin:18px auto;height:22px;background:#333;border-radius:11px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:#fff;border-radius:11px}
+.search{max-width:700px;margin:0 auto 22px;display:flex;align-items:center;gap:14px;background:var(--card);border:2px solid var(--line);border-radius:40px;padding:0 22px;cursor:pointer}
+.search svg{width:30px;fill:#8a8a8a}
+.search input{flex:1;background:none;border:0;outline:0;color:var(--txt);font:inherit;font-size:22px;padding:18px 0}
+.chat{display:flex;flex-direction:column;max-width:700px;margin:0 auto;height:calc(100vh - 190px);min-height:420px;position:relative}
+.top{display:flex;justify-content:space-between;align-items:center}
+.model{border:2px solid var(--line);background:var(--card);border-radius:40px;padding:12px 24px;font-size:19px;display:inline-flex;align-items:center;gap:8px}
+.model:hover{border-color:var(--red)}
+.trash svg{width:34px;fill:#8a8a8a}
+.date{align-self:center;background:#9a9a9a;color:#000;padding:4px 18px;margin:16px 0 8px;font-size:19px;border-radius:8px}
+.msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:6px 0}
+.m{max-width:92%;padding:18px 22px 12px;border-radius:26px;font-size:20px;line-height:1.4;background:var(--blue);color:#fff;cursor:pointer}
+.m.u{align-self:flex-end;background:#3a3a3f;border-bottom-right-radius:8px}
+.m small{display:block;text-align:right;font-size:14px;opacity:.75;margin-top:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0 4px}
+.chip{flex:none;background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--txt)}
+.chip:hover{border-color:var(--red);color:var(--red)}
+.sel-bar{display:flex;gap:10px;justify-content:center;background:var(--card);border:1.5px solid var(--red);border-radius:30px;padding:10px 14px;margin-top:8px}
+.sel-bar button{padding:8px 14px;border-radius:18px;background:#2a2a2e;color:#fff;font-size:14px}
+.sel-bar button:hover{background:var(--red)}
+.input{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);padding:10px;border-radius:40px;margin-top:8px}
+.input input{flex:1;background:none;border:0;outline:0;color:var(--txt);font:inherit;font-size:18px;padding:6px 12px}
+.input button{background:var(--red);border-radius:50%;width:44px;height:44px;display:grid;place-items:center;flex:none}
+.input svg{width:22px;fill:#fff}
+
+/* --- Guest Overlay (aus fragment_training.xml & fragment_community.xml) --- */
+.guest-overlay{
+  position:absolute;inset:0;background:rgba(0,0,0,.82);z-index:10;
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:24px;border-radius:20px;color:#fff;
+}
+.guest-overlay.on{display:flex}
+.guest-overlay svg{width:64px;height:64px;fill:var(--red);margin-bottom:14px}
+.guest-overlay h2{margin:0 0 8px;font-size:22px;font-weight:700}
+.guest-overlay p{margin:0 0 22px;max-width:290px;color:#c5c5cc;font-size:15px;line-height:1.45}
+.guest-overlay .btn-red{background:var(--red);color:#fff;border-radius:28px;padding:14px 32px;font-size:16px;font-weight:600}
+
+/* --- Global Toast --- */
+.global-toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);
+  background:#262626;color:#fff;border:1px solid #444;border-radius:32px;
+  padding:14px 22px;display:flex;align-items:center;gap:12px;font-size:15px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:150;max-width:92vw;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+.global-toast.on{opacity:1;transform:translate(-50%,0)}
+.global-toast .logo{width:34px;height:34px;border-radius:8px;flex:none}
+
+/* --- Scrim (mit Blur), Side Panels & Quadratische PopUps --- */
+.scrim{
+  position:fixed;inset:0;background:rgba(0,0,0,.52);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:50;
+}
+.scrim.on{opacity:1;pointer-events:auto}
+.panel{position:fixed;top:0;bottom:0;width:min(420px,88vw);background:var(--sheet);z-index:60;transition:transform .3s;padding:calc(env(safe-area-inset-top,0px) + 20px) 24px 24px;overflow-y:auto}
+.panel.l{left:0;transform:translateX(-105%);border-right:6px solid var(--red);border-radius:0 28px 28px 0}
+.panel.r{right:0;transform:translateX(105%);border-left:6px solid var(--red);border-radius:28px 0 0 28px}
+.panel.on{transform:none}
+
+/* Quadratisches zentriertes PopUp (ersetzt BottomSheets im Web) */
+.sheet{
+  position:fixed;top:50%;left:50%;
+  width:min(460px,88vw,86vh);height:min(460px,88vw,86vh);aspect-ratio:1/1;
+  background:var(--sheet);z-index:65;
+  border:2px solid var(--red);border-radius:26px;
+  display:flex;flex-direction:column;overflow:hidden;padding:0;
+  opacity:0;pointer-events:none;
+  transform:translate(-50%,-50%) scale(.92);
+  transition:opacity .22s ease,transform .22s cubic-bezier(.22,1,.36,1);
+  box-shadow:0 22px 60px rgba(0,0,0,.65);
+}
+.sheet.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.sheet .handle{display:none}
+.sheet>.ph{
+  flex:none;margin:0;padding:18px 20px 14px;
+  border-bottom:1px solid var(--line);background:var(--sheet);
+}
+.sheet>.ph h2{font-size:21px}
+.sheet-body{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;padding:14px 20px 22px;
+}
+.sheet-body::-webkit-scrollbar{width:6px}
+.sheet-body::-webkit-scrollbar-track{background:transparent}
+.sheet-body::-webkit-scrollbar-thumb{background:rgba(138,138,143,.45);border-radius:999px}
+.sheet-body::-webkit-scrollbar-thumb:hover{background:var(--red)}
+
+/* Cloud Status Pill & Avatar Images */
+.cloud-pill{
+  display:inline-flex;align-items:center;gap:6px;margin-top:8px;
+  padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;
+  background:var(--card);border:1px solid var(--line);color:var(--mut);
+}
+.cloud-pill i{width:8px;height:8px;border-radius:50%;background:#888;display:inline-block}
+.cloud-pill.ok{color:#4caf50;border-color:rgba(76,175,80,.4)}
+.cloud-pill.ok i{background:#4caf50}
+.cloud-pill.warn{color:#f59e0b;border-color:rgba(245,158,11,.4)}
+.cloud-pill.warn i{background:#f59e0b}
+.u-av img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.avatar img.av-img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.m-sender{display:block;font-size:12px;font-weight:700;opacity:.85;margin-bottom:3px}
+.verified-badge{display:inline-block;margin-left:5px;color:#2196f3;font-size:14px;vertical-align:middle}
+.plan-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.ph h2{margin:0;font-weight:600;font-size:24px}.ph.c h2{flex:1;text-align:center;padding-left:36px}
+.x svg{width:32px;height:32px;fill:#8a8a8f}
+.li{display:block;width:100%;text-align:left;padding:18px 4px;font-size:20px;border-bottom:1px solid var(--line)}.li:hover{color:var(--red)}
+.li.dim{color:#8a8a8f;opacity:.5}
+.sec{color:#8a8a8f;font-size:17px;margin:24px 0 0;padding:0 4px}
+.pi{display:flex;align-items:center;gap:16px;width:100%;text-align:left;padding:18px 4px;border-bottom:1px solid var(--line)}
+.pi:hover b{color:var(--red)}.pi>svg{width:30px;height:30px;fill:var(--txt);opacity:.85;flex:none}
+.pi div{flex:1}.pi b{display:block;font-weight:500;font-size:21px}.pi span{color:var(--mut);font-size:16px}.pi em{color:var(--mut);font-style:normal;font-size:18px}
+.pi.dim{opacity:.45}.pi.dim:hover b{color:inherit}
+.out{display:block;width:100%;margin-top:26px;background:#858585;border-radius:40px;padding:16px;color:var(--red);font-size:22px;font-weight:600;text-align:center}.out:hover{background:#9a9a9a}
+.tr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.tr b{display:block;font-weight:500;font-size:20px}.tr small{display:block;color:var(--mut);font-size:15px;margin-top:4px}
+.tr.dim{opacity:.45}
+.tg{position:relative;flex:none}.tg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tg i{display:block;width:54px;height:30px;border-radius:15px;background:#e53935;position:relative;transition:.2s}
+.tg i::after{content:"";position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+.tg input:checked+i{background:#4a4750}.tg input:checked+i::after{background:#4caf50;transform:translateX(24px)}
+.li.del{color:var(--red)}.out.fin{color:#fff}
+
+/* --- Hilfe & Informationen Accordion + Studio Contact Cards --- */
+.dt{border-bottom:1px solid var(--line)}
+.dt summary{display:flex;justify-content:space-between;align-items:center;padding:16px 4px;font-size:19px;cursor:pointer;list-style:none}
+.dt summary::-webkit-details-marker{display:none}
+.dt summary em{font-style:normal;color:var(--mut);font-size:28px;transition:transform .2s}
+.dt[open] summary em{transform:rotate(45deg)}
+.dt .dtxt{margin:0 4px 16px;color:var(--mut);font-size:14px;line-height:1.55;white-space:pre-line}
+.contact-link{display:block;padding:8px 0;color:var(--txt);text-decoration:underline;font-size:15px;cursor:pointer}
+.contact-link:hover{color:var(--red)}
+.studio-scroll{display:flex;gap:12px;overflow-x:auto;padding:8px 0 12px}
+.studio-card{min-width:230px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;flex:none}
+.studio-card b{font-size:16px;color:var(--txt)}.studio-card span{font-size:13px;color:var(--mut);line-height:1.35}
+.studio-card .slinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.studio-card .sbtn{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 10px;font-size:12px;color:var(--txt);text-decoration:none}
+.studio-card .sbtn:hover{border-color:var(--red);color:var(--red)}
+
+/* --- Appearance Radio List --- */
+.radio-row{display:flex;align-items:center;gap:14px;padding:16px 4px;border-bottom:1px solid var(--line);font-size:18px;cursor:pointer}
+.radio-row input{accent-color:var(--red);width:20px;height:20px}
+
+/* --- Fullscreen Subpages --- */
+.pg{display:none;position:fixed;inset:0;background:var(--bg);z-index:40;overflow-y:auto;padding-top:env(safe-area-inset-top,0px)}
+.pg.on{display:block}
+.pg.top2{z-index:45}
+.pgh{position:sticky;top:0;background:var(--bg);border-bottom:2px solid var(--red);display:flex;align-items:center;justify-content:space-between;padding:12px 16px;z-index:2;min-height:60px;gap:8px}
+.pgh h2{flex:1;text-align:center;margin:0;font-weight:600;font-size:21px}
+.pgh .cancel{color:#ff5252;font-size:15px;font-weight:600;padding:6px 8px}
+.pgh .act-btn{background:var(--red);color:#fff;border-radius:20px;padding:7px 14px;font-size:14px;font-weight:600}
+.pgb{max-width:680px;margin:0 auto;padding:18px 16px 48px}
+.bk svg{width:30px;height:30px;fill:var(--txt)}
+.tabs{display:flex;gap:12px;margin:8px 0 20px}
+.tabs button{flex:1;background:#5a5a60;color:#fff;border-radius:40px;padding:14px 8px;font-size:17px;font-weight:600;border:2.5px solid transparent}
+.tabs button.on{background:#111;border-color:var(--red)}
+.v{display:flex;align-items:center;gap:16px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:12px}
+.v .lg{width:76px;height:76px;border-radius:50%;overflow:hidden;background:#111;flex:none;display:grid;place-items:center}
+.v>div:nth-child(2){flex:1}.v b{display:block;font-weight:600;font-size:19px}.v span{color:var(--mut);font-size:15px}
+.v .r{flex:none;text-align:right}.v .r i{display:block;color:#4caf50;font-style:normal;font-size:15px}.v .r em{color:var(--mut);font-size:14px}
+.av2{width:170px;height:170px;border-radius:50%;background:var(--card);margin:6px auto;display:grid;place-items:center;position:relative}.av2>svg{width:96px;fill:#8a8a8a}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0}.info div{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px 12px;text-align:center;font-size:19px}
+.dr{display:flex;justify-content:space-between;padding:16px 4px;border-bottom:1px solid var(--line);font-size:18px}.dr em{color:var(--mut);font-style:normal}.pg h3{font-weight:600;font-size:21px;margin:20px 4px 10px}
+
+/* --- Subscreen Cards (Studios, Plans, Courses, History, Friends, Messages) --- */
+.card-item{
+  background:var(--card);border:1.5px solid var(--line);border-radius:18px;
+  padding:16px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px;
+}
+.card-item.click{cursor:pointer;transition:border-color .15s}
+.card-item.click:hover{border-color:var(--red)}
+.card-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.card-top b{font-size:18px;color:var(--txt)}
+.card-meta{color:var(--mut);font-size:14px;line-height:1.4}
+.pill-tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#2e2e34;color:#fff}
+.pill-tag.ok{background:#1b5e20}.pill-tag.warn{background:#b45309}.pill-tag.red{background:var(--red)}
+.btn-sm{background:var(--red);color:#fff;border-radius:20px;padding:8px 14px;font-size:14px;font-weight:600}
+.btn-sm.sec{background:#34343a;color:#fff}.btn-sm.ok{background:#1b5e20;color:#fff}
+.btn-sm.outline{background:none;border:1.5px solid var(--line);color:var(--txt)}
+.btn-sm.outline:hover{border-color:var(--red);color:var(--red)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.stat-card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:16px;text-align:center}
+.stat-card b{display:block;font-size:26px;color:var(--red)}
+.stat-card span{font-size:13px;color:var(--mut)}
+.ex-row{
+  display:flex;align-items:center;gap:12px;padding:14px;background:var(--card);
+  border:1.5px solid var(--line);border-radius:16px;margin-bottom:10px;
+}
+.ex-row input[type="checkbox"]{width:22px;height:22px;accent-color:var(--red);flex:none}
+.ex-row .ex-info{flex:1}
+.ex-row .ex-info b{display:block;font-size:16px}
+.ex-row .ex-info small{color:var(--mut);font-size:13px}
+.user-row{
+  display:flex;align-items:center;gap:14px;padding:14px;background:var(--card);
+  border:1.5px solid var(--line);border-radius:18px;margin-bottom:10px;
+}
+.u-av{width:48px;height:48px;border-radius:50%;background:#2b2b30;display:grid;place-items:center;position:relative;flex:none}
+.u-av svg{width:28px;fill:#aaa}
+.u-dot{position:absolute;bottom:1px;right:1px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card);background:#666}
+.u-dot.on{background:#4caf50}
+.user-row .u-body{flex:1;min-width:0}
+.user-row .u-body b{display:block;font-size:16px}
+.user-row .u-body small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-room{display:flex;flex-direction:column;height:calc(100vh - 64px);max-width:680px;margin:0 auto;padding:12px 16px 16px}
+.bitme-stage{
+  width:210px;height:210px;border-radius:50%;margin:10px auto 20px;display:grid;place-items:center;
+  border:4px solid var(--red);background:radial-gradient(circle at 50% 30%,#2a2a32,#121216);
+}
+.swatch-row{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 18px}
+.swatch{width:38px;height:38px;border-radius:50%;border:3px solid transparent}
+.swatch.on{border-color:#fff;box-shadow:0 0 0 2px var(--red)}
+
+/* --- Forms & Saved Profiles --- */
+.fgroup{display:flex;flex-direction:column;gap:14px;margin-top:16px}
+.finput{width:100%;padding:15px 16px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-size:16px;outline:none}
+.finput:focus{border-color:var(--red)}
+.pw-wrap{position:relative}.pw-wrap .finput{padding-right:82px}
+.pw-eye{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--mut);padding:6px;font-size:14px}
+.btn-primary{width:100%;padding:16px;border-radius:28px;background:var(--red);color:#fff;font-size:17px;font-weight:600;text-align:center;transition:opacity .15s}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed}
+.saved-sec{margin-top:30px;border-top:1px solid var(--line);padding-top:16px}
+.saved-sec h3{font-size:18px;margin:0 0 12px}
+.saved-list{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+.saved-card{min-width:132px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;flex:none}
+.saved-card:hover{border-color:var(--red)}
+.saved-av{width:52px;height:52px;border-radius:50%;background:#2a2a2e;display:grid;place-items:center}.saved-av svg{width:30px;fill:#aaa}
+.saved-card b{font-size:14px;color:var(--txt)}.saved-card span{font-size:11px;padding:3px 8px;border-radius:999px;background:#333;color:#fff}.saved-card span.m{background:#1b5e20}
+.plan-card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;text-align:left;width:100%;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.plan-card.sel{border-color:var(--red)}.plan-card b{font-size:18px;display:block}.plan-card small{color:var(--mut);font-size:13px}.plan-card .price{font-size:18px;font-weight:700;color:var(--red)}
+.chk-row{display:flex;align-items:flex-start;gap:10px;font-size:14px;color:var(--mut);line-height:1.4;cursor:pointer}
+.chk-row input{accent-color:var(--red);width:18px;height:18px;margin-top:2px;flex:none}
+.legal-btns{display:flex;gap:10px;margin:6px 0}
+.legal-btns button{flex:1;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:14px;color:var(--txt);background:var(--card)}
+.legal-btns button:hover{border-color:var(--red)}
+.qr-box{background:#fff;color:#000;border-radius:20px;padding:24px;text-align:center;max-width:290px;margin:10px auto}
+.qr-grid{width:170px;height:170px;margin:0 auto 12px;display:block}
+.fav-star{font-size:22px;color:#666;padding:4px 6px}.fav-star.on{color:#f59e0b}
+
+@media (max-width:520px){
+  h1{font-size:28px}.tile{font-size:19px;min-height:140px}.m{font-size:17px}.tip .t{font-size:22px}.date,.model{font-size:16px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="logo" viewBox="0 0 64 40"><rect width="64" height="40" fill="#111"/><rect x="8" y="17" width="48" height="6" rx="2" fill="#777"/><rect x="12" y="10" width="6" height="20" rx="2" fill="#999"/><rect x="46" y="10" width="6" height="20" rx="2" fill="#999"/><text x="32" y="26" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="16" fill="#e11">FK</text></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M13.5 5.5a2 2 0 100-4 2 2 0 000 4zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0019 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><path d="M16 11a3 3 0 100-6 3 3 0 000 6zM8 11a3 3 0 100-6 3 3 0 000 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M2 5l5 4 5-6 5 6 5-4v15H2z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-3 0-8 1.5-8 4v2h16v-2c0-2.5-5-4-8-4z"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M17 3h-1V1h-2v2H6a2 2 0 00-2 2v10a2 2 0 002 2h4v-2H6V8h12v2h2V5a2 2 0 00-2-2zM14 13h8v2h-8zm0 4h8v2h-8zm0 4h8v2h-8z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.4 5.6 21.2l1.6-7.1L1.8 9.3l7.2-.7z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5 3 .8-1.3-4.3-2.5z"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21l-1.5-1.3C5.4 15.1 2 12 2 8.5A5.5 5.5 0 017.5 3c1.7 0 3.4.8 4.5 2.1A6 6 0 0116.5 3 5.5 5.5 0 0122 8.5c0 3.5-3.4 6.6-8.5 11.2z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16c1.6 0 3.1-.6 4.2-1.6l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 00-2 2v18l4-4h14a2 2 0 002-2V4a2 2 0 00-2-2z"/></symbol>
+<symbol id="i-loc" viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm8.9 3A9 9 0 0013 3.1V1h-2v2.1A9 9 0 003.1 11H1v2h2.1A9 9 0 0011 20.9V23h2v-2.1A9 9 0 0020.9 13H23v-2zM12 19a7 7 0 110-14 7 7 0 010 14z"/></symbol>
+<symbol id="i-login" viewBox="0 0 24 24"><path d="M11 7L9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8a2 2 0 002-2V5a2 2 0 00-2-2h-8v2h8z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 00-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM7 3L5.2 5H2v14h20V5h-3.2L17 3zM12 17a5 5 0 110-10 5 5 0 010 10z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 19a2 2 0 002 2h8a2 2 0 002-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M18 8h-1V6a5 5 0 00-10 0v2H6a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V10a2 2 0 00-2-2zM9 6a3 3 0 016 0v2H9z"/></symbol>
+</defs></svg>
+
+<!-- ================= LOGIN SCREEN (FitnessKindV6 activity_login.xml) ================= -->
+<div id="loginScreen">
+  <div class="login-hotbar">
+    <button class="lbtn" id="loginMenuBtn" aria-label="Hauptmenü"><svg class="ico" style="width:28px;height:28px"><use href="#i-menu"/></svg></button>
+    <h2>FitnessKind</h2>
+  </div>
+  <div class="login-body">
+    <div class="ver-pill" id="appVersionPill">App Version: Beta</div>
+    <div class="cloud-pill" id="cloudStatusPill"><i></i><span id="cloudStatusText">Cloud wird verbunden…</span></div>
+    <div class="login-logo"><svg width="128" height="80"><use href="#logo"/></svg></div>
+
+    <div class="login-grid">
+      <button class="lcard primary" id="cardAnmelden">
+        <svg viewBox="0 0 24 24"><use href="#i-user"/></svg>
+        <b>Anmelden</b>
+      </button>
+      <button class="lcard" id="cardQuickLogin">
+        <svg viewBox="0 0 24 24"><use href="#i-menu"/></svg>
+        <b>Als Gast<br>fortfahren</b>
+        <small>eingeschränkte Funktionen</small>
+      </button>
+      <button class="lcard" id="cardRegistrieren">
+        <svg viewBox="0 0 24 24"><use href="#i-add"/></svg>
+        <b>Registrieren</b>
+        <small>Geeignet für Probetrainings</small>
+      </button>
+      <button class="lcard" id="cardJoin">
+        <svg viewBox="0 0 24 24"><use href="#i-star"/></svg>
+        <b>Mitglied werden</b>
+        <small>Werde jetzt Teil der King Family</small>
+      </button>
+    </div>
+  </div>
+  <button class="login-bottom-pill" id="btnLoginHilfe">Hilfe &amp; Informationen</button>
+</div>
+
+<!-- ================= APP SHELL (4 MAINSCREENS) ================= -->
+<div id="appShell" class="hidden">
+  <header>
+    <div class="bar">
+      <button id="openMenu" aria-label="Menü"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <div class="logo"><svg width="64" height="40"><use href="#logo"/></svg></div>
+      <button id="openProfile" aria-label="Profil"><svg class="ico" style="fill:#aaa"><use href="#i-user"/></svg></button>
+    </div>
+    <nav id="nav">
+      <button data-p="home"><svg><use href="#i-home"/></svg>Home</button>
+      <button data-p="training"><svg><use href="#i-run"/></svg>Training</button>
+      <button data-p="community"><svg><use href="#i-people"/></svg>Community</button>
+      <button data-p="crownbot"><svg><use href="#i-crown"/></svg>Crownbot</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 1. HOME -->
+    <section id="home">
+      <h1 id="homeGreeting" style="margin-bottom:0">Erik12</h1>
+      <span class="badge" id="homeBadge">INTERESSENT</span>
+      <div class="avatar" id="homeAvatar" title="Freunde & Suche öffnen">
+        <svg viewBox="0 0 24 24"><use href="#i-user"/></svg>
+        <button class="cam" id="btnBitMe" aria-label="BitMe"><svg viewBox="0 0 24 24"><use href="#i-cam"/></svg></button>
+      </div>
+      <div class="row">
+        <button id="btnCheckIn" aria-label="Check-In"><svg viewBox="0 0 24 24"><use href="#i-login"/></svg></button>
+        <button class="bell" id="btnNotifications" aria-label="Benachrichtigungen"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bell-dot" id="bellDot"></span></button>
+        <span style="width:32px"></span>
+      </div>
+      <div class="hero">
+        <div class="box" id="memberInfoBox">
+          <small id="tvMemberSince"></small>
+          <button class="steckbrief-btn hidden" id="btnSteckbrief">Steckbrief</button>
+        </div>
+        <button class="pill" id="btnStudios">Studios</button>
+      </div>
+      <div class="tip" id="dashboardCard">
+        <div class="t"><b id="dashTitle">🔥 Tipp des Tages</b><span id="tipText"></span></div>
+        <div class="f">
+          <button type="button" class="tip-nav-btn" id="dashPrev" aria-label="Vorheriges">‹</button>
+          <span id="dashFooter">Tippen für Details</span>
+          <button type="button" class="tip-nav-btn" id="dashNext" aria-label="Nächstes">›</button>
+        </div>
+      </div>
+      <div class="prog"><i id="prog"></i></div>
+    </section>
+
+    <!-- 2. TRAINING -->
+    <section id="training">
+      <h1>Dein Training</h1>
+      <div class="tiles">
+        <button class="tile" id="tilePlans"><svg viewBox="0 0 24 24"><use href="#i-cal"/></svg>Trainingspläne</button>
+        <button class="tile" id="tileCourses"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg>Wettkämpfe und Kurse</button>
+        <button class="tile" id="tileHistory"><svg viewBox="0 0 24 24"><use href="#i-clock"/></svg>Historie</button>
+        <!-- WebApp Regel: Vitalwerte immer ausgegraut & nicht klickbar -->
+        <button class="tile dis" id="tileVitals" disabled aria-disabled="true"><svg viewBox="0 0 24 24"><use href="#i-heart"/></svg>Vitalwerte</button>
+      </div>
+      <div class="guest-overlay" id="trainingGuestOverlay">
+        <svg viewBox="0 0 24 24"><use href="#i-run"/></svg>
+        <h2>Exklusiv für Mitglieder</h2>
+        <p>Werde jetzt Mitglied oder logge dich ein, um alle Trainingsfunktionen zu nutzen.</p>
+        <button class="btn-red" data-guest-upgrade>Jetzt anmelden</button>
+      </div>
+    </section>
+
+    <!-- 3. COMMUNITY -->
+    <section id="community">
+      <h1>Community</h1>
+      <label class="search" id="communitySearchBar"><svg viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="communitySearchQuick" placeholder="Nutzer suchen…" readonly></label>
+      <div class="tiles" style="margin-top:0">
+        <button class="tile" id="tileFriends"><span class="cnt-badge hidden" id="friendsBadge">0</span><svg viewBox="0 0 24 24"><use href="#i-user"/></svg>Freunde</button>
+        <button class="tile" id="tileMessages"><span class="cnt-badge hidden" id="messagesBadge">0</span><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg>Nachrichten</button>
+        <!-- WebApp Regel: Community Map immer ausgegraut & nicht klickbar -->
+        <button class="tile wide dis" id="tileMap" disabled aria-disabled="true"><svg viewBox="0 0 24 24"><use href="#i-loc"/></svg>Community Map</button>
+      </div>
+      <div class="guest-overlay" id="communityGuestOverlay">
+        <svg viewBox="0 0 24 24"><use href="#i-people"/></svg>
+        <h2>Exklusiv für Mitglieder</h2>
+        <p>Werde jetzt Mitglied oder logge dich ein, um mit der Community zu interagieren.</p>
+        <button class="btn-red" data-guest-upgrade>Jetzt anmelden</button>
+      </div>
+    </section>
+
+    <!-- 4. CROWNBOT -->
+    <section id="crownbot">
+      <div class="chat">
+        <div class="top">
+          <button class="model" id="btnModelSwitcher"><span id="currentModelLabel">Modell: Gemini 2.0 Flash</span> ▾</button>
+          <button class="trash" id="clear" aria-label="Chat löschen"><svg viewBox="0 0 24 24"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="date" id="date"></div>
+        <div class="msgs" id="msgs"></div>
+        <div class="sel-bar hidden" id="msgSelBar">
+          <button type="button" id="btnCopyMsg">Kopieren</button>
+          <button type="button" id="btnRegenMsg">Neu generieren</button>
+          <button type="button" id="btnCancelSel">✕</button>
+        </div>
+        <div class="chips" id="botChips">
+          <button type="button" class="chip" data-prompt="Erstelle mir einen Trainingsplan">Trainingsplan erstellen</button>
+          <button type="button" class="chip" data-prompt="Wie ist die Studio-Auslastung?">Studio-Auslastung</button>
+          <button type="button" class="chip" data-prompt="Gib mir einen Ernährungstipp">Ernährungstipp</button>
+          <button type="button" class="chip" data-prompt="Anmelden">Mitglied werden</button>
+        </div>
+        <div class="input"><input id="inp" placeholder="Nachricht an Crownbot…" autocomplete="off"><button id="send" aria-label="Senden"><svg viewBox="0 0 24 24"><use href="#i-send"/></svg></button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= SCRIM ================= -->
+<div class="scrim" id="scrim"></div>
+
+<!-- ================= QUADRATISCHE POPUPS (ersetzen BottomSheets im Web) ================= -->
+
+<!-- Login App Einstellungen PopUp -->
+<div class="sheet" id="s-login-settings" aria-label="App Einstellungen" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>App Einstellungen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <button class="li" data-open="s-appearance">Erscheinungsbild</button>
+    <button class="li" data-open="s-notif">Benachrichtigungen</button>
+    <button class="li" data-open="s-sys">System &amp; Daten</button>
+    <button class="li" style="border:0" data-open="s-help">Hilfe &amp; Informationen</button>
+  </div>
+</div>
+
+<!-- Erscheinungsbild PopUp -->
+<div class="sheet" id="s-appearance" aria-label="Erscheinungsbild" role="dialog" aria-modal="true">
+  <div class="ph"><h2>Erscheinungsbild</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <label class="radio-row"><input type="radio" name="themeMode" value="light"><span>Hell (Licht-Modus)</span></label>
+    <label class="radio-row"><input type="radio" name="themeMode" value="dark"><span>Dunkel (Schatten-Modus)</span></label>
+    <label class="radio-row" style="border:0"><input type="radio" name="themeMode" value="system"><span>Systemstandard</span></label>
+    <button class="btn-primary" id="btnSaveTheme" style="margin-top:18px">Speichern</button>
+  </div>
+</div>
+
+<!-- Benachrichtigungen PopUp (Inhalt im WebApp geleert) -->
+<div class="sheet" id="s-notif" aria-label="Benachrichtigungen" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Benachrichtigungen:</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body"></div>
+</div>
+
+<!-- System & Daten PopUp (Inhalt im WebApp geleert) -->
+<div class="sheet" id="s-sys" aria-label="System & Daten" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>System &amp; Daten</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body"></div>
+</div>
+
+<!-- Map Einstellungen PopUp (Inhalt im WebApp geleert) -->
+<div class="sheet" id="s-map" aria-label="Map Einstellungen" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Map Einstellungen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body"></div>
+</div>
+
+<!-- Hilfe & Informationen PopUp -->
+<div class="sheet" id="s-help" aria-label="Hilfe & Informationen" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Hilfe &amp; Informationen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+  <details class="dt" id="dt-agb"><summary>Allgemeine Geschäftsbedingungen<em>+</em></summary><div class="dtxt">1 Geltungsbereich
+
+Die folgenden Bestimmungen gelten für die Verträge der FitnessKing GmbH (FitnessKing) mit den Personen, die aufgrund abgeschlossener Mitgliedsverträge in den FitnessKing Clubs (Fitnessstudios) trainieren (Mitglieder).
+
+2 Rechte und Pflichten des Mitglieds
+
+2.1 Das Mitglied muss den Anweisungen des Studiopersonals, den im Studio ausgehängten Trainingsverhaltensregeln und der im Studio ausgehängten Hausordnung Folge leisten.
+
+2.5 Die personalisierte Mitgliedskarte ist bei jedem Studiobesuch mitzubringen und zum eigenständigen Check-in zu verwenden.
+
+3 Zahlungsweise
+
+3.1 Die Mitgliedsbeiträge sind monatlich, jeweils zum Monatsersten per Bankeinzug im Voraus zur Zahlung fällig.
+
+5 Vertragsdauer, Kündigung
+
+5.1 Die Laufzeit des Vertrages beginnt mit dem Vertragsbeginn. Der Vertrag verlängert sich auf unbestimmte Zeit und kann mit einer Frist von 1 Monat gekündigt werden.
+
+9 Widerrufsrecht (nur für Online-Verträge)
+
+Das Mitglied hat das Recht, seine Vertragserklärung innerhalb von 14 Tagen ohne Angaben von Gründen zu widerrufen.</div></details>
+
+  <details class="dt" id="dt-privacy"><summary>Datenschutz<em>+</em></summary><div class="dtxt">Datenschutzerklärung
+
+Die Verarbeitung personenbezogener Daten erfolgt stets im Einklang mit der Datenschutz-Grundverordnung (DS-GVO).
+
+Verantwortlicher:
+FitnessKing GmbH, Carl-Zeiss-Straße 10, 56070 Koblenz, Deutschland
+E-Mail: service@fitnessking.de
+
+Rechte der betroffenen Person:
+Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch.</div></details>
+
+  <details class="dt"><summary>Hausordnung<em>+</em></summary><div class="dtxt">1. Saubere Sportschuhe sind Pflicht.
+2. Die Geräte sind nach Benutzung zu desinfizieren.
+3. Ein Handtuch als Unterlage ist obligatorisch.
+4. Gewichte sind nach Gebrauch zurückzuräumen.</div></details>
+
+  <details class="dt"><summary>Impressum<em>+</em></summary><div class="dtxt">FitnessKing GmbH
+Am Berg 3, 56070 Koblenz
+E-Mail: service@fitnessking.de
+
+Herausgeber: FitnessKing GmbH
+Geschäftsführer: Christoph Hermann
+Handelsregister: AG Koblenz HRB 6791; St-Nr: 22/651/2396/4</div></details>
+
+  <details class="dt" style="border:0"><summary>Kontakt<em>+</em></summary><div style="padding:4px 4px 12px">
+    <a class="contact-link" data-ext="E-Mail" href="mailto:service@fitnessking.de?subject=Support%20Anfrage%20-%20FitnessKind%20App">E-Mail: service@fitnessking.de</a>
+    <a class="contact-link" data-ext="Webseite" href="https://www.fitnessking.de" target="_blank" rel="noopener">Web: www.fitnessking.de</a>
+    <div class="studio-scroll" id="studioContactCards"></div>
+  </div></details>
+  </div>
+</div>
+
+<!-- Glocke: Benachrichtigungen Inbox (Home) -->
+<div class="sheet" id="s-inbox" aria-label="Benachrichtigungen Inbox" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Benachrichtigungen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <div id="inboxList"></div>
+  </div>
+</div>
+
+<!-- QR Check-In PopUp (Home, Mitglieder) -->
+<div class="sheet" id="s-checkin" aria-label="QR Check-In" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Studio Check-In</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="qr-box">
+      <svg class="qr-grid" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" fill="#fff"/>
+        <rect x="6" y="6" width="26" height="26" fill="#000"/><rect x="11" y="11" width="16" height="16" fill="#fff"/><rect x="15" y="15" width="8" height="8" fill="#000"/>
+        <rect x="68" y="6" width="26" height="26" fill="#000"/><rect x="73" y="11" width="16" height="16" fill="#fff"/><rect x="77" y="15" width="8" height="8" fill="#000"/>
+        <rect x="6" y="68" width="26" height="26" fill="#000"/><rect x="11" y="73" width="16" height="16" fill="#fff"/><rect x="15" y="77" width="8" height="8" fill="#000"/>
+        <rect x="40" y="12" width="8" height="8" fill="#000"/><rect x="52" y="12" width="8" height="8" fill="#000"/>
+        <rect x="40" y="28" width="16" height="8" fill="#000"/><rect x="12" y="42" width="16" height="8" fill="#000"/>
+        <rect x="38" y="42" width="10" height="10" fill="#e11"/><rect x="54" y="42" width="12" height="8" fill="#000"/>
+        <rect x="74" y="42" width="18" height="8" fill="#000"/><rect x="40" y="60" width="8" height="16" fill="#000"/>
+        <rect x="56" y="58" width="14" height="10" fill="#000"/><rect x="78" y="60" width="14" height="12" fill="#000"/>
+        <rect x="56" y="76" width="10" height="16" fill="#000"/><rect x="72" y="80" width="20" height="12" fill="#000"/>
+      </svg>
+      <b id="qrMemberName">Mitglied</b>
+      <div style="font-size:13px;color:#555;margin-top:4px" id="qrStatusText">Am Drehkreuz scannen</div>
+    </div>
+    <div style="max-width:290px;margin:12px auto 0;display:flex;flex-direction:column;gap:10px">
+      <select class="finput" id="qrStudioSelect"></select>
+      <button class="btn-primary" id="btnSimCheckIn">Jetzt einchecken</button>
+    </div>
+  </div>
+</div>
+
+<!-- Steckbrief PopUp (Home, Mitglieder) -->
+<div class="sheet" id="s-steckbrief" aria-label="Steckbrief" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Mein Steckbrief</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="fgroup" style="margin-top:0">
+      <textarea class="finput" id="etBio" rows="4" placeholder="Erzähl etwas über dich und deine Trainingsziele…"></textarea>
+      <input class="finput" id="etInsta" placeholder="Instagram (@name)">
+      <button class="btn-primary" id="btnSaveBio">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Crownbot Modell-Auswahl PopUp -->
+<div class="sheet" id="s-model-picker" aria-label="KI-Modell wählen" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>KI-Modell wählen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <button class="li" data-pick-model="Gemini 2.0 Flash">Gemini 2.0 Flash <span style="color:var(--mut);font-size:14px">· Schnell &amp; Standard</span></button>
+    <button class="li" data-pick-model="Gemini 2.5 Pro">Gemini 2.5 Pro <span style="color:var(--mut);font-size:14px">· Detaillierte Trainingspläne</span></button>
+    <button class="li" style="border:0" data-pick-model="LocalBrain (Offline)">LocalBrain (Offline) <span style="color:var(--mut);font-size:14px">· Ohne Internet</span></button>
+  </div>
+</div>
+
+<!-- Neuer Chat / Gruppe erstellen PopUp (Community Cloud) -->
+<div class="sheet" id="s-new-chat" aria-label="Neuer Chat oder Gruppe" role="dialog" aria-modal="true">
+  <div class="ph c"><h2>Neuer Chat</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div class="sheet-body">
+    <input class="finput" id="newChatGroupName" placeholder="Gruppenname (bei 2+ Freunden, optional)" style="margin-bottom:10px">
+    <div id="newChatFriendsList"></div>
+    <button class="btn-primary" id="btnConfirmNewChat" style="margin-top:14px" disabled>Chat starten</button>
+  </div>
+</div>
+
+<!-- ================= SEITENMENÜS (App Shell) ================= -->
+<aside class="panel l" id="menuPanel" aria-label="Menü">
+  <div class="ph c"><h2>Menü</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <button class="li" data-open="s-appearance">Erscheinungsbild</button>
+  <button class="li" id="mNotif" data-open="s-notif">Benachrichtigungen:</button>
+  <button class="li" data-open="s-sys">System &amp; Daten</button>
+  <button class="li" data-open="s-map">Map</button>
+  <button class="li" data-open="s-help">Hilfe &amp; Informationen</button>
+  <div id="mReferralSection"><div class="sec">Ich wurde geworben</div></div>
+  <button class="li" id="mContest" data-page="p-contest">Gewinnspiel</button>
+  <button class="li" id="mVoucher" data-page="p-vouch">Mein Gutschein</button>
+</aside>
+
+<aside class="panel r" id="profilePanel" aria-label="Profil Einstellungen">
+  <div class="ph"><h2>Profil Einstellungen</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <div style="color:var(--mut);font-size:15px;margin:-10px 4px 14px" id="profSubInfo">@user</div>
+  <button class="pi" id="pOptPers" data-open="s-pers"><svg viewBox="0 0 24 24"><use href="#i-user"/></svg><div><b>Persönliche Infos</b><span>Name, Profilbild und Steckbrief</span></div><em>▶</em></button>
+  <button class="pi" id="pOptSec" data-open="s-sec"><svg viewBox="0 0 24 24"><use href="#i-lock"/></svg><div><b>Sicherheit &amp; Konto</b><span>Passwort, Login und Datenschutz</span></div><em>▶</em></button>
+  <button class="pi" id="pOptMem" data-page="p-mem"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><div><b>Mitgliedschaft</b><span>Status und Pläne verwalten</span></div><em>▶</em></button>
+  <button class="out" id="btnLogout">Abmelden</button>
+</aside>
+
+<aside class="panel r" id="s-pers"><div class="ph"><h2>Persönliche Infos</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <button class="li" id="btnOpenBitMeFromPers">BitME Avatar bearbeiten</button>
+  <button class="li" id="btnOpenSteckbriefFromPers">Steckbrief bearbeiten</button>
+  <button class="li" style="border:0" onclick="showToast('Namensänderung alle 60 Tage möglich.')">Name ändern</button>
+  <button class="out fin" data-close>Fertig</button>
+</aside>
+
+<aside class="panel r" id="s-sec"><div class="ph"><h2>Sicherheit &amp; Konto</h2><button class="x" data-close aria-label="Schließen"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+  <label class="tr" id="trStayLoggedIn"><div><b>Angemeldet bleiben</b></div><div class="tg"><input type="checkbox" id="chkStayLoggedIn" checked><i></i></div></label>
+  <button class="li" onclick="showToast('Login & Konto Einstellungen')">Login &amp; Konto Einstellungen</button>
+  <button class="li" onclick="showToast('Datenschutz & Sichtbarkeit')">Datenschutz &amp; Sichtbarkeit</button>
+  <button class="li del" style="border:0" id="btnDeleteAccount">Konto löschen</button>
+  <button class="out fin" data-close>Fertig</button>
+</aside>
+
+<!-- ================= SUB-SCREENS DER 4 MAINSCREENS ================= -->
+
+<!-- HOME -> STUDIOS (StudiosActivity.kt) -->
+<section class="pg" id="p-studios">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Studios</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div id="studiosList"></div>
+  </div>
+</section>
+
+<!-- HOME -> BITME AVATAR (BitMe3DActivity / BitMeActivity) -->
+<section class="pg" id="p-bitme">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>BitME Avatar</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div class="bitme-stage">
+      <svg id="bitmeSvg" viewBox="0 0 120 120" width="150" height="150">
+        <circle cx="60" cy="42" r="22" id="bmSkin" fill="#f1c27d"/>
+        <path d="M26 108c4-24 20-34 34-34s30 10 34 34z" id="bmShirt" fill="#e11"/>
+        <circle cx="52" cy="39" r="3" fill="#111"/><circle cx="68" cy="39" r="3" fill="#111"/>
+        <path d="M51 49q9 7 18 0" stroke="#111" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path id="bmCrown" d="M40 22l6 6 14-12 14 12 6-6v10H40z" fill="#fbbf24"/>
+      </svg>
+    </div>
+    <h3>Hautton</h3>
+    <div class="swatch-row" id="bmSkinSwatches"></div>
+    <h3>Outfit-Farbe</h3>
+    <div class="swatch-row" id="bmShirtSwatches"></div>
+    <label class="tr" style="border:0"><div><b>FitnessKind Krone tragen</b></div><div class="tg"><input type="checkbox" id="bmCrownToggle" checked><i></i></div></label>
+    <button class="btn-primary" id="btnSaveBitMe" style="margin-top:16px">BitME speichern</button>
+  </div>
+</section>
+
+<!-- HOME -> NEWS / DASHBOARD DETAIL (NewsDetailActivity.kt) -->
+<section class="pg" id="p-news-detail">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2 id="newsDetailHeader">Detail</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div class="card-item">
+      <b id="newsDetailTitle" style="font-size:22px"></b>
+      <div id="newsDetailBody" class="card-meta" style="white-space:pre-line;font-size:16px;margin-top:8px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- TRAINING -> TRAININGSPLÄNE (TrainingsplaeneActivity.kt) -->
+<section class="pg" id="p-plans">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Trainingspläne</h2>
+    <button class="act-btn" id="btnOpenCreatePlan">+ Neu</button>
+  </div>
+  <div class="pgb">
+    <div class="tabs" id="planFilterTabs">
+      <button class="on" data-plan-tab="all">Alle Cloud-Pläne</button>
+      <button data-plan-tab="mine">Meine &amp; Gespeichert</button>
+    </div>
+    <label class="search" style="margin-bottom:16px"><svg viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="planSearchInput" placeholder="Plan suchen…"></label>
+    <div id="plansList"></div>
+  </div>
+</section>
+
+<!-- TRAINING -> PLAN DETAIL & AKTIVES TRAINING (ActiveTrainingActivity.kt) -->
+<section class="pg top2" id="p-plan-detail">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2 id="planDetailTitle">Trainingsplan</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div id="planDetailMeta" class="card-meta" style="margin-bottom:14px"></div>
+    <div id="planExercisesList"></div>
+    <button class="btn-primary" id="btnFinishWorkout" style="margin-top:16px">Training abschließen &amp; in Historie speichern</button>
+  </div>
+</section>
+
+<!-- TRAINING -> NEUER PLAN (CreateTrainingPlanActivity.kt) -->
+<section class="pg top2" id="p-create-plan">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Plan erstellen</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div class="fgroup" style="margin-top:0">
+      <input class="finput" id="newPlanName" placeholder="Plan-Name (z. B. Push Oberkörper) *">
+      <select class="finput" id="newPlanGroup">
+        <option value="Oberkörper">Oberkörper</option>
+        <option value="Unterkörper">Unterkörper</option>
+        <option value="Ganzkörper">Ganzkörper</option>
+        <option value="Arme">Arme</option>
+        <option value="Core">Core</option>
+      </select>
+      <div class="card-item">
+        <b>Übung hinzufügen</b>
+        <input class="finput" id="newExName" placeholder="Übung (z. B. Brustpresse, Latzug)">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+          <input class="finput" id="newExSets" placeholder="Sätze" value="3">
+          <input class="finput" id="newExReps" placeholder="Wdh." value="12">
+          <input class="finput" id="newExWeight" placeholder="kg" value="40">
+        </div>
+        <button type="button" class="btn-sm sec" id="btnAddExToDraft">+ Übung zur Liste</button>
+      </div>
+      <div id="draftExercises"></div>
+      <button class="btn-primary" id="btnSaveNewPlan">Trainingsplan speichern</button>
+    </div>
+  </div>
+</section>
+
+<!-- TRAINING -> WETTKÄMPFE UND KURSE (WettkampfActivity.kt) -->
+<section class="pg" id="p-courses">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Wettkämpfe &amp; Kurse</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div class="tabs" data-g="wc">
+      <button class="on" data-show="wc1">Wettkämpfe</button>
+      <button data-show="wc2">Kurse</button>
+    </div>
+    <div class="tp" data-g="wc" id="wc1"></div>
+    <div class="tp" data-g="wc" id="wc2" hidden></div>
+  </div>
+</section>
+
+<!-- TRAINING -> HISTORIE (WorkoutHistoryActivity.kt) -->
+<section class="pg" id="p-history">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Historie</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <div class="tabs" data-g="hist">
+      <button class="on" data-show="hist1">Training</button>
+      <button data-show="hist2">Check-Ins</button>
+    </div>
+    <div class="tp" data-g="hist" id="hist1"></div>
+    <div class="tp" data-g="hist" id="hist2" hidden></div>
+  </div>
+</section>
+
+<!-- COMMUNITY -> NUTZER SUCHEN (CommunitySearchFragment.kt) -->
+<section class="pg" id="p-user-search">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Nutzer suchen</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb">
+    <label class="search" style="margin-bottom:16px"><svg viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="userSearchInput" placeholder="Name, @Nutzername oder Studio…"></label>
+    <div id="userSearchResults"></div>
+  </div>
+</section>
+
+<!-- COMMUNITY -> FREUNDE (MenuHelper.showFriendsMenu) -->
+<section class="pg" id="p-friends">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Freunde</h2>
+    <button class="act-btn" id="btnFriendsToSearch">Suchen</button>
+  </div>
+  <div class="pgb">
+    <div class="tabs" data-g="fr">
+      <button class="on" data-show="fr1">Meine Freunde</button>
+      <button data-show="fr2">Anfragen (<span id="reqTabCount">0</span>)</button>
+    </div>
+    <div class="tp" data-g="fr" id="fr1"></div>
+    <div class="tp" data-g="fr" id="fr2" hidden></div>
+  </div>
+</section>
+
+<!-- COMMUNITY -> NACHRICHTEN (MessagesActivity.kt) -->
+<section class="pg" id="p-messages">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Nachrichten</h2>
+    <button class="act-btn" id="btnNewDirectChat">+ Chat</button>
+  </div>
+  <div class="pgb">
+    <div class="tabs" data-g="msg">
+      <button class="on" data-show="msg1">Chats</button>
+      <button data-show="msg2">Gruppen</button>
+    </div>
+    <div class="tp" data-g="msg" id="msg1"></div>
+    <div class="tp" data-g="msg" id="msg2" hidden></div>
+  </div>
+</section>
+
+<!-- COMMUNITY -> CHAT ROOM (DirectChatActivity / GroupChatActivity) -->
+<section class="pg top2" id="p-chat-room">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2 id="chatRoomTitle">Chat</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="chat-room">
+    <div class="msgs" id="chatRoomMsgs"></div>
+    <div class="input">
+      <input id="chatRoomInput" placeholder="Nachricht schreiben…" autocomplete="off">
+      <button id="chatRoomSend" aria-label="Senden"><svg viewBox="0 0 24 24"><use href="#i-send"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<!-- GEWINNSPIEL (ContestActivity.kt) -->
+<section class="pg" id="p-contest">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Gewinnspiel</h2>
+    <span style="width:30px"></span>
+  </div>
+  <div class="pgb" style="text-align:center">
+    <div class="card-item" style="padding:28px 18px;gap:14px;align-items:center">
+      <div style="font-size:48px">🎁</div>
+      <b style="font-size:22px">FitnessKind Glücks-Spin</b>
+      <span class="card-meta">Sichere dir exklusive Trainings-Gutscheine und Extras direkt für dein Konto.</span>
+      <button class="btn-primary" id="btnPlayContest" style="max-width:280px">Jetzt teilnehmen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LOGIN / REGISTER / JOIN / VOUCHER / MEMBERSHIP PAGES ================= -->
+<section class="pg" id="p-login-form">
+  <div class="pgh">
+    <button class="bk" data-open="s-login-settings" aria-label="Menü"><svg viewBox="0 0 24 24"><use href="#i-menu"/></svg></button>
+    <h2>Anmelden</h2>
+    <button class="cancel" data-close>Abbrechen</button>
+  </div>
+  <div class="pgb">
+    <div class="fgroup">
+      <input class="finput" id="etLoginUser" placeholder="Nutzername" autocomplete="username">
+      <div class="pw-wrap">
+        <input class="finput" id="etLoginPass" type="password" placeholder="Passwort" autocomplete="current-password">
+        <button type="button" class="pw-eye" id="toggleLoginPw">Zeigen</button>
+      </div>
+      <button class="btn-primary" id="btnSubmitLogin" disabled>Anmelden</button>
+      <div id="loginHintText" style="text-align:center;font-size:13px;color:var(--mut)">Melde dich mit deinem echten FitnessKind Cloud-Konto an.</div>
+    </div>
+    <div class="saved-sec">
+      <h3>Gespeicherte Profile</h3>
+      <div class="saved-list" id="savedProfilesList"></div>
+    </div>
+  </div>
+</section>
+
+<section class="pg" id="p-register">
+  <div class="pgh">
+    <button class="bk" data-open="s-login-settings" aria-label="Menü"><svg viewBox="0 0 24 24"><use href="#i-menu"/></svg></button>
+    <h2>Registrieren</h2>
+    <button class="cancel" data-close>Abbrechen</button>
+  </div>
+  <div class="pgb">
+    <p style="color:var(--mut);margin-top:0">Erstelle ein Konto als <b>Interessent</b> (ideal für Probetrainings).</p>
+    <div class="fgroup">
+      <input class="finput" id="regFirst" placeholder="Vorname *">
+      <input class="finput" id="regLast" placeholder="Nachname *">
+      <input class="finput" id="regEmail" type="email" placeholder="E-Mail *">
+      <input class="finput" id="regDisplay" placeholder="Anzeigename (mind. 3 Zeichen) *">
+      <input class="finput" id="regPass" type="password" placeholder="Passwort (mind. 4 Zeichen) *">
+      <div class="legal-btns">
+        <button type="button" data-help-section="dt-agb">AGB lesen</button>
+        <button type="button" data-help-section="dt-privacy">Datenschutz lesen</button>
+      </div>
+      <label class="chk-row"><input type="checkbox" id="regTerms"><span>Ich akzeptiere die Allgemeinen Geschäftsbedingungen und die Datenschutzerklärung.</span></label>
+      <button class="btn-primary" id="btnSubmitReg">Kostenlos registrieren</button>
+    </div>
+  </div>
+</section>
+
+<section class="pg" id="p-join">
+  <div class="pgh">
+    <button class="bk" data-open="s-login-settings" aria-label="Menü"><svg viewBox="0 0 24 24"><use href="#i-menu"/></svg></button>
+    <h2>Mitglied werden</h2>
+    <button class="cancel" data-close>Abbrechen</button>
+  </div>
+  <div class="pgb">
+    <p style="color:var(--mut);margin-top:0">Wähle deinen Tarif und werde Teil der <b>King Family</b> (voller Mitglieder-Status).</p>
+    <div id="joinPlans">
+      <button type="button" class="plan-card sel" data-plan="Basis"><div><b>Basis Mitgliedschaft</b><small>24 Monate · Inklusive Training</small></div><span class="price">24,90 €</span></button>
+      <button type="button" class="plan-card" data-plan="Gold-Abo"><div><b>Gold-Abo</b><small>12 Monate · Alle Studios + Kurse</small></div><span class="price">34,90 €</span></button>
+      <button type="button" class="plan-card" data-plan="Platin"><div><b>Platin All-In</b><small>Flexibel · Alle Studios, Kurse &amp; Extras</small></div><span class="price">44,90 €</span></button>
+    </div>
+    <div class="fgroup">
+      <input class="finput" id="joinFirst" placeholder="Vorname *">
+      <input class="finput" id="joinLast" placeholder="Nachname *">
+      <input class="finput" id="joinEmail" type="email" placeholder="E-Mail *">
+      <input class="finput" id="joinDisplay" placeholder="Anzeigename (mind. 3 Zeichen) *">
+      <input class="finput" id="joinPass" type="password" placeholder="Passwort (mind. 4 Zeichen) *">
+      <div class="legal-btns">
+        <button type="button" data-help-section="dt-agb">AGB lesen</button>
+        <button type="button" data-help-section="dt-privacy">Datenschutz lesen</button>
+      </div>
+      <label class="chk-row"><input type="checkbox" id="joinTerms"><span>Ich akzeptiere die AGB, die Datenschutzerklärung und schließe die Mitgliedschaft ab.</span></label>
+      <button class="btn-primary" id="btnSubmitJoin">Mitgliedschaft abschließen</button>
+    </div>
+  </div>
+</section>
+
+<section class="pg" id="p-vouch"><div class="pgh"><button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button><h2>Meine Gutscheine</h2><span style="width:30px"></span></div>
+  <div class="pgb"><div class="tabs" data-g="v"><button class="on" data-show="v1">Gültig</button><button data-show="v2">Abgelaufen</button></div>
+  <div class="tp" data-g="v" id="v1"></div>
+  <div class="tp" style="color:var(--mut)" data-g="v" id="v2" hidden>Keine abgelaufenen Gutscheine.</div></div>
+</section>
+
+<section class="pg" id="p-mem"><div class="pgh"><button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button><h2>Meine Mitgliedschaft</h2><span style="width:30px"></span></div>
+  <div class="pgb"><div class="av2"><svg viewBox="0 0 24 24"><use href="#i-user"/></svg></div>
+  <div class="info"><div>Mitglied seit:<br><b id="memSince">—</b></div><div>Vertrag:<br><b id="memPlan">—</b></div></div>
+  <div class="tabs" data-g="m"><button class="on" data-show="m1">Daten</button><button data-show="m2">Studio</button><button data-show="m3">Zahlung</button></div>
+  <div class="tp" data-g="m" id="m1"></div>
+  <div class="tp" style="color:var(--mut)" data-g="m" id="m2" hidden></div>
+  <div class="tp" style="color:var(--mut)" data-g="m" id="m3" hidden>Noch keine Zahlungsangaben hinterlegt.</div></div>
+</section>
+
+<!-- Global Toast -->
+<div class="global-toast" id="globalToast"><div class="logo"><svg width="34" height="34" viewBox="0 12 64 16" preserveAspectRatio="xMidYMid slice"><use href="#logo"/></svg></div><span id="globalToastText"></span></div>
+
+<!-- Firebase Firestore SDK + gesicherte lokale Cloud-Konfiguration (gitignored) + Cloud Bridge -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="cloud-config.local.js"></script>
+<script src="cloud-sync.js"></script>
+
+<script>
+// ================= STAMMDATEN (aus FitnessKindV6) =================
+const STUDIOS_DATA = [
+  { name: "Bendorf", address: "Dr.-Otto-Siedlung 50, 56170 Bendorf", phone: "02622 9222903", occupancy: "wenig besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Bendorf" },
+  { name: "Bergheim", address: "Fischbachstraße 31, 50127 Bergheim", phone: "02271 7552597", occupancy: "gut besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Bergheim" },
+  { name: "Euskirchen", address: "Roitzheimer Straße 190, 53879 Euskirchen", phone: "02251 7747122", occupancy: "wenig besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Euskirchen" },
+  { name: "Groß-Gerau / Büttelborn", address: "Helvetia Straße 5, 64521 Groß-Gerau", phone: "06152 1871719", occupancy: "gut besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Gro%C3%9F-Gerau" },
+  { name: "Koblenz", address: "Moselring 23, 56070 Koblenz (FitnessQueen)", phone: "02622 9222903", occupancy: "stark besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Koblenz" },
+  { name: "Lohmar", address: "Walterscheid-Müller-Straße 14, 53797 Lohmar", phone: "02246 9499606", occupancy: "gut besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+Lohmar" },
+  { name: "Mülheim-Kärlich", address: "Industriestraße 4, 56218 Mülheim-Kärlich", phone: "0261 92166950", occupancy: "wenig besucht", reviewUrl: "https://www.google.com/maps/search/?api=1&query=FitnessKing+M%C3%BClheim-K%C3%A4rlich" }
+];
+
+const DEFAULT_USERS = [
+  {
+    uid: "u_max", save_username: "max", view_username: "Max Mustermann", password: "1234",
+    firstName: "Max", lastName: "Mustermann", email: "max@fitnessking.de",
+    isMember: true, isGuest: false, isStayLoggedIn: false, favStudio: "Bergheim",
+    contract: "Gold-Abo", memberSince: "15. Januar 23", bio: "Fokus auf Krafttraining & Muskelaufbau 💪", instagram: "max_fk",
+    bitme: { skin: "#f1c27d", shirt: "#e11", crown: true }
+  },
+  {
+    uid: "u_erik12", save_username: "erik12", view_username: "Erik12", password: "1234",
+    firstName: "Erik", lastName: "Görsch", email: "erik@fitnessking.de",
+    isMember: false, isGuest: false, isStayLoggedIn: false, favStudio: "Koblenz",
+    contract: "Kein Vertrag (Interessent)", memberSince: "—", bio: "", instagram: "",
+    bitme: { skin: "#f1c27d", shirt: "#2196f3", crown: true }
+  }
+];
+
+const DEFAULT_PLANS = [
+  {
+    id: "pl1", name: "Push Oberkörper", group: "Oberkörper", duration: 45,
+    exercises: [
+      { name: "Brustpresse", sets: "4", reps: "10", weight: "60", settings: "Sitzpolster: 4" },
+      { name: "Butterfly", sets: "3", reps: "12", weight: "45", settings: "Griffe: 3 · Sitz: 5" },
+      { name: "Schulterpresse", sets: "3", reps: "10", weight: "35", settings: "Sitzpolster: 4" },
+      { name: "Trizepsmaschine", sets: "3", reps: "12", weight: "40", settings: "Sitzpolster: 5" }
+    ]
+  },
+  {
+    id: "pl2", name: "Pull Rücken & Bizeps", group: "Oberkörper", duration: 50,
+    exercises: [
+      { name: "Latzug", sets: "4", reps: "10", weight: "55", settings: "Beinpolster: 2" },
+      { name: "Rudern, sitzend", sets: "4", reps: "10", weight: "50", settings: "Sitz: 4 · Brust: 5" },
+      { name: "Rückenstrecker", sets: "3", reps: "15", weight: "25", settings: "Beinpolster: 4" },
+      { name: "Bizepsmaschine", sets: "3", reps: "12", weight: "30", settings: "Sitzpolster: 5" }
+    ]
+  },
+  {
+    id: "pl3", name: "Beine & Core Power", group: "Unterkörper", duration: 55,
+    exercises: [
+      { name: "Beinstrecker", sets: "4", reps: "12", weight: "65", settings: "Rücken: 4 · Fuß: 2" },
+      { name: "Beinbeuger, liegend", sets: "4", reps: "12", weight: "45", settings: "Fuß: 3 · Hüfte: 3" },
+      { name: "Wadenpresse", sets: "3", reps: "15", weight: "70", settings: "Sitzpolster: 4" },
+      { name: "Bauchmuskelmaschine", sets: "3", reps: "15", weight: "35", settings: "Sitz: 4 · Brust: 2" }
+    ]
+  }
+];
+
+const DEFAULT_CHALLENGES = [
+  { id: "ch1", title: "Dezember Bankdrück-Challenge", studio: "Alle Studios", info: "Erreiche 5.000 kg Gesamtvolumen diese Woche", participants: 48, joined: true },
+  { id: "ch2", title: "100.000 Schritte Woche", studio: "Community-weit", info: "Sammle 100.000 Schritte in 7 Tagen", participants: 112, joined: false },
+  { id: "ch3", title: "30-Tage Core & Plank", studio: "Bergheim & Koblenz", info: "Täglich mind. 2 Minuten Plank", participants: 67, joined: false }
+];
+
+const DEFAULT_COURSES = [
+  { id: "co1", title: "HIIT Power", studio: "Bergheim", time: "Mo & Mi · 18:00 Uhr", trainer: "Trainer Lukas", spots: "4 Plätze frei", joined: true },
+  { id: "co2", title: "Rückenfit & Mobility", studio: "Koblenz", time: "Di & Do · 17:30 Uhr", trainer: "Trainerin Sarah", spots: "7 Plätze frei", joined: false },
+  { id: "co3", title: "Boxing Bootcamp", studio: "Euskirchen", time: "Fr · 19:00 Uhr", trainer: "Trainer Marco", spots: "2 Plätze frei", joined: false },
+  { id: "co4", title: "Full Body Burn", studio: "Lohmar", time: "Sa · 10:30 Uhr", trainer: "Trainerin Anna", spots: "9 Plätze frei", joined: false }
+];
+
+const DEFAULT_WORKOUT_LOGS = [
+  { date: "10.12.2026", plan: "Push Oberkörper", duration: 48, exercises: 4, volume: 4820 },
+  { date: "08.12.2026", plan: "Beine & Core Power", duration: 54, exercises: 4, volume: 6340 },
+  { date: "05.12.2026", plan: "Pull Rücken & Bizeps", duration: 46, exercises: 4, volume: 4950 }
+];
+
+const DEFAULT_CHECKINS = [
+  { date: "10.12.2026 · 17:42", studio: "Bergheim", duration: "64 Min." },
+  { date: "08.12.2026 · 18:15", studio: "Bergheim", duration: "71 Min." },
+  { date: "05.12.2026 · 16:50", studio: "Koblenz", duration: "58 Min." }
+];
+
+const DEFAULT_COMMUNITY_USERS = [
+  { uid: "c_anna", name: "Anna Schmidt", handle: "@annas", studio: "Euskirchen", status: "Mitglied", online: true, isFriend: true, pendingIn: false },
+  { uid: "c_lukas", name: "Lukas Weber", handle: "@lukas_coach", studio: "Bergheim", status: "Trainer", online: true, isFriend: true, pendingIn: false },
+  { uid: "c_sarah", name: "Sarah Klein", handle: "@sarahk", studio: "Koblenz", status: "Mitglied", online: false, isFriend: false, pendingIn: true },
+  { uid: "c_marco", name: "Marco Becker", handle: "@marcob", studio: "Lohmar", status: "Athlet", online: true, isFriend: false, pendingIn: false },
+  { uid: "c_jana", name: "Jana Müller", handle: "@janam", studio: "Bendorf", status: "Mitglied", online: false, isFriend: false, pendingIn: false }
+];
+
+const DEFAULT_CHATS = [
+  {
+    id: "chat_anna", type: "direct", title: "Anna Schmidt", unread: 1,
+    messages: [
+      { from: "other", text: "Hey! Trainierst du heute in Bergheim?", time: "13:10" },
+      { from: "me", text: "Ja, ab 17:30 Uhr Push-Tag 💪", time: "13:14" },
+      { from: "other", text: "Mega, dann sehen wir uns gleich!", time: "13:16" }
+    ]
+  },
+  {
+    id: "chat_lukas", type: "direct", title: "Lukas Weber (Trainer)", unread: 0,
+    messages: [
+      { from: "other", text: "Denk an dein Warm-up vor der Brustpresse!", time: "Gestern" }
+    ]
+  },
+  {
+    id: "grp_bergheim", type: "group", title: "FitnessKing Bergheim Crew", unread: 2,
+    messages: [
+      { from: "other", text: "Lukas: Heute um 18:00 startet HIIT Power!", time: "11:20" },
+      { from: "other", text: "Anna: Bin dabei 🔥", time: "11:25" }
+    ]
+  }
+];
+
+const DEFAULT_INBOX = [
+  { id: "n1", title: "Freundschaftsanfrage", text: "Sarah Klein möchte sich mit dir vernetzen.", time: "vor 12 Min.", protected: false },
+  { id: "n2", title: "Trainings-Erinnerung", text: "Heute steht dein Plan „Push Oberkörper“ an!", time: "vor 2 Std.", protected: true }
+];
+
+const DEFAULT_VOUCHERS = [
+  { id: "v_init", title: "1 Woche gratis Training", date: "06.12.2026", valid: "Unlimitiert" }
+];
+
+function loadLS(key, fallback) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key));
+    if (raw !== null && raw !== undefined) return raw;
+  } catch(e) {}
+  return JSON.parse(JSON.stringify(fallback));
+}
+function saveLS(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+let users = loadLS("fk_webapp_users", DEFAULT_USERS);
+let plans = loadLS("fk_webapp_plans", DEFAULT_PLANS);
+let challenges = loadLS("fk_webapp_challenges", DEFAULT_CHALLENGES);
+let courses = loadLS("fk_webapp_courses", DEFAULT_COURSES);
+let workoutLogs = loadLS("fk_webapp_logs", DEFAULT_WORKOUT_LOGS);
+let checkInLogs = loadLS("fk_webapp_checkins", DEFAULT_CHECKINS);
+let communityUsers = loadLS("fk_webapp_community", DEFAULT_COMMUNITY_USERS);
+let chats = loadLS("fk_webapp_chats", DEFAULT_CHATS);
+let inboxItems = loadLS("fk_webapp_inbox", DEFAULT_INBOX);
+let vouchers = loadLS("fk_webapp_vouchers", DEFAULT_VOUCHERS);
+let currentUser = null;
+let activeCheckInStudio = null;
+let activeCheckInDocId = null;
+
+// Live Cloud State (befüllt über Firebase Firestore / FKCloud)
+let cloudConnected = false;
+let cloudPlansLoaded = false;
+let cloudChallengesLoaded = false;
+let cloudCoursesLoaded = false;
+let cloudFriends = [];
+let cloudRequests = [];
+let cloudFriendStatuses = {};
+let cloudDirectChats = [];
+let cloudGroupChats = [];
+let activeChatUnsub = null;
+let currentPlanTab = "all";
+
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderAvatarHtml(url, fallbackIcon) {
+  const isReal = url && url !== "default" && url !== "default_group" && /^https?:\/\//i.test(url);
+  if (isReal) return "<img src='" + escHtml(url) + "' alt='' loading='lazy'>";
+  return "<svg viewBox='0 0 24 24'><use href='" + (fallbackIcon || "#i-user") + "'/></svg>";
+}
+
+function initCloudConnection() {
+  const pill = document.getElementById("cloudStatusPill");
+  const txt = document.getElementById("cloudStatusText");
+  const hint = document.getElementById("loginHintText");
+  if (window.FKCloud && window.FKCloud.init()) {
+    cloudConnected = true;
+    pill.className = "cloud-pill ok";
+    txt.textContent = "Cloud verbunden (" + window.FKCloud.getProjectId() + ")";
+    if (hint) hint.innerHTML = "Melde dich mit deinem echten <b>FitnessKind Cloud-Konto</b> an.";
+  } else {
+    cloudConnected = false;
+    const st = window.FKCloud ? window.FKCloud.getStatus() : "offline";
+    pill.className = "cloud-pill warn";
+    txt.textContent = st === "missing_key" ? "Cloud-Key fehlt (cloud-config.local.js)" : "Offline-Modus";
+    if (hint) hint.innerHTML = "Offline-Fallback aktiv · Demo: <b>max</b> oder <b>erik12</b> / <b>1234</b>";
+  }
+}
+initCloudConnection();
+
+function upsertSavedUser(u) {
+  if (!u || u.isGuest) return;
+  const idx = users.findIndex(x => x.uid === u.uid || (x.save_username && x.save_username === u.save_username));
+  const safeCopy = Object.assign({}, u);
+  delete safeCopy.password;
+  if (idx >= 0) users[idx] = Object.assign({}, users[idx], safeCopy);
+  else users.unshift(safeCopy);
+  saveLS("fk_webapp_users", users);
+}
+
+function startCloudSubscriptions(user) {
+  if (!cloudConnected || !window.FKCloud) return;
+  window.FKCloud.clearListeners();
+  if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
+
+  const isRealUser = user && user.uid && !user.isGuest;
+  cloudPlansLoaded = false;
+  cloudChallengesLoaded = false;
+  cloudCoursesLoaded = false;
+
+  // 1. Live Studios (Auslastung & Stammdaten)
+  window.FKCloud.subscribeStudios(studioMap => {
+    STUDIOS_DATA.forEach(s => {
+      const m = studioMap[s.name.toLowerCase()];
+      if (m) {
+        if (m.occupancy) s.occupancy = m.occupancy;
+        if (m.address) s.address = m.address;
+        if (m.phone) s.phone = m.phone;
+      }
+    });
+    if (document.getElementById("p-studios").classList.contains("on")) renderStudiosPage();
+    renderDashCard();
+  });
+
+  // 2. Live Trainingspläne (training_plans + users/{uid}/training_plans)
+  plans = [];
+  window.FKCloud.subscribeTrainingPlans(user, cloudPlans => {
+    cloudPlansLoaded = true;
+    plans = cloudPlans;
+    if (document.getElementById("p-plans").classList.contains("on")) {
+      renderPlans(document.getElementById("planSearchInput").value);
+    }
+  });
+
+  // 3. Live Wettkämpfe & Kurse
+  window.FKCloud.subscribeChallenges(isRealUser ? user.uid : "", list => {
+    if (list.length) {
+      cloudChallengesLoaded = true;
+      challenges = list;
+      if (document.getElementById("p-courses").classList.contains("on")) renderCoursesAndChallenges();
+    }
+  });
+  window.FKCloud.subscribeCourses(isRealUser ? user.uid : "", list => {
+    if (list.length) {
+      cloudCoursesLoaded = true;
+      courses = list;
+      if (document.getElementById("p-courses").classList.contains("on")) renderCoursesAndChallenges();
+    }
+  });
+
+  if (!isRealUser) return;
+
+  // 4. Live Eigenes Nutzerprofil (ownTrainingPlans, savedTrainingPlans, isMember, bio, etc.)
+  window.FKCloud.subscribeCurrentUser(user.uid, freshUser => {
+    if (!currentUser || currentUser.uid !== freshUser.uid) return;
+    Object.assign(currentUser, freshUser);
+    upsertSavedUser(currentUser);
+    // Plan-Flags aktualisieren
+    plans.forEach(p => {
+      p.isMine = p.creatorUid === currentUser.uid || (currentUser.ownTrainingPlans || []).includes(p.id);
+      p.isSaved = (currentUser.savedTrainingPlans || []).includes(p.id) || (currentUser.subscribedTrainingPlans || []).includes(p.id);
+    });
+    if (document.getElementById("p-plans").classList.contains("on")) {
+      renderPlans(document.getElementById("planSearchInput").value);
+    }
+  });
+
+  // 5. Live Workout-Historie (users/{uid}/workout_logs)
+  workoutLogs = [];
+  window.FKCloud.subscribeWorkoutLogs(user.uid, list => {
+    workoutLogs = list;
+    if (document.getElementById("p-history").classList.contains("on")) renderHistory();
+    renderDashCard();
+  });
+
+  // 6. Live Check-In-Historie (users/{uid}/check_ins)
+  checkInLogs = [];
+  window.FKCloud.subscribeCheckIns(user.uid, list => {
+    checkInLogs = list;
+    const openCi = list.find(c => !c.timestampOut);
+    activeCheckInStudio = openCi ? openCi.studio : null;
+    activeCheckInDocId = openCi ? openCi.id : null;
+    if (document.getElementById("p-history").classList.contains("on")) renderHistory();
+    renderDashCard();
+  });
+
+  // 7. Live Community: Freunde & Freundschaftsanfragen (friendships + users)
+  cloudFriends = [];
+  cloudRequests = [];
+  cloudFriendStatuses = {};
+  window.FKCloud.subscribeFriendships(user.uid, {
+    onUpdate({ friends, requests, statusMap }) {
+      cloudFriends = friends;
+      cloudRequests = requests;
+      cloudFriendStatuses = statusMap;
+      updateCommunityBadges();
+      if (document.getElementById("p-friends").classList.contains("on")) renderFriendsPage();
+      if (document.getElementById("p-user-search").classList.contains("on")) {
+        renderUserSearch(document.getElementById("userSearchInput").value);
+      }
+      // Eingehende Anfragen auch in der Home-Glocke spiegeln
+      const reqInbox = requests.map(r => ({
+        id: "freq_" + r.docId,
+        title: "Freundschaftsanfrage",
+        text: (r.profile.view_username || r.fromUser) + " möchte sich mit dir vernetzen.",
+        time: "Cloud",
+        protected: false,
+        fromCloudRequest: true
+      }));
+      const localOthers = inboxItems.filter(x => !x.fromCloudRequest && x.id !== "n1");
+      inboxItems = reqInbox.concat(localOthers);
+      renderInbox();
+    }
+  });
+
+  // 8. Live Community: Direkt-Chats & Gruppen (direct_chats + groups)
+  cloudDirectChats = [];
+  cloudGroupChats = [];
+  window.FKCloud.subscribeDirectChats(user.uid, list => {
+    cloudDirectChats = list;
+    updateCommunityBadges();
+    if (document.getElementById("p-messages").classList.contains("on")) renderMessagesPage();
+  });
+  window.FKCloud.subscribeGroups(user.uid, list => {
+    cloudGroupChats = list;
+    updateCommunityBadges();
+    if (document.getElementById("p-messages").classList.contains("on")) renderMessagesPage();
+  });
+}
+
+// ================= TOAST =================
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById("globalToast");
+  document.getElementById("globalToastText").textContent = msg;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
+}
+
+// ================= THEME =================
+function applyTheme(mode) {
+  localStorage.setItem("fk_webapp_theme", mode);
+  const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+  document.documentElement.classList.toggle("light", mode === "light" || (mode === "system" && prefersLight));
+  document.querySelectorAll('input[name="themeMode"]').forEach(r => r.checked = (r.value === mode));
+}
+applyTheme(localStorage.getItem("fk_webapp_theme") || "dark");
+document.getElementById("btnSaveTheme").onclick = () => {
+  const sel = document.querySelector('input[name="themeMode"]:checked');
+  applyTheme(sel ? sel.value : "dark");
+  showToast("Design wird angewendet…");
+  closeOverlays();
+};
+
+// ================= VERSION PILL & STUDIO KONTAKTKARTEN =================
+const todayStr = new Date().toLocaleDateString("de-DE", { day:"2-digit", month:"2-digit", year:"numeric" });
+document.getElementById("appVersionPill").textContent = "App Version: Beta " + todayStr;
+
+const studioContainer = document.getElementById("studioContactCards");
+const qrStudioSelect = document.getElementById("qrStudioSelect");
+STUDIOS_DATA.forEach(s => {
+  const card = document.createElement("div");
+  card.className = "studio-card";
+  card.innerHTML =
+    "<b>" + s.name + "</b><span>" + s.address + "</span>" +
+    "<div class='slinks'>" +
+      (s.phone ? "<a class='sbtn' data-ext='Anruf' href='tel:" + s.phone.replace(/\s+/g,"") + "'>Anrufen: " + s.phone + "</a>" : "") +
+      "<a class='sbtn' data-ext='Karte' href='https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.address) + "' target='_blank' rel='noopener'>Auf Karte</a>" +
+      "<a class='sbtn' data-ext='Bewertungen' href='" + s.reviewUrl + "' target='_blank' rel='noopener'>Bewertungen</a>" +
+    "</div>";
+  studioContainer.appendChild(card);
+
+  const opt = document.createElement("option");
+  opt.value = s.name;
+  opt.textContent = "Studio: " + s.name;
+  qrStudioSelect.appendChild(opt);
+});
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-ext]");
+  if (!a) return;
+  if (!confirm("Möchtest du FitnessKind verlassen, um „" + a.dataset.ext + "“ zu öffnen?")) e.preventDefault();
+});
+
+// ================= OVERLAYS / POPUPS / PAGES =================
+const scrim = document.getElementById("scrim");
+function closeOverlays() {
+  document.querySelectorAll(".panel.on,.sheet.on").forEach(e => e.classList.remove("on"));
+  scrim.classList.remove("on");
+  document.body.style.overflow = "";
+}
+function closeAll() {
+  closeOverlays();
+  if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
+  document.querySelectorAll(".pg.on").forEach(e => e.classList.remove("on"));
+}
+function openOverlay(el) {
+  closeOverlays();
+  if (!el) return;
+  const body = el.querySelector(".sheet-body");
+  if (body) body.scrollTop = 0;
+  el.classList.add("on");
+  scrim.classList.add("on");
+  document.body.style.overflow = "hidden";
+}
+function openPage(id, keepParent) {
+  closeOverlays();
+  if (!keepParent) document.querySelectorAll(".pg.on").forEach(e => e.classList.remove("on"));
+  document.getElementById(id).classList.add("on");
+}
+
+scrim.onclick = closeOverlays;
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => {
+  const inPg = b.closest(".pg");
+  if (inPg) {
+    if (inPg.id === "p-chat-room" && activeChatUnsub) {
+      try { activeChatUnsub(); } catch (_) {}
+      activeChatUnsub = null;
+    }
+    inPg.classList.remove("on");
+  } else {
+    closeOverlays();
+  }
+});
+document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => {
+  if (b.classList.contains("dim")) return;
+  openOverlay(document.getElementById(b.dataset.open));
+});
+document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => {
+  if (b.classList.contains("dim")) return;
+  if (b.dataset.page === "p-vouch") renderVouchers();
+  openPage(b.dataset.page);
+});
+document.querySelectorAll("[data-help-section]").forEach(b => b.onclick = () => {
+  openOverlay(document.getElementById("s-help"));
+  document.querySelectorAll("#s-help details").forEach(d => d.open = (d.id === b.dataset.helpSection));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  const t = b.parentNode;
+  t.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tp[data-g='" + t.dataset.g + "']").forEach(p => p.hidden = p.id !== b.dataset.show);
+});
+
+// ================= LOGIN SCREEN =================
+document.getElementById("loginMenuBtn").onclick = () => openOverlay(document.getElementById("s-login-settings"));
+document.getElementById("btnLoginHilfe").onclick = () => openOverlay(document.getElementById("s-help"));
+document.getElementById("cardAnmelden").onclick = () => { renderSavedProfiles(); openPage("p-login-form"); };
+document.getElementById("cardRegistrieren").onclick = () => openPage("p-register");
+document.getElementById("cardJoin").onclick = () => openPage("p-join");
+document.getElementById("cardQuickLogin").onclick = () => {
+  const guestUser = {
+    uid: "T-Uid-" + Date.now(), save_username: "gast_" + Date.now(), view_username: "Gast",
+    firstName: "Gast", lastName: "", email: "—", favStudio: "Bergheim",
+    isGuest: true, isMember: false, isStayLoggedIn: false,
+    contract: "Kein Vertrag", memberSince: "nie", bio: "", instagram: "",
+    bitme: { skin: "#f1c27d", shirt: "#666", crown: false }
+  };
+  localStorage.removeItem("fk_webapp_stay_uid");
+  enterApp(guestUser);
+};
+
+const etLoginUser = document.getElementById("etLoginUser");
+const etLoginPass = document.getElementById("etLoginPass");
+const btnSubmitLogin = document.getElementById("btnSubmitLogin");
+function checkLoginInputs() { btnSubmitLogin.disabled = !(etLoginUser.value.trim() && etLoginPass.value.trim()); }
+etLoginUser.addEventListener("input", checkLoginInputs);
+etLoginPass.addEventListener("input", checkLoginInputs);
+document.getElementById("toggleLoginPw").onclick = () => {
+  const isPw = etLoginPass.type === "password";
+  etLoginPass.type = isPw ? "text" : "password";
+  document.getElementById("toggleLoginPw").textContent = isPw ? "Verbergen" : "Zeigen";
+};
+btnSubmitLogin.onclick = async () => {
+  const rawUser = etLoginUser.value.trim();
+  const uName = rawUser.replace(/\s+/g, "").toLowerCase();
+  const pw = etLoginPass.value.trim();
+  btnSubmitLogin.disabled = true;
+  const origLabel = btnSubmitLogin.textContent;
+  btnSubmitLogin.textContent = "Anmeldung läuft…";
+
+  try {
+    if (cloudConnected && window.FKCloud) {
+      const res = await window.FKCloud.loginUser(rawUser, pw);
+      if (res.ok && res.user) {
+        res.user.isStayLoggedIn = true;
+        upsertSavedUser(res.user);
+        localStorage.setItem("fk_webapp_stay_uid", res.user.uid);
+        showToast("Mit FitnessKind Cloud angemeldet!");
+        enterApp(res.user);
+        return;
+      }
+      if (res.reason === "wrong_password") {
+        showToast("Passwort ist falsch.");
+        return;
+      }
+      showToast("Nutzername in der Cloud nicht gefunden.");
+      return;
+    }
+
+    // Offline-Fallback (nur wenn keine Cloud-Verbindung verfügbar ist)
+    const found = users.find(u => u.save_username.toLowerCase() === uName && u.password === pw);
+    if (!found) { showToast("Nutzername oder Passwort falsch. (Offline-Demo: max oder erik12 / 1234)"); return; }
+    found.isStayLoggedIn = true;
+    saveLS("fk_webapp_users", users);
+    localStorage.setItem("fk_webapp_stay_uid", found.uid);
+    enterApp(found);
+  } catch (err) {
+    showToast("Cloud-Login fehlgeschlagen: " + (err && err.message ? err.message : err));
+  } finally {
+    btnSubmitLogin.textContent = origLabel;
+    checkLoginInputs();
+  }
+};
+etLoginPass.addEventListener("keydown", e => { if (e.key === "Enter" && !btnSubmitLogin.disabled) btnSubmitLogin.click(); });
+
+function renderSavedProfiles() {
+  const list = document.getElementById("savedProfilesList");
+  list.innerHTML = "";
+  const nonGuests = users.filter(u => !u.isGuest && (!cloudConnected || u.isCloud));
+  if (!nonGuests.length) {
+    list.innerHTML = "<div style='color:var(--mut);font-size:14px'>Es liegt kein gespeichertes Cloud-Profil vor</div>";
+    return;
+  }
+  nonGuests.forEach(u => {
+    const btn = document.createElement("button");
+    btn.className = "saved-card";
+    btn.innerHTML =
+      "<div class='saved-av'>" + renderAvatarHtml(u.profilePicUrl, "#i-user") + "</div>" +
+      "<b>" + escHtml(u.view_username) + "</b>" +
+      "<span class='" + (u.isMember ? "m" : "") + "'>" + (u.isMember ? "Mitglied" : "Interessent") + "</span>";
+    btn.onclick = async () => {
+      if (cloudConnected && window.FKCloud && u.uid) {
+        const fresh = await window.FKCloud.refreshUser(u.uid);
+        if (fresh) {
+          fresh.isStayLoggedIn = true;
+          upsertSavedUser(fresh);
+          localStorage.setItem("fk_webapp_stay_uid", fresh.uid);
+          enterApp(fresh);
+          return;
+        }
+      }
+      u.isStayLoggedIn = true;
+      saveLS("fk_webapp_users", users);
+      localStorage.setItem("fk_webapp_stay_uid", u.uid);
+      enterApp(u);
+    };
+    list.appendChild(btn);
+  });
+}
+
+document.getElementById("btnSubmitReg").onclick = async () => {
+  const first = document.getElementById("regFirst").value.trim();
+  const last = document.getElementById("regLast").value.trim();
+  const email = document.getElementById("regEmail").value.trim();
+  const display = document.getElementById("regDisplay").value.trim();
+  const pass = document.getElementById("regPass").value.trim();
+  if (!first || !last || !email || display.length < 3 || pass.length < 4 || !document.getElementById("regTerms").checked) {
+    showToast("Bitte alle Pflichtfelder ausfüllen und AGB akzeptieren."); return;
+  }
+  const btn = document.getElementById("btnSubmitReg");
+  btn.disabled = true;
+  try {
+    let newUser;
+    if (cloudConnected && window.FKCloud) {
+      newUser = await window.FKCloud.registerUser({
+        firstName: first, lastName: last, email: email,
+        displayName: display, password: pass, isMember: false
+      });
+      upsertSavedUser(newUser);
+    } else {
+      newUser = {
+        uid: "u_" + Date.now(), save_username: display.replace(/\s+/g,"").toLowerCase(), view_username: display, password: pass,
+        firstName: first, lastName: last, email: email, favStudio: "Bergheim",
+        isMember: false, isGuest: false, isStayLoggedIn: true,
+        contract: "Kein Vertrag (Interessent)", memberSince: "—", bio: "", instagram: "",
+        bitme: { skin: "#f1c27d", shirt: "#2196f3", crown: true }
+      };
+      users.push(newUser); saveLS("fk_webapp_users", users);
+    }
+    localStorage.setItem("fk_webapp_stay_uid", newUser.uid);
+    showToast("Registrierung als Interessent erfolgreich!");
+    enterApp(newUser);
+  } catch (err) {
+    showToast("Registrierung fehlgeschlagen: " + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+let selectedJoinPlan = "Basis";
+document.querySelectorAll("#joinPlans .plan-card").forEach(c => c.onclick = () => {
+  document.querySelectorAll("#joinPlans .plan-card").forEach(x => x.classList.remove("sel"));
+  c.classList.add("sel"); selectedJoinPlan = c.dataset.plan;
+});
+document.getElementById("btnSubmitJoin").onclick = async () => {
+  const first = document.getElementById("joinFirst").value.trim();
+  const last = document.getElementById("joinLast").value.trim();
+  const email = document.getElementById("joinEmail").value.trim();
+  const display = document.getElementById("joinDisplay").value.trim();
+  const pass = document.getElementById("joinPass").value.trim();
+  if (!first || !last || !email || display.length < 3 || pass.length < 4 || !document.getElementById("joinTerms").checked) {
+    showToast("Bitte alle Pflichtfelder ausfüllen und AGB akzeptieren."); return;
+  }
+  const btn = document.getElementById("btnSubmitJoin");
+  btn.disabled = true;
+  try {
+    let newUser;
+    if (cloudConnected && window.FKCloud) {
+      newUser = await window.FKCloud.registerUser({
+        firstName: first, lastName: last, email: email,
+        displayName: display, password: pass, isMember: true, contract: selectedJoinPlan
+      });
+      upsertSavedUser(newUser);
+    } else {
+      const since = new Date().toLocaleDateString("de-DE", { day:"2-digit", month:"long", year:"2-digit" });
+      newUser = {
+        uid: "u_" + Date.now(), save_username: display.replace(/\s+/g,"").toLowerCase(), view_username: display, password: pass,
+        firstName: first, lastName: last, email: email, favStudio: "Bergheim",
+        isMember: true, isGuest: false, isStayLoggedIn: true,
+        contract: selectedJoinPlan, memberSince: since, bio: "", instagram: "",
+        bitme: { skin: "#f1c27d", shirt: "#e11", crown: true }
+      };
+      users.push(newUser); saveLS("fk_webapp_users", users);
+    }
+    localStorage.setItem("fk_webapp_stay_uid", newUser.uid);
+    showToast("Willkommen in der King Family!");
+    enterApp(newUser);
+  } catch (err) {
+    showToast("Mitgliedschaft fehlgeschlagen: " + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ================= 1. HOME SUB-SCREENS =================
+
+// Dashboard Rotator (5 Karten aus HomeFragment.kt)
+function getDashboardItems() {
+  const fav = (currentUser && currentUser.favStudio) || "Bergheim";
+  const favObj = STUDIOS_DATA.find(s => s.name === fav) || STUDIOS_DATA[1];
+  const other = STUDIOS_DATA.find(s => s.name !== favObj.name) || STUDIOS_DATA[0];
+  const lastW = workoutLogs[0];
+  return [
+    {
+      title: "🔥 Tipp des Tages",
+      short: "0.5L Wasser vor jeder Mahlzeit!",
+      detail: "Trinke mindestens 30 Minuten vor jeder Mahlzeit ein großes Glas Wasser (0,5 L). Das unterstützt deine Regeneration, Konzentration und Sättigung im Training."
+    },
+    {
+      title: "🏋️ Diese Woche",
+      short: "Du warst " + checkInLogs.length + "× im Gym · " + workoutLogs.length + " Workouts",
+      detail: "Aktuelle Trainingswoche:\n• Abgeschlossene Workouts: " + workoutLogs.length + "\n• Gym-Besuche (Check-Ins): " + checkInLogs.length + "\n\nBleib dran, um deine Ziele zu erreichen!"
+    },
+    {
+      title: "🏢 Studio Auslastung",
+      short: favObj.name + ": " + favObj.occupancy,
+      detail: "Favoriten-Studio: " + favObj.name + "\nAdresse: " + favObj.address + "\nAktuelle Auslastung: " + favObj.occupancy + "\n\nLive-Daten aktualisiert."
+    },
+    {
+      title: "🏋️ Letztes Training",
+      short: lastW ? (lastW.plan + " (" + lastW.duration + " Min.)") : "Noch kein Training gespeichert",
+      detail: lastW
+        ? ("Datum: " + lastW.date + "\nPlan: " + lastW.plan + "\nDauer: " + lastW.duration + " Minuten\nÜbungen: " + lastW.exercises + "\nGesamtvolumen: " + lastW.volume + " kg")
+        : "Starte unter Training → Trainingspläne deine erste Einheit!"
+    },
+    {
+      title: "🔍 Studio Entdecken",
+      short: "Check mal " + other.name + " aus!",
+      detail: "Dein Favorit " + favObj.name + " ist stark — aber schau dir auch mal FitnessKing " + other.name + " an!\n\nAdresse: " + other.address + "\nTelefon: " + other.phone + "\nAuslastung aktuell: " + other.occupancy
+    }
+  ];
+}
+
+let dashIdx = 0;
+let dashInterval = null;
+const dashTitleEl = document.getElementById("dashTitle");
+const tipTextEl = document.getElementById("tipText");
+const progEl = document.getElementById("prog");
+function renderDashCard() {
+  const items = getDashboardItems();
+  dashIdx = ((dashIdx % items.length) + items.length) % items.length;
+  const item = items[dashIdx];
+  dashTitleEl.textContent = item.title;
+  tipTextEl.textContent = item.short;
+  progEl.style.transition = "none";
+  progEl.style.width = "0";
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    progEl.style.transition = "width 6s linear";
+    progEl.style.width = "100%";
+  }));
+}
+function startDashTimer() {
+  clearInterval(dashInterval);
+  renderDashCard();
+  dashInterval = setInterval(() => { dashIdx++; renderDashCard(); }, 6000);
+}
+document.getElementById("dashPrev").onclick = e => { e.stopPropagation(); dashIdx--; startDashTimer(); };
+document.getElementById("dashNext").onclick = e => { e.stopPropagation(); dashIdx++; startDashTimer(); };
+document.getElementById("dashboardCard").onclick = () => {
+  const item = getDashboardItems()[dashIdx];
+  document.getElementById("newsDetailHeader").textContent = item.title;
+  document.getElementById("newsDetailTitle").textContent = item.title;
+  document.getElementById("newsDetailBody").textContent = item.detail;
+  openPage("p-news-detail");
+};
+
+// Home -> Studios Screen
+function renderStudiosPage() {
+  const list = document.getElementById("studiosList");
+  list.innerHTML = "";
+  const fav = (currentUser && currentUser.favStudio) || "Bergheim";
+  const isMember = currentUser && currentUser.isMember && !currentUser.isGuest;
+  STUDIOS_DATA.forEach(s => {
+    const isFav = s.name === fav;
+    const occClass = s.occupancy === "wenig besucht" ? "ok" : (s.occupancy === "gut besucht" ? "warn" : "red");
+    const div = document.createElement("div");
+    div.className = "card-item";
+    div.innerHTML =
+      "<div class='card-top'>" +
+        "<b>FitnessKing " + s.name + "</b>" +
+        "<button class='fav-star " + (isFav ? "on" : "") + "' title='Als Favorit setzen'>" + (isFav ? "★" : "☆") + "</button>" +
+      "</div>" +
+      "<div class='card-meta'>" + s.address + "<br>Tel: " + s.phone + "</div>" +
+      "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px'>" +
+        "<span class='pill-tag " + occClass + "'>" + s.occupancy + "</span>" +
+        "<div style='display:flex;gap:8px'>" +
+          "<a class='btn-sm outline' style='text-decoration:none' data-ext='Karte' href='https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.address) + "' target='_blank' rel='noopener'>Route</a>" +
+          (isMember ? "<button class='btn-sm' data-checkin-studio='" + s.name + "'>Check-In</button>" : "") +
+        "</div>" +
+      "</div>";
+    div.querySelector(".fav-star").onclick = async () => {
+      if (currentUser) {
+        currentUser.favStudio = s.name;
+        if (!currentUser.isGuest) {
+          upsertSavedUser(currentUser);
+          if (cloudConnected && window.FKCloud && currentUser.uid) {
+            try { await window.FKCloud.updateUserProfile(currentUser.uid, { favoriteStudio: s.name }); } catch (_) {}
+          }
+        }
+        renderStudiosPage();
+        renderDashCard();
+        showToast(s.name + " als Favoriten-Studio gesetzt.");
+      }
+    };
+    const ciBtn = div.querySelector("[data-checkin-studio]");
+    if (ciBtn) ciBtn.onclick = () => {
+      qrStudioSelect.value = s.name;
+      openQrCheckIn();
+    };
+    list.appendChild(div);
+  });
+}
+document.getElementById("btnStudios").onclick = () => { renderStudiosPage(); openPage("p-studios"); };
+
+// Home -> QR Check-In
+function openQrCheckIn() {
+  if (!currentUser) return;
+  document.getElementById("qrMemberName").textContent = currentUser.view_username;
+  if (currentUser.favStudio) qrStudioSelect.value = currentUser.favStudio;
+  const btn = document.getElementById("btnSimCheckIn");
+  const st = document.getElementById("qrStatusText");
+  if (activeCheckInStudio) {
+    st.textContent = "Aktiv eingecheckt in " + activeCheckInStudio;
+    btn.textContent = "Auschecken";
+  } else {
+    st.textContent = "Am Drehkreuz scannen";
+    btn.textContent = "Jetzt einchecken";
+  }
+  openOverlay(document.getElementById("s-checkin"));
+}
+document.getElementById("btnSimCheckIn").onclick = async () => {
+  const studio = qrStudioSelect.value;
+  if (!activeCheckInStudio) {
+    activeCheckInStudio = studio;
+    if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+      try {
+        activeCheckInDocId = await window.FKCloud.checkIn(currentUser.uid, studio);
+        showToast("Cloud Check-In in " + studio + " gespeichert!");
+      } catch (e) {
+        showToast("Check-In Fehler: " + (e.message || e));
+      }
+    } else {
+      const t = todayStr + " · " + new Date().toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
+      checkInLogs.unshift({ date: t, studio: studio, duration: "Aktiv" });
+      saveLS("fk_webapp_checkins", checkInLogs);
+      showToast("Check-In in " + studio + " erfolgreich!");
+    }
+  } else {
+    const prevStudio = activeCheckInStudio;
+    if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+      try {
+        await window.FKCloud.checkOut(currentUser.uid, activeCheckInDocId);
+        showToast("Cloud Check-Out aus " + prevStudio + " gespeichert.");
+      } catch (e) {
+        showToast("Check-Out Fehler: " + (e.message || e));
+      }
+    } else {
+      if (checkInLogs[0] && checkInLogs[0].duration === "Aktiv") {
+        checkInLogs[0].duration = "Abgeschlossen";
+        saveLS("fk_webapp_checkins", checkInLogs);
+      }
+      showToast("Ausgecheckt aus " + prevStudio + ".");
+    }
+    activeCheckInStudio = null;
+    activeCheckInDocId = null;
+  }
+  closeOverlays();
+};
+
+// Home -> Glocke Inbox
+function renderInbox() {
+  const list = document.getElementById("inboxList");
+  document.getElementById("bellDot").classList.toggle("hidden", inboxItems.length === 0);
+  if (!inboxItems.length) {
+    list.innerHTML = "<p style='color:var(--mut);text-align:center;padding:24px 0'>Keine Benachrichtigungen vorhanden.</p>";
+    return;
+  }
+  list.innerHTML = "";
+  inboxItems.forEach(n => {
+    const div = document.createElement("div");
+    div.className = "card-item";
+    div.innerHTML =
+      "<div class='card-top'><b>" + n.title + "</b><small style='color:var(--mut)'>" + n.time + "</small></div>" +
+      "<div class='card-meta'>" + n.text + "</div>" +
+      "<div style='display:flex;gap:8px;margin-top:4px'>" +
+        "<button class='btn-sm " + (n.protected ? "ok" : "sec") + "' data-prot>" + (n.protected ? "Geschützt ✓" : "Schützen") + "</button>" +
+        "<button class='btn-sm outline' data-del>Entfernen</button>" +
+      "</div>";
+    div.querySelector("[data-prot]").onclick = () => {
+      n.protected = !n.protected; saveLS("fk_webapp_inbox", inboxItems); renderInbox();
+    };
+    div.querySelector("[data-del]").onclick = () => {
+      inboxItems = inboxItems.filter(x => x.id !== n.id); saveLS("fk_webapp_inbox", inboxItems); renderInbox();
+    };
+    list.appendChild(div);
+  });
+}
+document.getElementById("btnNotifications").onclick = () => { renderInbox(); openOverlay(document.getElementById("s-inbox")); };
+
+// Home -> BitME Avatar
+const SKIN_COLORS = ["#fce1cb", "#f1c27d", "#e0ac69", "#c68642", "#8d5524"];
+const SHIRT_COLORS = ["#e11", "#2196f3", "#16a34a", "#7c3aed", "#111111", "#f59e0b"];
+let draftBitMe = { skin: "#f1c27d", shirt: "#e11", crown: true };
+function openBitMe() {
+  if (!currentUser) return;
+  if (currentUser.isGuest) { showToast("BitMe ist für Gäste nicht verfügbar."); return; }
+  draftBitMe = Object.assign({ skin: "#f1c27d", shirt: "#e11", crown: true }, currentUser.bitme || {});
+  renderBitMeEditor();
+  openPage("p-bitme");
+}
+function renderBitMeEditor() {
+  document.getElementById("bmSkin").setAttribute("fill", draftBitMe.skin);
+  document.getElementById("bmShirt").setAttribute("fill", draftBitMe.shirt);
+  document.getElementById("bmCrown").style.display = draftBitMe.crown ? "block" : "none";
+  document.getElementById("bmCrownToggle").checked = draftBitMe.crown;
+
+  const sRow = document.getElementById("bmSkinSwatches");
+  sRow.innerHTML = "";
+  SKIN_COLORS.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "swatch" + (draftBitMe.skin === c ? " on" : "");
+    b.style.background = c;
+    b.onclick = () => { draftBitMe.skin = c; renderBitMeEditor(); };
+    sRow.appendChild(b);
+  });
+
+  const oRow = document.getElementById("bmShirtSwatches");
+  oRow.innerHTML = "";
+  SHIRT_COLORS.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "swatch" + (draftBitMe.shirt === c ? " on" : "");
+    b.style.background = c;
+    b.onclick = () => { draftBitMe.shirt = c; renderBitMeEditor(); };
+    oRow.appendChild(b);
+  });
+}
+document.getElementById("bmCrownToggle").onchange = e => { draftBitMe.crown = e.target.checked; renderBitMeEditor(); };
+document.getElementById("btnSaveBitMe").onclick = async () => {
+  if (!currentUser) return;
+  currentUser.bitme = Object.assign({}, draftBitMe);
+  upsertSavedUser(currentUser);
+  if (cloudConnected && window.FKCloud && currentUser.uid && !currentUser.isGuest) {
+    try { await window.FKCloud.updateUserProfile(currentUser.uid, { bitMeConfig: currentUser.bitme }); } catch (_) {}
+  }
+  showToast("BitME Avatar gespeichert!");
+  document.getElementById("p-bitme").classList.remove("on");
+};
+document.getElementById("btnOpenBitMeFromPers").onclick = openBitMe;
+document.getElementById("homeAvatar").onclick = e => {
+  if (e.target.closest("#btnBitMe")) return;
+  if (currentUser && currentUser.isGuest) { showToast("Nutzersuche ist für Gäste nicht verfügbar."); return; }
+  openUserSearch("");
+};
+
+// ================= 2. TRAINING SUB-SCREENS (Cloud-verknüpft) =================
+
+// Trainingspläne Liste
+let activePlan = null;
+document.querySelectorAll("#planFilterTabs button").forEach(b => {
+  b.onclick = () => {
+    currentPlanTab = b.dataset.planTab;
+    document.querySelectorAll("#planFilterTabs button").forEach(x => x.classList.toggle("on", x === b));
+    renderPlans(document.getElementById("planSearchInput").value);
+  };
+});
+
+function renderPlans(filter = "") {
+  const list = document.getElementById("plansList");
+  const q = filter.trim().toLowerCase();
+  let source = plans;
+  if (currentPlanTab === "mine") {
+    source = plans.filter(p => p.isMine || p.isSaved);
+  }
+  const filtered = source.filter(p =>
+    !q ||
+    (p.name || "").toLowerCase().includes(q) ||
+    (p.group || "").toLowerCase().includes(q) ||
+    (p.creatorName || "").toLowerCase().includes(q)
+  );
+  list.innerHTML = "";
+  if (cloudConnected && !cloudPlansLoaded) {
+    list.innerHTML = "<p style='color:var(--mut);text-align:center'>Lade Trainingspläne aus der Cloud…</p>";
+    return;
+  }
+  if (!filtered.length) {
+    list.innerHTML = "<p style='color:var(--mut);text-align:center'>" +
+      (currentPlanTab === "mine" ? "Noch keine eigenen oder gespeicherten Pläne. Tippe oben auf „+ Neu“ oder speichere einen Cloud-Plan." : "Keine Trainingspläne in der Cloud gefunden.") +
+      "</p>";
+    return;
+  }
+  filtered.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "card-item click";
+    const exSummary = p.exercises && p.exercises.length
+      ? p.exercises.map(e => escHtml(e.name)).join(" · ")
+      : "Keine Übungen hinterlegt";
+    div.innerHTML =
+      "<div class='card-top'><b>" + escHtml(p.name) + "</b><span class='pill-tag'>" + escHtml(p.group) + "</span></div>" +
+      "<div class='card-meta'>" + (p.exercises ? p.exercises.length : 0) + " Übungen · ca. " + p.duration + " Min." +
+        (p.creatorName ? (" · von " + escHtml(p.creatorName)) : "") + "</div>" +
+      "<div class='card-meta'>" + exSummary + "</div>" +
+      "<div class='plan-actions'>" +
+        "<button type='button' class='btn-sm " + (p.isSaved ? "ok" : "sec") + "' data-save-plan>" + (p.isSaved ? "Gespeichert ✓" : "Speichern") + "</button>" +
+        (p.isMine ? "<button type='button' class='btn-sm outline' data-del-plan>Löschen</button>" : "") +
+      "</div>";
+    div.onclick = e => {
+      if (e.target.closest("button")) return;
+      openPlanDetail(p);
+    };
+    const saveBtn = div.querySelector("[data-save-plan]");
+    if (saveBtn) saveBtn.onclick = async e => {
+      e.stopPropagation();
+      if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+        try {
+          await window.FKCloud.toggleSavePlan(currentUser.uid, p.id, !!p.isSaved);
+          p.isSaved = !p.isSaved;
+          renderPlans(filter);
+          showToast(p.isSaved ? "Plan in der Cloud gespeichert!" : "Plan aus Favoriten entfernt.");
+        } catch (err) {
+          showToast("Fehler: " + (err.message || err));
+        }
+      } else {
+        p.isSaved = !p.isSaved;
+        renderPlans(filter);
+      }
+    };
+    const delBtn = div.querySelector("[data-del-plan]");
+    if (delBtn) delBtn.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm("Trainingsplan „" + p.name + "“ wirklich löschen?")) return;
+      if (cloudConnected && window.FKCloud && currentUser) {
+        try {
+          await window.FKCloud.deleteTrainingPlan(currentUser.uid, p.id);
+          showToast("Trainingsplan aus der Cloud gelöscht.");
+        } catch (err) {
+          showToast("Löschen fehlgeschlagen: " + (err.message || err));
+        }
+      } else {
+        plans = plans.filter(x => x.id !== p.id);
+        saveLS("fk_webapp_plans", plans);
+        renderPlans(filter);
+      }
+    };
+    list.appendChild(div);
+  });
+}
+document.getElementById("planSearchInput").oninput = e => renderPlans(e.target.value);
+document.getElementById("tilePlans").onclick = () => { document.getElementById("planSearchInput").value = ""; renderPlans(); openPage("p-plans"); };
+
+// Plan Detail & Aktives Training
+function openPlanDetail(plan) {
+  activePlan = plan;
+  document.getElementById("planDetailTitle").textContent = plan.name;
+  document.getElementById("planDetailMeta").textContent =
+    "Kategorie: " + plan.group + " · ca. " + plan.duration + " Min." +
+    (plan.creatorName ? (" · Erstellt von " + plan.creatorName) : "") +
+    (plan.description ? ("\n" + plan.description) : "");
+  const exList = document.getElementById("planExercisesList");
+  exList.innerHTML = "";
+  (plan.exercises || []).forEach((ex, i) => {
+    const row = document.createElement("label");
+    row.className = "ex-row";
+    row.innerHTML =
+      "<input type='checkbox' data-ex-idx='" + i + "'>" +
+      "<div class='ex-info'><b>" + escHtml(ex.name) + "</b>" +
+      "<small>" + escHtml(ex.sets) + " Sätze × " + escHtml(ex.reps) + " Wdh. · " + escHtml(ex.weight) + " kg" +
+        (ex.settings ? " · " + escHtml(ex.settings) : "") +
+        (ex.note ? " · " + escHtml(ex.note) : "") + "</small></div>";
+    exList.appendChild(row);
+  });
+  openPage("p-plan-detail", true);
+}
+document.getElementById("btnFinishWorkout").onclick = async () => {
+  if (!activePlan) return;
+  const exArr = activePlan.exercises || [];
+  const checked = document.querySelectorAll("#planExercisesList input:checked").length || exArr.length;
+  const vol = exArr.reduce((sum, e) => sum + (parseInt(e.sets) || 3) * (parseInt(e.reps) || 10) * (parseFloat(e.weight) || 0), 0);
+  const log = {
+    planId: activePlan.id,
+    date: todayStr,
+    plan: activePlan.name,
+    duration: activePlan.duration,
+    exercises: checked,
+    volume: Math.round(vol)
+  };
+  if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+    try {
+      await window.FKCloud.saveWorkoutLog(currentUser.uid, log);
+      showToast("Training „" + activePlan.name + "“ in der Cloud gespeichert!");
+    } catch (err) {
+      showToast("Fehler beim Speichern: " + (err.message || err));
+      return;
+    }
+  } else {
+    workoutLogs.unshift(log);
+    saveLS("fk_webapp_logs", workoutLogs);
+    showToast("Training „" + activePlan.name + "“ abgeschlossen!");
+  }
+  document.getElementById("p-plan-detail").classList.remove("on");
+};
+
+// Plan erstellen
+let draftExercises = [];
+function renderDraftExercises() {
+  const c = document.getElementById("draftExercises");
+  c.innerHTML = draftExercises.length
+    ? draftExercises.map((e, i) => "<div class='ex-row'><div class='ex-info'><b>" + escHtml(e.name) + "</b><small>" + escHtml(e.sets) + "×" + escHtml(e.reps) + " · " + escHtml(e.weight) + " kg</small></div><button type='button' class='btn-sm outline' data-rm='" + i + "'>✕</button></div>").join("")
+    : "<div style='color:var(--mut);font-size:14px'>Noch keine Übungen hinzugefügt.</div>";
+  c.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { draftExercises.splice(parseInt(b.dataset.rm), 1); renderDraftExercises(); });
+}
+document.getElementById("btnOpenCreatePlan").onclick = () => {
+  draftExercises = [];
+  document.getElementById("newPlanName").value = "";
+  document.getElementById("newExName").value = "";
+  renderDraftExercises();
+  openPage("p-create-plan", true);
+};
+document.getElementById("btnAddExToDraft").onclick = () => {
+  const n = document.getElementById("newExName").value.trim();
+  if (!n) { showToast("Bitte Übungsnamen eingeben."); return; }
+  draftExercises.push({
+    name: n,
+    sets: document.getElementById("newExSets").value.trim() || "3",
+    reps: document.getElementById("newExReps").value.trim() || "12",
+    weight: document.getElementById("newExWeight").value.trim() || "30",
+    settings: ""
+  });
+  document.getElementById("newExName").value = "";
+  renderDraftExercises();
+};
+document.getElementById("btnSaveNewPlan").onclick = async () => {
+  const name = document.getElementById("newPlanName").value.trim();
+  if (!name || !draftExercises.length) { showToast("Bitte Plan-Name und mindestens 1 Übung angeben."); return; }
+  const planObj = {
+    id: String(Date.now()),
+    name: name,
+    group: document.getElementById("newPlanGroup").value,
+    duration: draftExercises.length * 8 + 10,
+    exercises: draftExercises.slice()
+  };
+  const btn = document.getElementById("btnSaveNewPlan");
+  btn.disabled = true;
+  try {
+    if (cloudConnected && window.FKCloud && currentUser && !currentUser.isGuest) {
+      await window.FKCloud.saveTrainingPlan(planObj, currentUser);
+      showToast("Trainingsplan in der Cloud gespeichert!");
+    } else {
+      plans.unshift(planObj);
+      saveLS("fk_webapp_plans", plans);
+      renderPlans();
+      showToast("Trainingsplan gespeichert!");
+    }
+    document.getElementById("p-create-plan").classList.remove("on");
+  } catch (err) {
+    showToast("Speichern fehlgeschlagen: " + (err.message || err));
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// Wettkämpfe & Kurse
+function renderCoursesAndChallenges() {
+  const c1 = document.getElementById("wc1");
+  c1.innerHTML = "";
+  challenges.forEach(ch => {
+    const div = document.createElement("div");
+    div.className = "card-item";
+    div.innerHTML =
+      "<div class='card-top'><b>🏆 " + escHtml(ch.title) + "</b><span class='pill-tag'>" + ch.participants + " Teiln.</span></div>" +
+      "<div class='card-meta'>" + escHtml(ch.studio) + " · " + escHtml(ch.info) + "</div>" +
+      "<div><button class='btn-sm " + (ch.joined ? "ok" : "") + "'>" + (ch.joined ? "Angemeldet ✓" : "Teilnehmen") + "</button></div>";
+    div.querySelector("button").onclick = async () => {
+      if (cloudConnected && ch.isCloud && window.FKCloud && currentUser && !currentUser.isGuest) {
+        try {
+          await window.FKCloud.toggleChallengeJoin(ch.id, currentUser.uid, !!ch.joined);
+          showToast(!ch.joined ? "Für Wettkampf in der Cloud angemeldet!" : "Abgemeldet.");
+        } catch (err) { showToast("Fehler: " + (err.message || err)); }
+      } else {
+        ch.joined = !ch.joined;
+        ch.participants += ch.joined ? 1 : -1;
+        saveLS("fk_webapp_challenges", challenges);
+        renderCoursesAndChallenges();
+        showToast(ch.joined ? "Für Wettkampf angemeldet!" : "Abgemeldet.");
+      }
+    };
+    c1.appendChild(div);
+  });
+
+  const c2 = document.getElementById("wc2");
+  c2.innerHTML = "";
+  courses.forEach(co => {
+    const div = document.createElement("div");
+    div.className = "card-item";
+    div.innerHTML =
+      "<div class='card-top'><b>" + escHtml(co.title) + "</b><span class='pill-tag ok'>" + escHtml(co.spots) + "</span></div>" +
+      "<div class='card-meta'>" + escHtml(co.studio) + " · " + escHtml(co.time) + " · " + escHtml(co.trainer) + "</div>" +
+      "<div><button class='btn-sm " + (co.joined ? "ok" : "") + "'>" + (co.joined ? "Gebucht ✓" : "Kurs buchen") + "</button></div>";
+    div.querySelector("button").onclick = async () => {
+      if (cloudConnected && co.isCloud && window.FKCloud && currentUser && !currentUser.isGuest) {
+        try {
+          await window.FKCloud.toggleCourseJoin(co.id, currentUser.uid, !!co.joined);
+          showToast(!co.joined ? ("Kurs „" + co.title + "“ in der Cloud gebucht!") : "Kursbuchung storniert.");
+        } catch (err) { showToast("Fehler: " + (err.message || err)); }
+      } else {
+        co.joined = !co.joined;
+        saveLS("fk_webapp_courses", courses);
+        renderCoursesAndChallenges();
+        showToast(co.joined ? "Kurs „" + co.title + "“ gebucht!" : "Kursbuchung storniert.");
+      }
+    };
+    c2.appendChild(div);
+  });
+}
+document.getElementById("tileCourses").onclick = () => { renderCoursesAndChallenges(); openPage("p-courses"); };
+
+// Historie (Training + Check-Ins)
+function renderHistory() {
+  const h1 = document.getElementById("hist1");
+  const totalDur = workoutLogs.reduce((s, l) => s + (Number(l.duration) || 0), 0);
+  const totalEx = workoutLogs.reduce((s, l) => s + (Number(l.exercises) || 0), 0);
+  const totalVol = workoutLogs.reduce((s, l) => s + (Number(l.volume) || 0), 0);
+  h1.innerHTML =
+    "<div class='stat-grid'>" +
+      "<div class='stat-card'><b>" + workoutLogs.length + "</b><span>Workouts</span></div>" +
+      "<div class='stat-card'><b>" + totalDur + " Min.</b><span>Trainingszeit</span></div>" +
+      "<div class='stat-card'><b>" + totalEx + "</b><span>Übungen</span></div>" +
+      "<div class='stat-card'><b>" + totalVol.toLocaleString("de-DE") + " kg</b><span>Volumen</span></div>" +
+    "</div>" +
+    (workoutLogs.length
+      ? workoutLogs.map(l => "<div class='card-item'><div class='card-top'><b>" + escHtml(l.plan) + "</b><span class='pill-tag'>" + escHtml(l.date) + "</span></div><div class='card-meta'>" + l.duration + " Min. · " + l.exercises + " Übungen · " + Number(l.volume || 0).toLocaleString("de-DE") + " kg Volumen</div></div>").join("")
+      : "<p style='color:var(--mut);text-align:center'>Noch keine Workouts in der Cloud aufgezeichnet.</p>");
+
+  const h2 = document.getElementById("hist2");
+  h2.innerHTML = checkInLogs.length
+    ? checkInLogs.map(c => "<div class='card-item'><div class='card-top'><b>FitnessKing " + escHtml(c.studio) + "</b><span class='pill-tag ok'>" + escHtml(c.duration) + "</span></div><div class='card-meta'>" + escHtml(c.date) + "</div></div>").join("")
+    : "<p style='color:var(--mut);text-align:center'>Noch keine Check-Ins vorhanden.</p>";
+}
+document.getElementById("tileHistory").onclick = () => {
+  if (document.getElementById("tileHistory").disabled) return;
+  renderHistory();
+  openPage("p-history");
+};
+
+// ================= 3. COMMUNITY SUB-SCREENS (Cloud-verknüpft) =================
+
+function updateCommunityBadges() {
+  const isMember = currentUser && currentUser.isMember && !currentUser.isGuest;
+  const reqCount = cloudConnected
+    ? cloudRequests.length
+    : communityUsers.filter(u => u.pendingIn).length;
+  const unreadCount = cloudConnected
+    ? (cloudDirectChats.reduce((s, c) => s + (c.unread || 0), 0) + cloudGroupChats.reduce((s, c) => s + (c.unread || 0), 0))
+    : chats.reduce((s, c) => s + (c.unread || 0), 0);
+
+  const fb = document.getElementById("friendsBadge");
+  const mb = document.getElementById("messagesBadge");
+  fb.textContent = reqCount > 9 ? "9+" : reqCount;
+  fb.classList.toggle("hidden", !isMember || reqCount === 0);
+  mb.textContent = unreadCount > 99 ? "99+" : unreadCount;
+  mb.classList.toggle("hidden", unreadCount === 0);
+  document.getElementById("reqTabCount").textContent = isMember ? reqCount : 0;
+}
+
+// Nutzer suchen (Cloud: users + friendships)
+let searchDebounceTimer = null;
+let searchReqSeq = 0;
+
+function openUserSearch(initial = "") {
+  const inp = document.getElementById("userSearchInput");
+  inp.value = initial;
+  renderUserSearch(initial);
+  openPage("p-user-search");
+  setTimeout(() => inp.focus(), 120);
+}
+
+async function renderUserSearch(q = "") {
+  const res = document.getElementById("userSearchResults");
+
+  if (cloudConnected && window.FKCloud && currentUser && !currentUser.isGuest) {
+    const seq = ++searchReqSeq;
+    res.innerHTML = "<p style='color:var(--mut);text-align:center'>Suche in der FitnessKind Cloud…</p>";
+    try {
+      const matches = await window.FKCloud.searchUsers(q, currentUser.uid);
+      if (seq !== searchReqSeq) return;
+      res.innerHTML = "";
+      if (!matches.length) {
+        res.innerHTML = "<p style='color:var(--mut);text-align:center'>Keine Nutzer in der Cloud gefunden.</p>";
+        return;
+      }
+      matches.forEach(u => {
+        const st = cloudFriendStatuses[u.uid] || "none";
+        const isOnline = u.isOnline && u.showStatus;
+        let btnLabel = "+ Freund";
+        let btnClass = "sec";
+        if (st === "accepted") { btnLabel = "Freund ✓"; btnClass = "ok"; }
+        else if (st === "pending_sent") { btnLabel = "Angefragt"; btnClass = "outline"; }
+        else if (st === "pending_received") { btnLabel = "Annehmen"; btnClass = "ok"; }
+
+        const row = document.createElement("div");
+        row.className = "user-row";
+        row.innerHTML =
+          "<div class='u-av'>" + renderAvatarHtml(u.profilePicUrl, "#i-user") + "<span class='u-dot " + (isOnline ? "on" : "") + "'></span></div>" +
+          "<div class='u-body'><b>" + escHtml(u.view_username) + (u.isVerified ? "<span class='verified-badge' title='Verifiziert'>✓</span>" : "") + "</b>" +
+            "<small>@" + escHtml(u.save_username) + " · " + escHtml(u.favStudio || "FitnessKing") + (u.userLabel ? (" · " + escHtml(u.userLabel)) : "") + "</small></div>" +
+          "<div style='display:flex;gap:6px'>" +
+            "<button class='btn-sm " + btnClass + "' data-fbtn>" + btnLabel + "</button>" +
+            (st === "accepted" ? "<button class='btn-sm outline' data-cbtn>Chat</button>" : "") +
+          "</div>";
+
+        row.querySelector("[data-fbtn]").onclick = async () => {
+          if (!currentUser.isMember) { showToast("Freundschaftsanfragen sind exklusiv für Mitglieder."); return; }
+          try {
+            if (st === "none") {
+              await window.FKCloud.sendFriendRequest(currentUser, u);
+              showToast("Freundschaftsanfrage an @" + u.save_username + " gesendet!");
+            } else if (st === "pending_received") {
+              const docId = window.FKCloud.sortedPairId(currentUser.uid, u.uid);
+              await window.FKCloud.respondFriendRequest(docId, u.uid, currentUser.uid, true);
+              showToast("Freundschaftsanfrage angenommen!");
+            } else if (st === "accepted") {
+              if (confirm(u.view_username + " aus deiner Freundesliste entfernen?")) {
+                await window.FKCloud.removeFriend(currentUser.uid, u.uid);
+                showToast("Freundschaft entfernt.");
+              }
+            } else if (st === "pending_sent") {
+              showToast("Anfrage wurde bereits gesendet.");
+            }
+          } catch (err) {
+            showToast("Cloud-Fehler: " + (err.message || err));
+          }
+        };
+        const cbtn = row.querySelector("[data-cbtn]");
+        if (cbtn) cbtn.onclick = () => openOrCreateDirectChat(u);
+        res.appendChild(row);
+      });
+    } catch (err) {
+      res.innerHTML = "<p style='color:var(--mut);text-align:center'>Cloud-Suche fehlgeschlagen: " + escHtml(err.message || err) + "</p>";
+    }
+    return;
+  }
+
+  // Offline-Fallback
+  const term = q.trim().toLowerCase();
+  const matches = communityUsers.filter(u =>
+    !term || u.name.toLowerCase().includes(term) || u.handle.toLowerCase().includes(term) || u.studio.toLowerCase().includes(term)
+  );
+  res.innerHTML = "";
+  if (!matches.length) { res.innerHTML = "<p style='color:var(--mut);text-align:center'>Keine Nutzer gefunden.</p>"; return; }
+  matches.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "user-row";
+    row.innerHTML =
+      "<div class='u-av'><svg viewBox='0 0 24 24'><use href='#i-user'/></svg><span class='u-dot " + (u.online ? "on" : "") + "'></span></div>" +
+      "<div class='u-body'><b>" + escHtml(u.name) + "</b><small>" + escHtml(u.handle) + " · " + escHtml(u.studio) + " · " + escHtml(u.status) + "</small></div>" +
+      "<div style='display:flex;gap:6px'>" +
+        "<button class='btn-sm " + (u.isFriend ? "ok" : "sec") + "' data-fbtn>" + (u.isFriend ? "Freund ✓" : "+ Freund") + "</button>" +
+        "<button class='btn-sm outline' data-cbtn>Chat</button>" +
+      "</div>";
+    row.querySelector("[data-fbtn]").onclick = () => {
+      if (currentUser && !currentUser.isMember) { showToast("Freundschaftsanfragen sind exklusiv für Mitglieder."); return; }
+      u.isFriend = !u.isFriend; u.pendingIn = false;
+      saveLS("fk_webapp_community", communityUsers);
+      renderUserSearch(q); updateCommunityBadges();
+      showToast(u.isFriend ? (u.name + " als Freund hinzugefügt!") : "Freundschaft entfernt.");
+    };
+    row.querySelector("[data-cbtn]").onclick = () => openOrCreateDirectChat(u.name);
+    res.appendChild(row);
+  });
+}
+document.getElementById("communitySearchBar").onclick = () => openUserSearch("");
+document.getElementById("userSearchInput").oninput = e => {
+  clearTimeout(searchDebounceTimer);
+  const v = e.target.value;
+  searchDebounceTimer = setTimeout(() => renderUserSearch(v), cloudConnected ? 240 : 0);
+};
+
+// Freunde (Cloud: friendships + users)
+function renderFriendsPage() {
+  const isMember = currentUser && currentUser.isMember && !currentUser.isGuest;
+  const f1 = document.getElementById("fr1");
+  const f2 = document.getElementById("fr2");
+  updateCommunityBadges();
+
+  if (!isMember) {
+    const msg = "<div class='card-item' style='text-align:center;padding:24px'><b>Nur für Mitglieder</b><div class='card-meta'>Als Interessent kannst du dich umschauen. Werde Mitglied, um Freunde hinzuzufügen und Anfragen zu verwalten.</div></div>";
+    f1.innerHTML = msg;
+    f2.innerHTML = msg;
+    return;
+  }
+
+  if (cloudConnected && window.FKCloud) {
+    f1.innerHTML = "";
+    if (!cloudFriends.length) {
+      f1.innerHTML = "<p style='color:var(--mut);text-align:center'>Noch keine Freunde in der Cloud. Tippe oben auf „Suchen“, um Freunde hinzuzufügen!</p>";
+    }
+    cloudFriends.forEach(u => {
+      const isOnline = u.isOnline && u.showStatus;
+      const row = document.createElement("div");
+      row.className = "user-row";
+      row.innerHTML =
+        "<div class='u-av'>" + renderAvatarHtml(u.profilePicUrl, "#i-user") + "<span class='u-dot " + (isOnline ? "on" : "") + "'></span></div>" +
+        "<div class='u-body'><b>" + escHtml(u.view_username) + (u.isVerified ? "<span class='verified-badge'>✓</span>" : "") + "</b>" +
+          "<small>@" + escHtml(u.save_username) + " · " + (isOnline ? "Online" : "Offline") + " · " + escHtml(u.favStudio || "FitnessKing") + "</small></div>" +
+        "<div style='display:flex;gap:6px'>" +
+          "<button class='btn-sm' data-msg>Chat</button>" +
+          "<button class='btn-sm outline' data-rm title='Freund entfernen'>✕</button>" +
+        "</div>";
+      row.querySelector("[data-msg]").onclick = () => openOrCreateDirectChat(u);
+      row.querySelector("[data-rm]").onclick = async () => {
+        if (!confirm(u.view_username + " wirklich als Freund entfernen?")) return;
+        try {
+          await window.FKCloud.removeFriend(currentUser.uid, u.uid);
+          showToast("Freundschaft entfernt.");
+        } catch (err) { showToast("Fehler: " + (err.message || err)); }
+      };
+      f1.appendChild(row);
+    });
+
+    f2.innerHTML = "";
+    if (!cloudRequests.length) f2.innerHTML = "<p style='color:var(--mut);text-align:center'>Keine offenen Freundschaftsanfragen.</p>";
+    cloudRequests.forEach(r => {
+      const u = r.profile;
+      const row = document.createElement("div");
+      row.className = "user-row";
+      row.innerHTML =
+        "<div class='u-av'>" + renderAvatarHtml(u.profilePicUrl, "#i-user") + "</div>" +
+        "<div class='u-body'><b>" + escHtml(u.view_username) + "</b><small>@" + escHtml(u.save_username) + " · " + escHtml(u.favStudio || "FitnessKing") + "</small></div>" +
+        "<div style='display:flex;gap:6px'><button class='btn-sm ok' data-acc>✓</button><button class='btn-sm sec' data-dec>✕</button></div>";
+      row.querySelector("[data-acc]").onclick = async () => {
+        try {
+          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, true);
+          showToast("Anfrage angenommen!");
+        } catch (err) { showToast("Fehler: " + (err.message || err)); }
+      };
+      row.querySelector("[data-dec]").onclick = async () => {
+        try {
+          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, false);
+          showToast("Anfrage abgelehnt.");
+        } catch (err) { showToast("Fehler: " + (err.message || err)); }
+      };
+      f2.appendChild(row);
+    });
+    return;
+  }
+
+  // Offline-Fallback
+  const friends = communityUsers.filter(u => u.isFriend);
+  f1.innerHTML = "";
+  if (!friends.length) f1.innerHTML = "<p style='color:var(--mut);text-align:center'>Noch keine Freunde hinzugefügt.</p>";
+  friends.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "user-row";
+    row.innerHTML =
+      "<div class='u-av'><svg viewBox='0 0 24 24'><use href='#i-user'/></svg><span class='u-dot " + (u.online ? "on" : "") + "'></span></div>" +
+      "<div class='u-body'><b>" + escHtml(u.name) + "</b><small>" + (u.online ? "Online" : "Offline") + " · " + escHtml(u.studio) + "</small></div>" +
+      "<button class='btn-sm' data-msg>Nachricht</button>";
+    row.querySelector("[data-msg]").onclick = () => openOrCreateDirectChat(u.name);
+    f1.appendChild(row);
+  });
+
+  const reqs = communityUsers.filter(u => u.pendingIn);
+  f2.innerHTML = "";
+  if (!reqs.length) f2.innerHTML = "<p style='color:var(--mut);text-align:center'>Keine offenen Freundschaftsanfragen.</p>";
+  reqs.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "user-row";
+    row.innerHTML =
+      "<div class='u-av'><svg viewBox='0 0 24 24'><use href='#i-user'/></svg></div>" +
+      "<div class='u-body'><b>" + escHtml(u.name) + "</b><small>" + escHtml(u.handle) + " · " + escHtml(u.studio) + "</small></div>" +
+      "<div style='display:flex;gap:6px'><button class='btn-sm ok' data-acc>✓</button><button class='btn-sm sec' data-dec>✕</button></div>";
+    row.querySelector("[data-acc]").onclick = () => { u.pendingIn = false; u.isFriend = true; saveLS("fk_webapp_community", communityUsers); renderFriendsPage(); showToast("Anfrage angenommen!"); };
+    row.querySelector("[data-dec]").onclick = () => { u.pendingIn = false; saveLS("fk_webapp_community", communityUsers); renderFriendsPage(); showToast("Anfrage abgelehnt."); };
+    f2.appendChild(row);
+  });
+}
+document.getElementById("tileFriends").onclick = () => { renderFriendsPage(); openPage("p-friends"); };
+document.getElementById("btnFriendsToSearch").onclick = () => openUserSearch("");
+
+// Nachrichten (Cloud: direct_chats + groups + Echtzeit Chat-Room)
+let activeChatObj = null;
+function renderMessagesPage() {
+  const m1 = document.getElementById("msg1");
+  const m2 = document.getElementById("msg2");
+
+  const renderList = (container, list, type) => {
+    container.innerHTML = "";
+    if (!list.length) {
+      container.innerHTML = "<p style='color:var(--mut);text-align:center'>" +
+        (type === "group" ? "Keine Gruppen in der Cloud vorhanden." : "Keine Chats vorhanden. Starte oben rechts einen neuen Chat!") + "</p>";
+      return;
+    }
+    list.forEach(c => {
+      const lastText = c.isCloud ? c.lastMessage : ((c.messages && c.messages.length) ? c.messages[c.messages.length - 1].text : "Neuer Chat");
+      const lastTime = c.isCloud ? c.lastTime : ((c.messages && c.messages.length) ? c.messages[c.messages.length - 1].time : "");
+      const row = document.createElement("div");
+      row.className = "user-row click";
+      row.style.cursor = "pointer";
+      row.innerHTML =
+        "<div class='u-av'>" + renderAvatarHtml(c.avatar, type === "group" ? "#i-people" : "#i-user") + "</div>" +
+        "<div class='u-body'><b>" + escHtml(c.title) + "</b><small>" + escHtml(lastText) + "</small></div>" +
+        (c.unread ? "<span class='pill-tag red'>" + c.unread + "</span>" : "<small style='color:var(--mut)'>" + escHtml(lastTime) + "</small>");
+      row.onclick = () => openChatRoom(c);
+      container.appendChild(row);
+    });
+  };
+
+  if (cloudConnected && window.FKCloud) {
+    renderList(m1, cloudDirectChats, "direct");
+    renderList(m2, cloudGroupChats, "group");
+  } else {
+    renderList(m1, chats.filter(c => c.type === "direct"), "direct");
+    renderList(m2, chats.filter(c => c.type === "group"), "group");
+  }
+  updateCommunityBadges();
+}
+
+function openOrCreateDirectChat(targetOrName) {
+  if (cloudConnected && window.FKCloud && currentUser && !currentUser.isGuest && typeof targetOrName === "object" && targetOrName.uid) {
+    const chatId = window.FKCloud.sortedPairId(currentUser.uid, targetOrName.uid);
+    let existing = cloudDirectChats.find(x => x.id === chatId);
+    if (!existing) {
+      existing = {
+        id: chatId,
+        type: "direct",
+        targetUid: targetOrName.uid,
+        targetUser: targetOrName,
+        title: targetOrName.view_username || targetOrName.save_username || "Chat",
+        avatar: targetOrName.profilePicUrl || "default",
+        unread: 0,
+        messages: [],
+        isCloud: true
+      };
+    }
+    openChatRoom(existing);
+    return;
+  }
+  const name = typeof targetOrName === "string" ? targetOrName : (targetOrName && targetOrName.view_username) || "Chat";
+  let c = chats.find(x => x.type === "direct" && x.title === name);
+  if (!c) {
+    c = { id: "chat_" + Date.now(), type: "direct", title: name, unread: 0, messages: [] };
+    chats.unshift(c);
+    saveLS("fk_webapp_chats", chats);
+  }
+  openChatRoom(c);
+}
+
+function openChatRoom(chat) {
+  if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
+  activeChatObj = chat;
+  document.getElementById("chatRoomTitle").textContent = chat.title;
+
+  if (cloudConnected && chat.isCloud && window.FKCloud && currentUser) {
+    activeChatObj.messages = [];
+    renderChatRoomMessages(true);
+    openPage("p-chat-room", true);
+    window.FKCloud.markChatRead(chat.type, chat.id, currentUser.uid);
+    activeChatUnsub = window.FKCloud.subscribeChatMessages(
+      chat.type, chat.id, currentUser.uid, currentUser.save_username,
+      cloudMsgs => {
+        if (!activeChatObj || activeChatObj.id !== chat.id) return;
+        activeChatObj.messages = cloudMsgs;
+        renderChatRoomMessages(false);
+        if (cloudMsgs.length) window.FKCloud.markChatRead(chat.type, chat.id, currentUser.uid);
+      }
+    );
+    return;
+  }
+
+  chat.unread = 0;
+  saveLS("fk_webapp_chats", chats);
+  updateCommunityBadges();
+  renderChatRoomMessages(false);
+  openPage("p-chat-room", true);
+}
+
+function renderChatRoomMessages(loading) {
+  const box = document.getElementById("chatRoomMsgs");
+  box.innerHTML = "";
+  if (loading) {
+    box.innerHTML = "<div style='color:var(--mut);text-align:center;margin-top:24px'>Lade Nachrichten aus der Cloud…</div>";
+    return;
+  }
+  if (!activeChatObj || !activeChatObj.messages || !activeChatObj.messages.length) {
+    box.innerHTML = "<div style='color:var(--mut);text-align:center;margin-top:24px'>Starte jetzt die Unterhaltung!</div>";
+    return;
+  }
+  activeChatObj.messages.forEach(m => {
+    const d = document.createElement("div");
+    d.className = "m" + (m.from === "me" ? " u" : "");
+    if (activeChatObj.type === "group" && m.from !== "me" && m.sender) {
+      const sn = document.createElement("span");
+      sn.className = "m-sender";
+      sn.textContent = m.sender;
+      d.appendChild(sn);
+    }
+    d.appendChild(document.createTextNode(m.text));
+    const s = document.createElement("small");
+    s.textContent = m.time;
+    d.appendChild(s);
+    box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendDirectMsg() {
+  const inp = document.getElementById("chatRoomInput");
+  const txt = inp.value.trim();
+  if (!txt || !activeChatObj) return;
+  inp.value = "";
+
+  if (cloudConnected && activeChatObj.isCloud && window.FKCloud && currentUser) {
+    try {
+      if (activeChatObj.type === "group") {
+        await window.FKCloud.sendGroupMessage(currentUser, activeChatObj.id, txt);
+      } else {
+        await window.FKCloud.sendDirectMessage(currentUser, activeChatObj.targetUser, txt);
+      }
+    } catch (err) {
+      showToast("Nachricht konnte nicht gesendet werden: " + (err.message || err));
+      inp.value = txt;
+    }
+    return;
+  }
+
+  activeChatObj.messages.push({ from: "me", text: txt, time: now() });
+  saveLS("fk_webapp_chats", chats);
+  renderChatRoomMessages(false);
+  renderMessagesPage();
+}
+document.getElementById("chatRoomSend").onclick = sendDirectMsg;
+document.getElementById("chatRoomInput").addEventListener("keydown", e => { if (e.key === "Enter") sendDirectMsg(); });
+document.getElementById("tileMessages").onclick = () => { renderMessagesPage(); openPage("p-messages"); };
+
+// Neuer Chat / Gruppe PopUp (aus echten Cloud-Freunden)
+let selectedNewChatUids = new Set();
+function openNewChatPopup() {
+  if (!cloudConnected || !window.FKCloud || !currentUser || currentUser.isGuest) {
+    openUserSearch("");
+    return;
+  }
+  selectedNewChatUids = new Set();
+  document.getElementById("newChatGroupName").value = "";
+  const listEl = document.getElementById("newChatFriendsList");
+  const confirmBtn = document.getElementById("btnConfirmNewChat");
+
+  const updateBtn = () => {
+    const n = selectedNewChatUids.size;
+    confirmBtn.disabled = n === 0;
+    confirmBtn.textContent = n >= 2 ? ("Gruppe erstellen (" + n + ")") : "Chat starten";
+  };
+  updateBtn();
+
+  if (!cloudFriends.length) {
+    listEl.innerHTML = "<p style='color:var(--mut);text-align:center;padding:16px 0'>Du musst erst jemanden als Freund hinzufügen, um einen Chat zu starten.</p>";
+  } else {
+    listEl.innerHTML = "";
+    cloudFriends.forEach(f => {
+      const label = document.createElement("label");
+      label.className = "ex-row";
+      label.innerHTML =
+        "<input type='checkbox' value='" + escHtml(f.uid) + "'>" +
+        "<div class='ex-info'><b>" + escHtml(f.view_username) + "</b><small>@" + escHtml(f.save_username) + " · " + escHtml(f.favStudio || "FitnessKing") + "</small></div>";
+      label.querySelector("input").onchange = e => {
+        if (e.target.checked) selectedNewChatUids.add(f.uid);
+        else selectedNewChatUids.delete(f.uid);
+        updateBtn();
+      };
+      listEl.appendChild(label);
+    });
+  }
+  openOverlay(document.getElementById("s-new-chat"));
+}
+
+document.getElementById("btnNewDirectChat").onclick = openNewChatPopup;
+document.getElementById("btnConfirmNewChat").onclick = async () => {
+  const picked = cloudFriends.filter(f => selectedNewChatUids.has(f.uid));
+  if (!picked.length) return;
+  closeOverlays();
+  if (picked.length === 1) {
+    openOrCreateDirectChat(picked[0]);
+  } else {
+    try {
+      const customName = document.getElementById("newChatGroupName").value;
+      const grp = await window.FKCloud.createGroupChat(currentUser, picked, customName);
+      showToast("Gruppe „" + grp.name + "“ erstellt!");
+      openChatRoom({ id: grp.id, type: "group", title: grp.name, isCloud: true, messages: [] });
+    } catch (err) {
+      showToast("Gruppe konnte nicht erstellt werden: " + (err.message || err));
+    }
+  }
+};
+
+// ================= GEWINNSPIEL & GUTSCHEINE =================
+function renderVouchers() {
+  const v1 = document.getElementById("v1");
+  v1.innerHTML = vouchers.map(v =>
+    "<div class='v'><div class='lg'><svg width='110' height='70' viewBox='0 0 64 40'><use href='#logo'/></svg></div>" +
+    "<div><b>" + v.title + "</b><span>Gewonnen: " + v.date + "</span></div>" +
+    "<div class='r'><i>" + v.valid + "</i><em>Aktiv</em></div></div>"
+  ).join("");
+}
+document.getElementById("btnPlayContest").onclick = () => {
+  const prizes = ["1× Protein-Shake gratis", "1 Woche Bring-a-Friend Pass", "Gratis Körperanalyse im Studio"];
+  const win = prizes[Math.floor(Math.random() * prizes.length)];
+  vouchers.unshift({ id: "v_" + Date.now(), title: win, date: todayStr, valid: "30 Tage" });
+  saveLS("fk_webapp_vouchers", vouchers);
+  showToast("Glückwunsch! Gewonnen: " + win);
+  renderVouchers();
+  openPage("p-vouch");
+};
+
+// ================= BERECHTIGUNGEN (Mitglied / Interessent / Gast) =================
+function applyRolePermissions(user) {
+  const isGuest = !!user.isGuest;
+  const isMember = !!user.isMember && !isGuest;
+  const isProspect = !isGuest && !isMember;
+
+  // --- HOME ---
+  document.getElementById("homeGreeting").textContent = user.view_username;
+  const badge = document.getElementById("homeBadge");
+  badge.className = "badge";
+  if (isMember) { badge.textContent = "MITGLIED"; badge.classList.add("member"); }
+  else if (isGuest) { badge.textContent = "GAST"; badge.classList.add("guest"); }
+  else { badge.textContent = "INTERESSENT"; }
+
+  const tvSince = document.getElementById("tvMemberSince");
+  const btnSteckbrief = document.getElementById("btnSteckbrief");
+  const btnCheckIn = document.getElementById("btnCheckIn");
+  const btnBitMe = document.getElementById("btnBitMe");
+
+  if (isMember) {
+    tvSince.innerHTML = "Mitglied seit:<br><b>" + (user.memberSince || todayStr) + "</b>";
+    btnSteckbrief.classList.remove("hidden");
+    btnCheckIn.style.visibility = "visible";
+    btnCheckIn.onclick = openQrCheckIn;
+    btnBitMe.classList.remove("dim");
+    btnBitMe.onclick = openBitMe;
+  } else if (isGuest) {
+    tvSince.innerHTML = "Mitglied seit:<br><b>nie</b>";
+    btnSteckbrief.classList.add("hidden");
+    btnCheckIn.style.visibility = "visible";
+    btnCheckIn.onclick = () => showToast("Check-In exklusiv für Mitglieder.");
+    btnBitMe.classList.add("dim");
+    btnBitMe.onclick = () => showToast("BitMe ist für Gäste nicht verfügbar.");
+  } else {
+    tvSince.innerHTML = "Status:<br><b>Interessent</b>";
+    btnSteckbrief.classList.add("hidden");
+    btnCheckIn.style.visibility = "hidden";
+    btnBitMe.classList.remove("dim");
+    btnBitMe.onclick = openBitMe;
+  }
+
+  // --- TRAINING ---
+  document.getElementById("trainingGuestOverlay").classList.toggle("on", isGuest);
+  const tileHistory = document.getElementById("tileHistory");
+  tileHistory.classList.toggle("dis", isProspect);
+  tileHistory.disabled = isProspect;
+  tileHistory.setAttribute("aria-disabled", String(isProspect));
+
+  // WebApp Regel: Vitalwerte IMMER ausgegraut & nicht klickbar
+  const tileVitals = document.getElementById("tileVitals");
+  tileVitals.classList.add("dis"); tileVitals.disabled = true; tileVitals.setAttribute("aria-disabled", "true");
+
+  // --- COMMUNITY ---
+  document.getElementById("communityGuestOverlay").classList.toggle("on", isGuest);
+  const tileMap = document.getElementById("tileMap");
+  tileMap.classList.add("dis"); tileMap.disabled = true; tileMap.setAttribute("aria-disabled", "true");
+  updateCommunityBadges();
+
+  // --- HAUPTMENÜ LINKS ---
+  document.getElementById("mReferralSection").classList.toggle("hidden", isGuest);
+  ["mNotif", "mContest", "mVoucher"].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.toggle("dim", isGuest);
+    el.onclick = isGuest
+      ? () => showToast("Diese Funktion ist für Gäste nicht verfügbar.")
+      : () => {
+          if (el.dataset.open) openOverlay(document.getElementById(el.dataset.open));
+          else if (el.dataset.page) { if (el.dataset.page === "p-vouch") renderVouchers(); openPage(el.dataset.page); }
+        };
+  });
+
+  // --- PROFIL-EINSTELLUNGEN RECHTS ---
+  document.getElementById("profSubInfo").textContent = "@" + user.save_username + " · " + (isMember ? "Mitglied" : isGuest ? "Gast" : "Interessent");
+  ["pOptPers", "pOptSec", "pOptMem"].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.toggle("dim", isGuest);
+    el.onclick = isGuest
+      ? () => showToast("Diese Option ist für Gäste nicht verfügbar.")
+      : () => {
+          if (el.dataset.open) openOverlay(document.getElementById(el.dataset.open));
+          else if (el.dataset.page) openPage(el.dataset.page);
+        };
+  });
+
+  const chkStay = document.getElementById("chkStayLoggedIn");
+  chkStay.disabled = isGuest;
+  chkStay.checked = !isGuest && !!user.isStayLoggedIn;
+  document.getElementById("trStayLoggedIn").classList.toggle("dim", isGuest);
+
+  // --- MEINE MITGLIEDSCHAFT ---
+  document.getElementById("memSince").textContent = user.memberSince || "—";
+  document.getElementById("memPlan").textContent = user.contract || "—";
+  const fields = [
+    ["Vorname", user.firstName || "…"],
+    ["Name", user.lastName || "…"],
+    ["Nutzername", "@" + user.save_username],
+    ["Anzeigename", user.view_username],
+    ["Status", isMember ? "Mitglied" : isGuest ? "Gast" : "Interessent"],
+    ["E-Mail", user.email || "…"]
+  ];
+  document.getElementById("m1").innerHTML = "<h3>Persönliche Daten</h3>" +
+    fields.map(([k,v]) => "<div class='dr'>" + k + "<em>" + v + "</em></div>").join("");
+  document.getElementById("m2").textContent = "Favoriten-Studio: FitnessKing " + (user.favStudio || "Bergheim");
+
+  // --- DASHBOARD, INBOX & CROWNBOT ---
+  renderInbox();
+  startDashTimer();
+  msgs.innerHTML = "";
+  welcome();
+}
+
+function enterApp(user) {
+  currentUser = user;
+  closeAll();
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appShell").classList.remove("hidden");
+  applyRolePermissions(user);
+  startCloudSubscriptions(user);
+  show("home");
+}
+
+function logoutToLogin() {
+  if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+    window.FKCloud.setOffline(currentUser.uid);
+  }
+  if (window.FKCloud) window.FKCloud.clearListeners();
+  if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
+  localStorage.removeItem("fk_webapp_stay_uid");
+  currentUser = null;
+  activeCheckInStudio = null;
+  activeCheckInDocId = null;
+  cloudFriends = [];
+  cloudRequests = [];
+  cloudFriendStatuses = {};
+  cloudDirectChats = [];
+  cloudGroupChats = [];
+  clearInterval(dashInterval);
+  closeAll();
+  document.getElementById("appShell").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
+  etLoginUser.value = ""; etLoginPass.value = ""; checkLoginInputs();
+}
+
+document.getElementById("btnLogout").onclick = logoutToLogin;
+document.getElementById("btnDeleteAccount").onclick = async () => {
+  if (!currentUser || currentUser.isGuest) return;
+  if (confirm("Möchtest du dieses Konto wirklich unwiderruflich löschen?")) {
+    if (cloudConnected && window.FKCloud && currentUser.isCloud) {
+      try { await window.FKCloud.deleteUserAccount(currentUser.uid); } catch (err) {
+        showToast("Cloud-Löschung fehlgeschlagen: " + (err.message || err));
+        return;
+      }
+    }
+    users = users.filter(u => u.uid !== currentUser.uid);
+    saveLS("fk_webapp_users", users);
+    showToast("Konto gelöscht.");
+    logoutToLogin();
+  }
+};
+document.getElementById("chkStayLoggedIn").onchange = e => {
+  if (!currentUser || currentUser.isGuest) return;
+  currentUser.isStayLoggedIn = e.target.checked;
+  upsertSavedUser(currentUser);
+  if (e.target.checked) localStorage.setItem("fk_webapp_stay_uid", currentUser.uid);
+  else localStorage.removeItem("fk_webapp_stay_uid");
+  showToast("Automatisch anmelden " + (e.target.checked ? "aktiviert" : "deaktiviert"));
+};
+document.querySelectorAll("[data-guest-upgrade]").forEach(b => b.onclick = () => openPage("p-join"));
+
+// Steckbrief
+function openSteckbrief() {
+  if (!currentUser) return;
+  document.getElementById("etBio").value = currentUser.bio || "";
+  document.getElementById("etInsta").value = currentUser.instagram || "";
+  openOverlay(document.getElementById("s-steckbrief"));
+}
+document.getElementById("btnSteckbrief").onclick = openSteckbrief;
+document.getElementById("btnOpenSteckbriefFromPers").onclick = openSteckbrief;
+document.getElementById("btnSaveBio").onclick = async () => {
+  if (!currentUser) return;
+  currentUser.bio = document.getElementById("etBio").value.trim();
+  currentUser.instagram = document.getElementById("etInsta").value.trim();
+  upsertSavedUser(currentUser);
+  if (cloudConnected && window.FKCloud && currentUser.uid && !currentUser.isGuest) {
+    try {
+      await window.FKCloud.updateUserProfile(currentUser.uid, { bio: currentUser.bio, instagram: currentUser.instagram });
+    } catch (_) {}
+  }
+  showToast("Steckbrief gespeichert.");
+  closeOverlays();
+};
+
+// ================= NAVIGATION & TABS =================
+const pages = ["home", "training", "community", "crownbot"];
+function show(p) {
+  if (!pages.includes(p)) p = "home";
+  pages.forEach(x => document.getElementById(x).classList.toggle("on", x === p));
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  if (location.hash !== "#" + p) history.replaceState(null, "", "#" + p);
+}
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => show(b.dataset.p));
+window.addEventListener("hashchange", () => { if (currentUser) show(location.hash.slice(1)); });
+document.getElementById("openMenu").onclick = () => openOverlay(document.getElementById("menuPanel"));
+document.getElementById("openProfile").onclick = () => openOverlay(document.getElementById("profilePanel"));
+
+// ================= 4. CROWNBOT =================
+const msgs = document.getElementById("msgs"), inp = document.getElementById("inp");
+const now = () => new Date().toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
+document.getElementById("date").textContent = todayStr;
+let selectedBotMsg = null;
+let lastUserPrompt = "";
+
+document.getElementById("btnModelSwitcher").onclick = () => openOverlay(document.getElementById("s-model-picker"));
+document.querySelectorAll("[data-pick-model]").forEach(b => b.onclick = () => {
+  document.getElementById("currentModelLabel").textContent = "Modell: " + b.dataset.pickModel;
+  showToast("Modell gewechselt: " + b.dataset.pickModel);
+  closeOverlays();
+});
+
+function add(t, u) {
+  const d = document.createElement("div");
+  d.className = "m" + (u ? " u" : "");
+  d.textContent = t;
+  const s = document.createElement("small");
+  s.textContent = now();
+  d.appendChild(s);
+  d.onclick = () => {
+    selectedBotMsg = { text: t, isUser: !!u };
+    document.getElementById("btnRegenMsg").classList.toggle("hidden", !!u);
+    document.getElementById("msgSelBar").classList.remove("hidden");
+  };
+  msgs.appendChild(d);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+document.getElementById("btnCopyMsg").onclick = () => {
+  if (selectedBotMsg && navigator.clipboard) navigator.clipboard.writeText(selectedBotMsg.text);
+  showToast("Nachricht kopiert");
+  document.getElementById("msgSelBar").classList.add("hidden");
+};
+document.getElementById("btnRegenMsg").onclick = () => {
+  document.getElementById("msgSelBar").classList.add("hidden");
+  if (lastUserPrompt) replyCrownbot(lastUserPrompt);
+};
+document.getElementById("btnCancelSel").onclick = () => document.getElementById("msgSelBar").classList.add("hidden");
+
+function welcome() {
+  if (currentUser && currentUser.isMember) {
+    add("Hallo " + currentUser.view_username + "! 👑 Ich bin dein Crownbot. Wie kann ich dir heute bei deinem Training helfen?");
+  } else {
+    add("Willkommen bei FitnessKind! 👑 Ich bin Crownbot. Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden und alle Features freischalten? Schreib einfach „Anmelden“!");
+  }
+}
+function replyCrownbot(v) {
+  setTimeout(() => {
+    if (/anmeld|mitglied/i.test(v)) {
+      add("Super! Tippe im Login-Screen auf „Mitglied werden“ oder wechsle über das Menü, um direkt deine Mitgliedschaft abzuschließen.");
+    } else if (/plan|training|brust|rücken|bein/i.test(v)) {
+      add("Klar! 💪 Für den Start empfehle ich dir 3×10 Brustpresse, 3×12 Latzug und 3×12 Beinstrecker. Unter Training → Trainingspläne kannst du den Plan direkt starten oder anpassen!");
+    } else if (/auslastung|studio/i.test(v)) {
+      const fav = (currentUser && currentUser.favStudio) || "Bergheim";
+      const st = STUDIOS_DATA.find(s => s.name === fav) || STUDIOS_DATA[1];
+      add("Dein Studio FitnessKing " + st.name + " ist aktuell „" + st.occupancy + "“. Perfekte Zeit für dein Training! 🏋️");
+    } else if (/ernährung|essen|wasser|tipp/i.test(v)) {
+      add("Ernährungstipp 🥗: Achte auf ca. 1,6–2 g Eiweiß pro kg Körpergewicht und trinke 0,5 L Wasser vor jeder Mahlzeit.");
+    } else {
+      add("Verstanden! Frag mich gerne nach einem Trainingsplan, der Studio-Auslastung oder einem Ernährungstipp. 💪");
+    }
+  }, 420);
+}
+function send(textOverride) {
+  const v = (textOverride !== undefined ? textOverride : inp.value).trim();
+  if (!v) return;
+  lastUserPrompt = v;
+  add(v, true);
+  if (textOverride === undefined) inp.value = "";
+  replyCrownbot(v);
+}
+document.getElementById("send").onclick = () => send();
+inp.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+document.getElementById("clear").onclick = () => { msgs.innerHTML = ""; document.getElementById("msgSelBar").classList.add("hidden"); welcome(); };
+document.querySelectorAll("#botChips .chip").forEach(c => c.onclick = () => send(c.dataset.prompt));
+
+// ================= AUTO-SESSION CHECK =================
+(async function initSession() {
+  const stayUid = localStorage.getItem("fk_webapp_stay_uid");
+  if (stayUid) {
+    if (cloudConnected && window.FKCloud) {
+      const fresh = await window.FKCloud.refreshUser(stayUid);
+      if (fresh && !fresh.isGuest) {
+        fresh.isStayLoggedIn = true;
+        upsertSavedUser(fresh);
+        enterApp(fresh);
+        return;
+      }
+    }
+    const saved = users.find(u => u.uid === stayUid && !u.isGuest && u.isStayLoggedIn);
+    if (saved) { enterApp(saved); return; }
+  }
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("appShell").classList.add("hidden");
+})();
+</script>
+</body>
+</html>

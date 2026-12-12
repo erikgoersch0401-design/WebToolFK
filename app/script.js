@@ -22,8 +22,8 @@ let memberFilterCategory = "username";
 let contractTopCategory = 'Mitglieder';
 let contractStatusCategory = 'Aktiv';
 
-// Cloud Konfiguration & Berechtigte Nutzer
-const CLOUD_KEY = "AIzaSyA-BqT_6Gdbc4iUvXGO1Yk9QtaezmeoBEQ";
+// Cloud Konfiguration & Berechtigte Nutzer (API-Key kommt ausschließlich aus cloud-config.local.js / sicherem Speicher)
+const CLOUD_KEY = (window.FITNESSKIND_CLOUD_CONFIG && window.FITNESSKIND_CLOUD_CONFIG.apiKey) || "";
 const AUTHORIZED_USERS = ["FitnessKind Admin", "ErikGörsch12"];
 
 // Zentrale Nutzerliste (Simuliert die Cloud-Daten)

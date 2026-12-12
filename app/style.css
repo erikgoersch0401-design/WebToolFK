@@ -7,6 +7,18 @@ body, html { height: 100%; margin: 0; font-family: sans-serif; transition: backg
 .top-line { top: 100px; }
 .bottom-line { bottom: 100px; }
 
+/* Switch to WebApp Button (Links neben Burger Menü) */
+.switch-webapp-btn {
+    position: fixed; top: 20px; right: 82px; height: 42px; padding: 0 14px; z-index: 110;
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 2px solid red; border-radius: 21px; background: white; color: red;
+    text-decoration: none; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+.switch-webapp-btn:hover { background: red; color: white; }
+.dark-mode .switch-webapp-btn { background: #333; color: white; border-color: red; }
+.dark-mode .switch-webapp-btn:hover { background: red; color: white; }
+
 /* Burger Menü Icon (Rechts Oben) */
 .settings-trigger {
     position: fixed; top: 20px; right: 20px; cursor: pointer; z-index: 110;
