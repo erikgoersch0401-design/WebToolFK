@@ -2708,13 +2708,16 @@
           hasActiveTier ||
           d.userLabel === "First_Level User";
 
+        // Mitglied-Belege (Vertrag/Tier/isMember) schlagen alte Gast-Marker:
+        // Wer als Gast gestartet ist und später Mitglied wurde, darf nicht
+        // als "guest" migriert werden (Konflikt wird unten trotzdem markiert).
         let determined = "prospect";
-        if (hasGuestMarker) {
-          determined = "guest";
-          guests++;
-        } else if (hasMemberMarker) {
+        if (hasMemberMarker) {
           determined = "member";
           members++;
+        } else if (hasGuestMarker) {
+          determined = "guest";
+          guests++;
         } else {
           determined = "prospect";
           prospects++;
