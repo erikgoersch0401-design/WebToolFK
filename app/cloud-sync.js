@@ -178,7 +178,11 @@
     return new Date(ms).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "2-digit" });
   }
 
-  const VALID_ACCOUNT_STATUSES = ["member", "prospect", "guest"];
+  // Vier Stufen: member (Mitglied), prospect (Interessent), guest (Gast) und
+  // former_member (Interessent (ehemalig)). former_member ist NUR aus member
+  // erreichbar (Vertragsende), niemals durch Registrierung und niemals aus
+  // prospect/guest. Von former_member geht es maximal zurück auf member.
+  const VALID_ACCOUNT_STATUSES = ["member", "prospect", "guest", "former_member"];
 
   function normalizeAccountStatus(val) {
     const s = String(val || "").trim().toLowerCase();
@@ -197,6 +201,16 @@
         isMember: true,
         isGuest: false,
         userLabel: "First_Level User"
+      };
+    }
+    if (st === "former_member") {
+      return {
+        accountStatus: "former_member",
+        accountStatusUpdatedAt: ts,
+        accountStatusUpdatedBy: by,
+        isMember: false,
+        isGuest: false,
+        userLabel: "Interessent (ehemalig)"
       };
     }
     if (st === "guest") {
@@ -238,7 +252,7 @@
     const accountStatus = validStatus || "prospect";
     const isMember = accountStatus === "member";
     const isGuest = accountStatus === "guest";
-    const derivedUserLabel = isMember ? "First_Level User" : (isGuest ? "Gast" : "Second_Stage User");
+    const derivedUserLabel = isMember ? "First_Level User" : (isGuest ? "Gast" : (accountStatus === "former_member" ? "Interessent (ehemalig)" : "Second_Stage User"));
     const hasConflict = !!data.accountStatusConflict || needsAccountStatusMigration;
     const conflictReason = String(data.accountStatusConflictReason || "").trim()
       || (needsAccountStatusMigration ? "Noch nicht migriert (accountStatus fehlt)" : "");

@@ -94,7 +94,7 @@
   function getCustomerStatusKey(u) {
     if (!u || u.needsAccountStatusMigration) return "unmigrated";
     const s = String(u.accountStatus || "").trim().toLowerCase();
-    if (s === "member" || s === "prospect" || s === "guest") return s;
+    if (s === "member" || s === "prospect" || s === "guest" || s === "former_member") return s;
     return "unmigrated";
   }
 
@@ -102,6 +102,7 @@
     if (key === "member") return "Mitglied";
     if (key === "guest") return "Gast";
     if (key === "prospect") return "Interessent";
+    if (key === "former_member") return "Interessent (ehemalig)";
     return "Migration offen";
   }
 
@@ -334,12 +335,13 @@
   }
 
   function getStats() {
-    let members = 0, prospects = 0, guests = 0, unmigrated = 0, custConflicts = 0, custBlocked = 0;
+    let members = 0, prospects = 0, guests = 0, formerMembers = 0, unmigrated = 0, custConflicts = 0, custBlocked = 0;
     state.customers.forEach(c => {
       const st = getCustomerStatusKey(c);
       if (st === "member") members++;
       else if (st === "guest") guests++;
       else if (st === "prospect") prospects++;
+      else if (st === "former_member") formerMembers++;
       else unmigrated++;
       if (c.accountStatusConflict || st === "unmigrated") custConflicts++;
       if (c.isBlocked) custBlocked++;
@@ -355,7 +357,7 @@
 
     return {
       customersTotal: state.customers.length,
-      members, prospects, guests, unmigrated, custConflicts, custBlocked,
+      members, prospects, guests, formerMembers, unmigrated, custConflicts, custBlocked,
       internalsTotal: state.internals.length,
       admins, staff, verified, intBlocked
     };
@@ -397,6 +399,7 @@
               <span class="um-kpi-pill is-green">Mitglieder: <b>${s.members}</b></span>
               <span class="um-kpi-pill is-blue">Interessenten: <b>${s.prospects}</b></span>
               <span class="um-kpi-pill is-amber">Gäste: <b>${s.guests}</b></span>
+              <span class="um-kpi-pill is-blue">Interessenten (ehemalig): <b>${s.formerMembers}</b></span>
               ${s.custConflicts > 0 ? `<span class="um-kpi-pill is-red">⚠ Konflikte: <b>${s.custConflicts}</b></span>` : ""}
               ${s.custBlocked > 0 ? `<span class="um-kpi-pill is-gray">Gesperrt: <b>${s.custBlocked}</b></span>` : ""}
             </div>
@@ -624,6 +627,7 @@
             <button type="button" class="um-filter-pill${state.custFilter === "member" ? " active" : ""}" data-um-cfilter="member">Mitglieder (${s.members})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "prospect" ? " active" : ""}" data-um-cfilter="prospect">Interessenten (${s.prospects})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "guest" ? " active" : ""}" data-um-cfilter="guest">Gäste (${s.guests})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "former_member" ? " active" : ""}" data-um-cfilter="former_member">Interessenten (ehemalig) (${s.formerMembers})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "conflict" ? " active" : ""}${s.custConflicts > 0 ? " is-conflict-pill" : ""}" data-um-cfilter="conflict">⚠ Konflikte (${s.custConflicts})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "blocked" ? " active" : ""}" data-um-cfilter="blocked">Gesperrt (${s.custBlocked})</button>
           </div>
@@ -1072,6 +1076,7 @@
                 <option value="member" ${curStatus === "member" ? "selected" : ""}>Mitglied (member)</option>
                 <option value="prospect" ${curStatus === "prospect" ? "selected" : ""}>Interessent (prospect)</option>
                 <option value="guest" ${curStatus === "guest" ? "selected" : ""}>Gast (guest)</option>
+                <option value="former_member" ${curStatus === "former_member" ? "selected" : ""} ${(curStatus === "member" || curStatus === "former_member") ? "" : "disabled"}>Interessent (ehemalig) – nur aus Mitglied</option>
               </select>
               ${statusAuditHint ? `<small style="opacity:0.7;font-size:11px;">${esc(statusAuditHint)}</small>` : ""}
             </div>
