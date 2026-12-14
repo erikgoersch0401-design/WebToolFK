@@ -583,8 +583,9 @@
         <div class="um-mig-banner ${conflictList.length > 0 ? "is-warn" : "is-ok"}" id="umMigrationBanner">
           <span>
             ${conflictList.length > 0 ? "⚠" : "✓"}
-            <strong>${sm.checked} User geprüft, ${sm.migrated} angepasst</strong>
-            (${sm.members} Mitglieder, ${sm.prospects} Interessenten, ${sm.guests} Gäste),
+            <strong>Migration: ${sm.checked} User geprüft, ${sm.migrated} angepasst</strong>
+            (${sm.members} Mitglieder, ${sm.prospects} Interessenten, ${sm.guests} Gäste) ·
+            <strong>aktuell ${state.customers.length} User gesamt</strong>,
             <strong>${conflictList.length} ${conflictList.length === 1 ? "Konflikt" : "Konflikte"}</strong>
           </span>
           <button type="button" class="bs-chip-btn" id="umRetryMigBtn">↻ Erneut prüfen</button>
