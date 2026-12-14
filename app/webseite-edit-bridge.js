@@ -461,6 +461,7 @@
     if (clean.startsWith("fkblob://")) {
       const cloud = window.FKCloud || (window.parent && window.parent.FKCloud);
       if (cloud && typeof cloud.resolveMediaRef === "function") {
+        try { if (typeof cloud.init === "function") cloud.init(); } catch (_) {}
         cloud.resolveMediaRef(clean).then(resolved => setResolved(resolved));
       } else if (typeof indexedDB !== "undefined") {
         try {
@@ -722,13 +723,48 @@
   const LIVE_PROJECT_KEY = "fk_webseite_live_project";
   const BUILDER_PROJECT_KEY = "fk_webseite_builder_project";
 
-  function resolveScheduledVersionState(liveUpdatedAt) {
-    if (IS_EDIT_MODE) return null;
-    let plans = [];
+  // In-Memory Cloud-Cache (funktioniert auch komplett ohne localStorage / im Inkognito / auf fremden Geräten)
+  const cloudCache = {
+    loaded: false,
+    liveProj: null,
+    builderProj: null,
+    webCfg: null,
+    schedules: null
+  };
+
+  function getEffectiveSchedules() {
+    if (Array.isArray(cloudCache.schedules)) return cloudCache.schedules;
     try {
       const raw = localStorage.getItem(SCHEDULES_KEY);
-      if (raw) plans = JSON.parse(raw) || [];
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch (_) {}
+    return [];
+  }
+
+  function getEffectiveLiveProject() {
+    if (cloudCache.liveProj) return cloudCache.liveProj;
+    try {
+      return JSON.parse(localStorage.getItem(LIVE_PROJECT_KEY) || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getEffectiveBuilderProject() {
+    if (cloudCache.builderProj) return cloudCache.builderProj;
+    try {
+      return JSON.parse(localStorage.getItem(BUILDER_PROJECT_KEY) || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function resolveScheduledVersionState(liveUpdatedAt) {
+    if (IS_EDIT_MODE) return null;
+    const plans = getEffectiveSchedules();
     if (!Array.isArray(plans) || !plans.length) return null;
 
     const now = Date.now();
@@ -776,7 +812,7 @@
     if (targetVersionKey.startsWith("live:")) {
       const verNum = Number(targetVersionKey.split(":")[1]);
       try {
-        const proj = JSON.parse(localStorage.getItem(LIVE_PROJECT_KEY) || "null");
+        const proj = getEffectiveLiveProject();
         if (proj) {
           if (Number(proj.version) === verNum && proj.current) return { kind: "live", state: proj.current };
           const h = (proj.history || []).find(x => Number(x.version) === verNum);
@@ -788,7 +824,7 @@
     if (targetVersionKey.startsWith("builder:")) {
       const verNum = Number(targetVersionKey.split(":")[1]);
       try {
-        const proj = JSON.parse(localStorage.getItem(BUILDER_PROJECT_KEY) || "null");
+        const proj = getEffectiveBuilderProject();
         if (proj) {
           let st = null;
           if (Number(proj.version) === verNum && proj.current) st = proj.current;
@@ -812,6 +848,14 @@
       if (raw) saved = JSON.parse(raw);
     } catch (_) {}
 
+    // Cloud-Stand priorisieren, wenn vorhanden und nicht älter als lokaler Cache
+    const cloudLive = cloudCache.liveProj && cloudCache.liveProj.current ? cloudCache.liveProj.current : null;
+    const cloudSavedAt = Number((cloudCache.liveProj && cloudCache.liveProj.savedAt) || (cloudLive && cloudLive.updatedAt) || 0);
+    const localSavedAt = Number((saved && saved.updatedAt) || 0);
+    if (cloudLive && (!saved || cloudSavedAt >= localSavedAt)) {
+      saved = Object.assign({}, cloudLive, { updatedAt: cloudSavedAt || Date.now() });
+    }
+
     // 1. Aktiven Veröffentlichungs-Plan auswerten (nur falls neuer als letzte manuelle Speicherung)
     const liveUpdatedAt = saved && Number(saved.updatedAt || 0) ? Number(saved.updatedAt) : 0;
     const scheduled = resolveScheduledVersionState(liveUpdatedAt);
@@ -829,22 +873,25 @@
     }
 
     if (!saved) {
-      try {
-        const rawC = localStorage.getItem(WEBSEITE_CONTENT_KEY);
-        if (rawC) {
-          const c = JSON.parse(rawC);
-          saved = {
-            gifBannerUrl: "",
-            gifBannerCrop: c.gifBannerCrop || null,
-            pricingBannerUrl: c.pricingBannerUrl || "",
-            pricingBannerCrop: c.pricingBannerCrop || null,
-            footerCategories: Array.isArray(c.footerCategories) ? c.footerCategories : [],
-            hiddenSections: {},
-            customBlocks: [],
-            elementOverrides: {}
-          };
-        }
-      } catch (_) {}
+      let c = cloudCache.webCfg || null;
+      if (!c) {
+        try {
+          const rawC = localStorage.getItem(WEBSEITE_CONTENT_KEY);
+          if (rawC) c = JSON.parse(rawC);
+        } catch (_) {}
+      }
+      if (c) {
+        saved = {
+          gifBannerUrl: "",
+          gifBannerCrop: c.gifBannerCrop || null,
+          pricingBannerUrl: c.pricingBannerUrl || "",
+          pricingBannerCrop: c.pricingBannerCrop || null,
+          footerCategories: Array.isArray(c.footerCategories) ? c.footerCategories : [],
+          hiddenSections: {},
+          customBlocks: [],
+          elementOverrides: {}
+        };
+      }
     }
     if (saved) applyLiveState(saved);
     else assignEditableIds();
@@ -857,6 +904,59 @@
   });
 
   loadSavedLiveEdits();
+
+  // Echte Firebase-Cloud-Synchronisation für Besucher & andere Geräte (nur im normalen Ansichts-Modus)
+  async function initCloudSyncForWebseite() {
+    if (IS_EDIT_MODE) return;
+    const cloud = window.FKCloud || (window.parent && window.parent.FKCloud);
+    if (!cloud || typeof cloud.init !== "function") return;
+    if (!cloud.init()) return;
+
+    try {
+      const [liveProj, webCfg, schedules, builderProj] = await Promise.all([
+        typeof cloud.getLiveWebseiteProject === "function" ? cloud.getLiveWebseiteProject().catch(() => null) : null,
+        typeof cloud.getWebseiteConfig === "function" ? cloud.getWebseiteConfig().catch(() => null) : null,
+        typeof cloud.getWebseiteSchedules === "function" ? cloud.getWebseiteSchedules().catch(() => null) : null,
+        typeof cloud.getWebsiteBuilderProject === "function" ? cloud.getWebsiteBuilderProject().catch(() => null) : null
+      ]);
+      cloudCache.loaded = true;
+      if (liveProj) cloudCache.liveProj = liveProj;
+      if (webCfg) cloudCache.webCfg = webCfg;
+      if (Array.isArray(schedules)) cloudCache.schedules = schedules;
+      if (builderProj) cloudCache.builderProj = builderProj;
+      loadSavedLiveEdits();
+
+      // Echtzeit-Updates abonnieren (sofortige Übernahme bei Speichern im WebTool)
+      if (typeof cloud.subscribeLiveWebseiteProject === "function") {
+        cloud.subscribeLiveWebseiteProject(proj => {
+          if (proj) {
+            cloudCache.liveProj = proj;
+            loadSavedLiveEdits();
+          }
+        });
+      }
+      if (typeof cloud.subscribeWebseiteConfig === "function") {
+        cloud.subscribeWebseiteConfig(cfg => {
+          if (cfg) {
+            cloudCache.webCfg = cfg;
+            if (!cloudCache.liveProj || !cloudCache.liveProj.current) loadSavedLiveEdits();
+          }
+        });
+      }
+      if (typeof cloud.subscribeWebseiteSchedules === "function") {
+        cloud.subscribeWebseiteSchedules(plans => {
+          if (Array.isArray(plans)) {
+            cloudCache.schedules = plans;
+            loadSavedLiveEdits();
+          }
+        });
+      }
+    } catch (err) {
+      console.warn("Webseite Cloud-Sync Fehler:", err);
+    }
+  }
+
+  initCloudSyncForWebseite();
 
   window.addEventListener("storage", function (e) {
     if (!IS_EDIT_MODE && (

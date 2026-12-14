@@ -36,8 +36,8 @@ const switchAppPopup = document.getElementById('switchAppPopup');
 const closeSwitchAppPopupBtn = document.getElementById('closeSwitchAppPopup');
 const stayLoggedInToggle = document.getElementById('stayLoggedInToggle');
 
-// Studios & Auswahl
-const STUDIOS = ["Euskirchen", "Bergheim", "Lohmar", "Bendorf", "Koblenz", "Mühlheim-Kärlich", "Groß-Gerau"];
+// Studios & Auswahl (wird über Firestore studios live erweitert)
+let STUDIOS = ["Euskirchen", "Bergheim", "Lohmar", "Bendorf", "Koblenz", "Mühlheim-Kärlich", "Groß-Gerau"];
 let selectedStudios = [];
 let checkInMode = 'aktuell'; // 'aktuell' oder 'historie'
 let memberSearchTerm = "";
@@ -122,7 +122,7 @@ function saveData() {
 
 
 
-const ALL_COURSES = JSON.parse(localStorage.getItem('ALL_COURSES')) || [
+let ALL_COURSES = JSON.parse(localStorage.getItem('ALL_COURSES')) || [
     { name: "Zumba", time: "18:00", duration: "60 min", instructor: "Maria S.", studio: "Bergheim", participants: 12, maxParticipants: 20 },
     { name: "HIIT", time: "10:30", duration: "45 min", instructor: "Marc W.", studio: "Koblenz", participants: 8, maxParticipants: 15 },
     { name: "Yoga", time: "17:00", duration: "90 min", instructor: "Anna L.", studio: "Euskirchen", participants: 15, maxParticipants: 15 },
@@ -137,7 +137,7 @@ let ALL_SERVICE_REQUESTS = JSON.parse(localStorage.getItem('ALL_SERVICE_REQUESTS
 ];
 
 
-const ALL_EMPLOYEES = [
+let ALL_EMPLOYEES = [
     { name: "Marc Weber", img: "https://i.pravatar.cc/150?u=marc", present: true, studio: "Bergheim" },
     { name: "Sarah Kraft", img: "https://i.pravatar.cc/150?u=sarah", present: true, studio: "Bergheim" },
     { name: "Kevin Müller", img: "https://i.pravatar.cc/150?u=kevin", present: false, studio: "Bergheim" },
@@ -437,20 +437,107 @@ async function performLogin() {
     }
 }
 
+function parseEuroToNumber(val) {
+    if (typeof val === 'number') return isNaN(val) ? 0 : val;
+    const s = String(val || '0').replace(/€/g, '').replace(/\s+/g, '').replace(/\./g, '').replace(',', '.');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+}
+
+function formatNumberToEuroStr(num) {
+    const n = Number(num || 0);
+    return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+function mapCloudMembershipToContract(m) {
+    return {
+        docId: m.docId || m.id || m.name,
+        name: m.name,
+        baseContractName: m.baseContractName || null,
+        monthly: formatNumberToEuroStr(m.price),
+        starter: formatNumberToEuroStr(m.starterPackagePrice),
+        term: String(m.minDuration != null ? m.minDuration : 12),
+        leistungen: m.services || "• Inklusive Training",
+        validFrom: m.validFrom || "01.01.2024",
+        validTo: m.validUntil || "unbegrenzt",
+        discountMonths: m.discountedMonthsCount ? String(m.discountedMonthsCount) : "",
+        discountPrice: m.discountedPrice ? formatNumberToEuroStr(m.discountedPrice) : "",
+        discountType: m.isDiscountAtStart === false ? "after" : "start",
+        promotionName: m.promotionName || "",
+        category: m.category || "Mitglieder",
+        status: m.isActive === false ? "Inaktiv" : "Aktiv"
+    };
+}
+
+async function syncContractToCloud(contractObj, oldDocId) {
+    if (!window.FKCloud || typeof window.FKCloud.saveMembershipAdmin !== 'function') return null;
+    const payload = {
+        docId: contractObj.docId || contractObj.name,
+        name: contractObj.name,
+        price: parseEuroToNumber(contractObj.monthly),
+        starterPackagePrice: parseEuroToNumber(contractObj.starter),
+        minDuration: parseInt(contractObj.term, 10) || 0,
+        services: contractObj.leistungen || "",
+        validFrom: contractObj.validFrom || "",
+        validUntil: (contractObj.validTo && contractObj.validTo !== 'unbegrenzt') ? contractObj.validTo : "",
+        discountedMonthsCount: parseInt(contractObj.discountMonths, 10) || 0,
+        discountedPrice: parseEuroToNumber(contractObj.discountPrice),
+        isDiscountAtStart: contractObj.discountType !== 'after',
+        promotionName: contractObj.promotionName || (contractObj.baseContractName ? contractObj.name : ""),
+        baseContractName: contractObj.baseContractName || null,
+        category: contractObj.category || "Mitglieder",
+        isActive: contractObj.status !== "Inaktiv"
+    };
+    const saved = await window.FKCloud.saveMembershipAdmin(payload);
+    if (saved && saved.docId) contractObj.docId = saved.docId;
+    if (oldDocId && oldDocId !== contractObj.docId && typeof window.FKCloud.deleteMembershipAdmin === 'function') {
+        try { await window.FKCloud.deleteMembershipAdmin(oldDocId); } catch (_) {}
+    }
+    return saved;
+}
+
 function startCloudSubscriptions() {
+    if (!window.FKCloud || !window.FKCloud.init()) return;
+
     // 1. Alle Mitglieder / Nutzer abonnieren
     window.FKCloud.subscribeAllUsers((users) => {
-        ALL_MEMBERS = users.map(u => ({
-            ...u,
-            username: u.view_username,
-            added: u.memberSince || "—",
-            contract: u.contract || "Kein Vertrag",
-            openPayments: "0,00 €",
-            studio: u.favStudio || "Bergheim",
-            img: (u.profilePicUrl && u.profilePicUrl !== 'default') ? u.profilePicUrl : `https://i.pravatar.cc/150?u=${u.uid}`,
-            termStatus: u.isMember ? 'Aktiv' : (u.isGuest ? 'Gast' : 'Interessent'),
-            lastCheckIn: u.lastCheckIn ? window.FKCloud.formatDateTime(u.lastCheckIn) : "—"
-        }));
+        ALL_MEMBERS = users.map(u => {
+            const uname = u.view_username;
+            if (Array.isArray(u.webtoolBookings)) MOCK_BOOKINGS[uname] = u.webtoolBookings;
+            if (Array.isArray(u.webtoolPayments)) MOCK_PAYMENTS[uname] = u.webtoolPayments;
+            return {
+                ...u,
+                username: uname,
+                added: u.memberSince || "—",
+                contract: u.contract || "Kein Vertrag",
+                openPayments: formatNumberToEuroStr(u.openPayments || 0),
+                studio: u.favStudio || "Bergheim",
+                zip: u.zipCode || "",
+                mobile: u.phoneMobile || "",
+                phone: u.phoneLandline || "",
+                birthday: u.birthDate || "",
+                img: (u.profilePicUrl && u.profilePicUrl !== 'default') ? u.profilePicUrl : `https://i.pravatar.cc/150?u=${u.uid}`,
+                termStatus: u.isMember ? 'Aktiv' : (u.isGuest ? 'Gast' : 'Interessent'),
+                lastCheckIn: u.lastCheckIn ? window.FKCloud.formatDateTime(u.lastCheckIn) : "—"
+            };
+        });
+
+        // Mitarbeiter automatisch aus Cloud-Nutzern mit Staff-Rolle ableiten (falls vorhanden)
+        const staffLabels = ["Trainer", "Studioleitung", "Admin", "Arbeit"];
+        const cloudStaff = ALL_MEMBERS.filter(u =>
+            u.isAdmin ||
+            staffLabels.includes(u.userLabel) ||
+            (Array.isArray(u.statusList) && u.statusList.some(s => staffLabels.includes(s)))
+        );
+        if (cloudStaff.length > 0) {
+            ALL_EMPLOYEES = cloudStaff.map(u => ({
+                uid: u.uid,
+                name: u.username,
+                img: u.img,
+                present: !!u.isOnline || !!u.currentStudio,
+                studio: u.currentStudio || u.studio || "Bergheim"
+            }));
+        }
 
         refreshActiveViews();
     });
@@ -466,12 +553,84 @@ function startCloudSubscriptions() {
                 lastMessage: c.lastMessage,
                 time: c.lastTime,
                 studio: c.targetUser?.favStudio || "Unbekannt",
-                status: c.unread > 0 ? "open" : "closed", // Vereinfachte Logik für WebTool
+                status: c.unread > 0 ? "open" : "closed",
                 created: window.FKCloud.formatTimeShort(c.timestamp),
-                messageCount: "?" // Firestore liefert dies nicht direkt im Summary
+                messageCount: "?"
             }));
             refreshActiveViews();
         });
+    }
+
+    // 3. Verträge / Mitgliedschaften live aus Firestore ("memberships") abonnieren
+    if (typeof window.FKCloud.subscribeMembershipsAdmin === 'function') {
+        window.FKCloud.subscribeMembershipsAdmin((cloudMemberships) => {
+            if (Array.isArray(cloudMemberships) && cloudMemberships.length > 0) {
+                ALL_CONTRACTS = cloudMemberships.map(mapCloudMembershipToContract);
+                saveData();
+                refreshActiveViews();
+            }
+        });
+    }
+
+    // 4. Studios live aus Firestore ("studios") abonnieren
+    if (typeof window.FKCloud.subscribeStudios === 'function') {
+        window.FKCloud.subscribeStudios((studioMap) => {
+            const names = Object.keys(studioMap || {}).filter(Boolean);
+            if (names.length > 0) {
+                const merged = Array.from(new Set([...STUDIOS, ...names]));
+                if (merged.length !== STUDIOS.length) {
+                    STUDIOS = merged;
+                    if (typeof initStudios === 'function') initStudios();
+                }
+            }
+        });
+    }
+
+    // 5. Kurse live aus Firestore ("courses") abonnieren
+    if (typeof window.FKCloud.subscribeCourses === 'function') {
+        window.FKCloud.subscribeCourses(currentUser ? currentUser.uid : "", (cloudCourses) => {
+            if (Array.isArray(cloudCourses) && cloudCourses.length > 0) {
+                ALL_COURSES = cloudCourses.map(c => ({
+                    id: c.id,
+                    name: c.title || "Kurs",
+                    time: c.time || "—",
+                    duration: c.duration || "60 min",
+                    instructor: c.trainer || "Trainer",
+                    studio: c.studio || "Alle Studios",
+                    participants: Number(c.participantsCount || 0),
+                    maxParticipants: Number(c.maxParticipants || 20)
+                }));
+                try { localStorage.setItem('ALL_COURSES', JSON.stringify(ALL_COURSES)); } catch (_) {}
+                refreshActiveViews();
+            }
+        });
+    }
+
+    // 6. Service-Anfragen live aus Firestore ("service_requests") abonnieren
+    if (typeof window.FKCloud.subscribeServiceRequests === 'function') {
+        window.FKCloud.subscribeServiceRequests((cloudReqs) => {
+            if (Array.isArray(cloudReqs) && cloudReqs.length > 0) {
+                ALL_SERVICE_REQUESTS = cloudReqs;
+                saveData();
+                refreshActiveViews();
+            }
+        });
+    }
+
+    // 7. Bankverbindung aus Firestore ("webtool_config/bank_details") laden
+    if (typeof window.FKCloud.getBankDetails === 'function') {
+        window.FKCloud.getBankDetails().then((cloudBank) => {
+            if (cloudBank) {
+                ADMIN_BANK_DETAILS = {
+                    accountHolder: cloudBank.accountHolder || "",
+                    iban: cloudBank.iban || "",
+                    bic: cloudBank.bic || "",
+                    bankName: cloudBank.bankName || ""
+                };
+                saveData();
+                refreshActiveViews();
+            }
+        }).catch(() => {});
     }
 }
 
@@ -479,11 +638,16 @@ function refreshActiveViews() {
     const activeView = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
     if (activeView === 'dashboard') renderDashboard();
     if (activeView === 'daten') renderDataSummary();
+    if (activeView === 'vertraege') renderContractManagement();
+    if (activeView === 'bankverbindung') renderBankDetails();
 
     if (activeView === 'studios') {
         const activeSubTab = document.querySelector('.sub-tab.active')?.getAttribute('data-sub');
         if (activeSubTab === 'mitglieder') renderMembers(selectedStudios);
         if (activeSubTab === 'chats') renderServiceChats(selectedStudios);
+        if (activeSubTab === 'kurse') renderKurse(selectedStudios);
+        if (activeSubTab === 'mitarbeiter') renderEmployees(selectedStudios);
+        if (activeSubTab === 'service') renderServiceRequests(selectedStudios);
     }
 }
 
@@ -1332,17 +1496,30 @@ window.renderBankDetails = function() {
     `;
 };
 
-window.saveBankDetails = function() {
+window.saveBankDetails = async function() {
     ADMIN_BANK_DETAILS.accountHolder = document.getElementById('bankAccountHolder').value.trim();
     ADMIN_BANK_DETAILS.iban = document.getElementById('bankIban').value.trim();
     ADMIN_BANK_DETAILS.bic = document.getElementById('bankBic').value.trim();
     ADMIN_BANK_DETAILS.bankName = document.getElementById('bankName').value.trim();
 
     saveData();
-    alert("Bankverbindung wurde erfolgreich gespeichert.");
+    try {
+        if (window.FKCloud && typeof window.FKCloud.saveBankDetails === 'function') {
+            await window.FKCloud.saveBankDetails(ADMIN_BANK_DETAILS);
+            alert("Bankverbindung wurde erfolgreich in der Cloud gespeichert.");
+            return;
+        }
+    } catch (e) {
+        alert("Bankverbindung lokal gespeichert, aber Cloud-Fehler: " + (e.message || e));
+        return;
+    }
+    alert("Bankverbindung wurde lokal gespeichert (Cloud nicht aktiv).");
 };
 
 window.showView = function(target) {
+    const contentAreaEl = document.getElementById('contentArea');
+    if (contentAreaEl) contentAreaEl.scrollTop = 0;
+
     if (target === 'home') {
         activePlatform = null;
         studioSubNav.style.display = 'none';
@@ -2354,7 +2531,7 @@ function formatEuroValue(val) {
     return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-window.saveContractAction = function(oldName) {
+window.saveContractAction = async function(oldName) {
     const contract = ALL_CONTRACTS.find(c => c.name === oldName);
     if (!contract) return;
 
@@ -2382,6 +2559,7 @@ window.saveContractAction = function(oldName) {
     // Wir erstellen eine Kopie des aktuellen Stands aus den Input-Feldern
     const newAction = {
         ...contract,
+        docId: actionName,
         baseContractName: contract.baseContractName || contract.name, // Speichert den Ur-Vertrag
         name: actionName,
         monthly: formatEuroValue(document.getElementById('editContractMonthly').value),
@@ -2398,33 +2576,47 @@ window.saveContractAction = function(oldName) {
 
     ALL_CONTRACTS.push(newAction);
     saveData();
-
-    alert("Die Aktion '" + actionName + "' wurde erfolgreich erstellt!");
+    try {
+        await syncContractToCloud(newAction);
+        alert("Die Aktion '" + actionName + "' wurde erfolgreich in der Cloud erstellt!");
+    } catch (e) {
+        alert("Aktion lokal erstellt, aber Cloud-Fehler: " + (e.message || e));
+    }
     renderContractManagement();
 };
 
-window.deactivateContract = function(name) {
+window.deactivateContract = async function(name) {
     const contractIndex = ALL_CONTRACTS.findIndex(c => c.name === name);
     if (contractIndex === -1) return;
 
     if (confirm(`Möchten Sie den Vertrag '${name}' wirklich deaktivieren?`)) {
         ALL_CONTRACTS[contractIndex].status = "Inaktiv";
         saveData();
+        try {
+            await syncContractToCloud(ALL_CONTRACTS[contractIndex]);
+        } catch (e) {
+            alert("Cloud-Fehler beim Deaktivieren: " + (e.message || e));
+        }
         showContractDetails(name); // Live Update: Bleibe in der Ansicht, aktualisiere Buttons
     }
 };
 
-window.activateContract = function(name) {
+window.activateContract = async function(name) {
     const contractIndex = ALL_CONTRACTS.findIndex(c => c.name === name);
     if (contractIndex === -1) return;
 
     ALL_CONTRACTS[contractIndex].status = "Aktiv";
     saveData();
-    alert("Vertrag wurde reaktiviert.");
+    try {
+        await syncContractToCloud(ALL_CONTRACTS[contractIndex]);
+        alert("Vertrag wurde in der Cloud reaktiviert.");
+    } catch (e) {
+        alert("Cloud-Fehler beim Reaktivieren: " + (e.message || e));
+    }
     showContractDetails(name); // Live Update
 };
 
-window.saveContractChanges = function(oldName) {
+window.saveContractChanges = async function(oldName) {
     const contractIndex = ALL_CONTRACTS.findIndex(c => c.name === oldName);
     if (contractIndex === -1) return;
 
@@ -2444,10 +2636,12 @@ window.saveContractChanges = function(oldName) {
 
     const today = new Date().toLocaleDateString('de-DE');
     const validFromVal = document.getElementById('editContractValidFrom').value.trim();
+    const prevDocId = ALL_CONTRACTS[contractIndex].docId || oldName;
 
     // Update existing contract while keeping its status and category
     const updatedContract = {
         ...ALL_CONTRACTS[contractIndex],
+        docId: newName !== oldName ? newName : prevDocId,
         name: newName,
         monthly: formatEuroValue(document.getElementById('editContractMonthly').value),
         starter: formatEuroValue(document.getElementById('editContractStarter').value),
@@ -2463,7 +2657,12 @@ window.saveContractChanges = function(oldName) {
     ALL_CONTRACTS[contractIndex] = updatedContract;
 
     saveData();
-    alert("Änderungen gespeichert.");
+    try {
+        await syncContractToCloud(updatedContract, prevDocId);
+        alert("Änderungen in der Cloud gespeichert.");
+    } catch (e) {
+        alert("Änderungen lokal gespeichert, aber Cloud-Fehler: " + (e.message || e));
+    }
     showContractDetails(updatedContract.name);
 };
 
@@ -2572,7 +2771,7 @@ window.handleLeistungInput = function(event, textarea) {
     }
 };
 
-window.saveNewContract = function() {
+window.saveNewContract = async function() {
     const name = document.getElementById('newContractName').value.trim();
     const monthly = document.getElementById('newContractMonthly').value.trim();
     const starter = document.getElementById('newContractStarter').value.trim();
@@ -2598,6 +2797,7 @@ window.saveNewContract = function() {
     }
 
     const newContract = {
+        docId: name,
         name: name,
         monthly: formatEuroValue(monthly),
         starter: formatEuroValue(starter),
@@ -2611,8 +2811,12 @@ window.saveNewContract = function() {
 
     ALL_CONTRACTS.push(newContract);
     saveData();
-
-    alert("Vertrag '" + name + "' wurde erfolgreich gespeichert!");
+    try {
+        await syncContractToCloud(newContract);
+        alert("Vertrag '" + name + "' wurde erfolgreich in der Cloud gespeichert!");
+    } catch (e) {
+        alert("Vertrag lokal gespeichert, aber Cloud-Fehler: " + (e.message || e));
+    }
     renderContractManagement();
 };
 
@@ -3047,10 +3251,18 @@ window.showMemberBookings = function(username) {
     `;
 };
 
-window.cancelBooking = function(username, index) {
+window.cancelBooking = async function(username, index) {
     if (confirm("Möchten Sie diese Buchung wirklich stornieren?")) {
         MOCK_BOOKINGS[username][index].status = 'Storniert';
         saveData();
+        const user = ALL_MEMBERS.find(m => m.username === username || m.uid === username);
+        if (user && user.uid && window.FKCloud && typeof window.FKCloud.updateUserProfile === 'function') {
+            try {
+                await window.FKCloud.updateUserProfile(user.uid, { webtoolBookings: MOCK_BOOKINGS[username] });
+            } catch (e) {
+                alert("Cloud-Fehler bei Buchungsstornierung: " + (e.message || e));
+            }
+        }
         showMemberBookings(username);
     }
 };
@@ -3123,16 +3335,23 @@ window.showTestView = function(username, title) {
     `;
 };
 
-window.saveMemberDate = function(username, field, inputId) {
+window.saveMemberDate = async function(uidOrUsername, field, inputId) {
     const input = document.getElementById(inputId);
     if (!input) return;
 
-    const user = ALL_MEMBERS.find(m => m.username === username);
+    const user = ALL_MEMBERS.find(m => m.uid === uidOrUsername || m.username === uidOrUsername);
     if (user) {
-        user[field] = input.value.trim();
+        const val = input.value.trim();
+        user[field] = val;
         saveData();
-        // Falls wir in der Vertragdetails-Ansicht sind, laden wir diese neu
-        showUserDetails(username, 'Vertragdetails');
+        if (user.uid && window.FKCloud && typeof window.FKCloud.updateUserProfile === 'function') {
+            try {
+                await window.FKCloud.updateUserProfile(user.uid, { [field]: val });
+            } catch (e) {
+                alert("Fehler beim Speichern in der Cloud: " + (e.message || e));
+            }
+        }
+        showUserDetails(user.uid || user.username, 'Vertragdetails');
     }
 };
 
@@ -3211,7 +3430,7 @@ window.showRequestDetails = function(requestId) {
     `;
 };
 
-window.changeRequestStatus = function(requestId) {
+window.changeRequestStatus = async function(requestId) {
     const request = ALL_SERVICE_REQUESTS.find(r => r.id === requestId);
     if (!request) return;
 
@@ -3221,17 +3440,31 @@ window.changeRequestStatus = function(requestId) {
     if (confirm(`Status von "${request.status}" auf "${nextStatus}" ändern?`)) {
         request.status = nextStatus;
         saveData();
+        if (window.FKCloud && typeof window.FKCloud.saveServiceRequest === 'function') {
+            try {
+                await window.FKCloud.saveServiceRequest(request);
+            } catch (e) {
+                alert("Cloud-Fehler bei Service-Anfrage: " + (e.message || e));
+            }
+        }
         showRequestDetails(requestId);
     }
 };
 
-window.addRequestComment = function(requestId) {
+window.addRequestComment = async function(requestId) {
     const comment = prompt("Bitte Kommentar eingeben:");
     if (comment && comment.trim()) {
         const request = ALL_SERVICE_REQUESTS.find(r => r.id === requestId);
         if (request) {
             request.description += `\n\n--- Kommentar am ${new Date().toLocaleDateString()} ---\n${comment.trim()}`;
             saveData();
+            if (window.FKCloud && typeof window.FKCloud.saveServiceRequest === 'function') {
+                try {
+                    await window.FKCloud.saveServiceRequest(request);
+                } catch (e) {
+                    alert("Cloud-Fehler beim Kommentar-Speichern: " + (e.message || e));
+                }
+            }
             showRequestDetails(requestId);
         }
     }
@@ -3436,9 +3669,10 @@ window.validateEmailInput = function(input) {
     }
 };
 
-window.updateMemberField = async function(uid, field, value) {
-    const user = ALL_MEMBERS.find(m => m.uid === uid);
+window.updateMemberField = async function(uidOrUsername, field, value) {
+    const user = ALL_MEMBERS.find(m => m.uid === uidOrUsername || m.username === uidOrUsername);
     if (!user) return;
+    const uid = user.uid;
 
     const updates = {};
     if (field === 'firstName' || field === 'lastName') {
@@ -3456,19 +3690,35 @@ window.updateMemberField = async function(uid, field, value) {
     } else if (field === 'gender') {
         updates.gender = value;
     } else if (field === 'zip') {
+        updates.zipCode = value;
         updates.zip = value;
     } else if (field === 'city') {
         updates.city = value;
     } else if (field === 'email') {
         updates.email = value;
     } else if (field === 'mobile') {
+        updates.phoneMobile = value;
         updates.mobile = value;
+    } else if (field === 'phone') {
+        updates.phoneLandline = value;
+        updates.phone = value;
     } else if (field === 'street') {
         updates.street = value;
     } else if (field === 'birthday') {
+        updates.birthDate = value;
         updates.birthday = value;
+    } else if (field === 'contract') {
+        updates.membershipTier = value;
+        updates.contract = value;
+        updates.isMember = !String(value || '').toLowerCase().includes('kein vertrag');
+    } else if (field === 'favStudio' || field === 'studio') {
+        updates.favoriteStudio = value;
+        updates.currentStudio = value;
     } else if (field === 'termStatus') {
         updates.isMember = (value === 'Aktiv');
+        updates.termStatus = value;
+    } else {
+        updates[field] = value;
     }
 
     try {

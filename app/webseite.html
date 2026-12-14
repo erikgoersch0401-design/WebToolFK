@@ -1632,6 +1632,12 @@
       if (e.key === "fk_webseite_content") applyWebToolWebseiteContent();
     });
   </script>
+  <!-- Firebase SDKs & FitnessKind Cloud Bridge für Live-Sync aus dem WebTool auf allen Geräten -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+  <script src="cloud-config.local.js"></script>
+  <script src="cloud-sync.js"></script>
   <script src="webseite-edit-bridge.js"></script>
 </body>
 </html>

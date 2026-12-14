@@ -2,6 +2,9 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
+> **🤖 Direkt-Auftrag für den KI-Agenten im Android-Projekt `FitnessKindV6`:**  
+> Alle konkreten Anforderungen, Ist-Analyse (Stand Commit `415c4c3`), verbindlichen Firestore-Schemas (`news`, `admin_config/global_dashboard`, `courses`, `challenges`, `memberships`, `studios`, `training_plans`, `media_blobs`, `users`), Pflicht-Code für `CloudMediaLoader.kt` (animierte GIFs & `fkblob://`), Datei-Checkliste und Abnahme-Tests stehen direkt in **[Abschnitt 7: Anweisung für den KI-Agenten in `FitnessKindV6`](#-7-anweisung-für-den-ki-agenten-in-fitnesskindv6-android-cloud-anbindung)**.
+
 ---
 
 ## 🗺️ 1. Gesamtarchitektur – 3 Anwendungen auf einer Code-Basis
@@ -68,6 +71,17 @@ Im Home-Startscreen bleibt die rechte Menüleiste bewusst inhaltslos. Die Verwal
 Weitere globale Funktionen:
 - **Erscheinungsbild (Hell / Dunkel):** Einheitliches BottomSheet-/Popup-Design mit verschwommenem Hintergrund – Dark Mode ist durchgängig in Webseite, WebApp und WebTool anwendbar.
 - **Quadratischer Switch-Button (Doppelpfeil-Icon):** Öffnet ein Auswahl-Popup zum direkten Wechsel zwischen **Webseite** und **WebApp**.
+
+### Desktop Layout-Schutzregel & automatische Prüfung
+Damit Inhalte im WebTool **niemals** über die obere oder untere rote Trennlinie (`100 px`), über `#studioSubNav` oder in `.right-menu` hinausragen, gelten verbindlich folgende Regeln ([`app/index.html`](app/index.html), [`app/style.css`](app/style.css)):
+- `#studioSubNav` und `#contentArea` liegen gemeinsam im strikt begrenzten Flex-Container `.home-main-stage` (`top: 102px; bottom: 102px; right: 252px; overflow: hidden`).
+- `#studioSubNav` fließt regulär über `#contentArea` (kein `position: absolute` + festes `top` → 0 px Überlappung garantiert).
+- `#contentArea` füllt den Rest (`flex: 1 1 auto; min-height: 0;`) und scrollt vertikal (`overflow-y: auto; overflow-x: hidden;`).
+- `#mainContentPlaceholder` darf für normale Ansichten **nicht** auf starres `height: 100%; align-items: center;` gesetzt werden (sonst werden höhere Inhalte nach oben über die rote Linie gedrückt); stattdessen gilt `min-height: 100%; height: auto; justify-content: flex-start;` mit `margin: auto` für zentrierte Ansichten (z. B. `.home-hub-view`).
+- Vor UI-Änderungen lässt sich die Einhaltung über alle 20 Desktop-Ansichten automatisch prüfen:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\check-webtool-layout.ps1
+  ```
 
 ---
 
@@ -152,6 +166,108 @@ Die WebApp spiegelt die Android-App `FitnessKindV6` 1:1 im Browser wider:
 API-Keys werden **niemals** in dieses Repository eingecheckt (`*.local.js` und `app/cloud-config.local.js` stehen in `.gitignore`).
 1. Vorlage [`app/cloud-config.example.js`](app/cloud-config.example.js) nach `app/cloud-config.local.js` kopieren.
 2. Eigenen Firebase Web-API-Key für Projekt `fitnessapp-c2e81` eintragen.
+
+---
+
+## 🤖 7. Anweisung für den KI-Agenten in `FitnessKindV6` (Android Cloud-Anbindung)
+
+> **Auftrag an den KI-Agenten im Projekt `FitnessKindV6` (`https://github.com/erikgoersch0401-design/FitnessKindV6`):**  
+> Alle Inhalte, die über **WebTool FK** (`app/cloud-sync.js`) in Firebase Firestore (**Projekt `fitnessapp-c2e81`**) erstellt, bearbeitet oder gelöscht werden – insbesondere **alle Banner (inkl. animierter GIFs), News, Tagestipps, Kurse, Wettkämpfe/Challenges, Verträge/Preise, Studios, Trainingspläne und Mitgliederdaten** – müssen **live und vollständig in der Android-App `FitnessKindV6` ankommen**. Nichts mehr rein lokal/hardcoded belassen!
+
+### 7.1 Ist-Analyse von `FitnessKindV6` (Stand Commit `415c4c3`) – Was konkret fehlt
+
+| Bereich | Firestore-Quelle (WebTool FK) | Aktueller Stand in `FitnessKindV6` | Konkreter Handlungsbedarf |
+| :--- | :--- | :--- | :--- |
+| **1. Home-Banner & News** | Collection `news` | ❌ **0 Firestore-Reads.** `HomeFragment.kt` liest nur lokales `db.newsDao().getAllNewsFlow()`. `NewsEntity.kt` nutzt `Int`-PK ohne `cloudId`. | Live-Listener `addSnapshotListener` auf `news` → Upsert/Sync nach Room `NewsEntity` (mit `cloudId: String`, `bgColor`, `theme`, `bannerCrop`). |
+| **2. Globale Dashboard-Config & In-App-Banner** | Doc `admin_config/global_dashboard` *(gespiegelt in `admin_config/app_content`)* | ❌ **Nur Write, kein Read.** `FirestoreSyncHelper.kt` schreibt nur in `admin_config/global_dashboard`; `HomeFragment.kt` hat `dashboardItems[0]` („Tipp des Tages“) hardcoded. `TrainingFragment.kt`, `CommunityFragment.kt` und `VoucherActivity.kt` lesen das Doc gar nicht. | Live-Listener auf `admin_config/global_dashboard`: `tipOfTheDay*` in `HomeFragment.kt` (`dashboardItems[0]`), `rotatorIntervalSec` in `restartRotator()`, `homeHeroBannerUrl`/`Active` im Home-Screen, `trainingBannerUrl`/`Text`/`Active` in `TrainingFragment.kt`, `communityNotice*` in `CommunityFragment.kt`, `voucherPromo*` in `VoucherActivity.kt`. |
+| **3. Kurse (inkl. Banner!)** | Collection `courses` | ❌ **0 Firestore-Reads.** `WettkampfActivity.kt` & `WettkampfSearchActivity.kt` lesen nur lokales Room + hardcoded Seed (`Yoga Flow`, `HIIT Blast`, `Rücken-Fit`). `showCourseDetails()` lädt `course.bannerImageUrl` noch gar nicht in `ivBanner`! | Live-Listener auf `courses` (`isActive != false`) → Sync in Room `CourseEntity` (mit `cloudId: String`, `studio: String`), Hardcoded-Seed nur noch bei komplett leerer Offline-DB, **und** `bannerImageUrl` im Adapter & Detail-Sheet über `CloudMediaLoader` anzeigen! |
+| **4. Wettkämpfe / Challenges (inkl. Banner!)** | Collection `challenges` | ❌ **0 Firestore-Reads.** `WettkampfActivity.kt` & `WettkampfSearchActivity.kt` nutzen nur Room + hardcoded Seed (`Bauch Beine Po`, `1000 Liegestütze`, `Marathon Hero`). `showChallengeDetails()` färbt `ivBanner` nur mit `bannerColor`, ignoriert `bannerImageUrl`! | Live-Listener auf `challenges` (`isActive != false`) → Sync in Room `ChallengeEntity` (mit `cloudId: String`, `studio: String`), und `bannerImageUrl` in Liste & Detail-Sheet anzeigen (Fallback `bannerColor`). |
+| **5. Preise & Mitgliedschafts-Verträge** | Collection `memberships` | ⚠️ **Nur einmaliges `.get()`** in `JoinActivity.kt`. Kein Live-Sync in Room `MembershipEntity`. Felder `baseContractName` & `category` fehlen in `MembershipEntity.kt`. | Live-Listener auf `memberships` → Sync in Room `MembershipEntity` (`cloudId`, `baseContractName`, `category`, `isActive`, `orderIndex`). `JoinActivity.kt` filtert auf `isActive == true`, sortiert nach `orderIndex`. |
+| **6. Studios & Live-Auslastung** | Collection `studios` | ⚠️ **Teilweise hardcoded.** `StudiosActivity.kt` nutzt festes `gymLocations`-Array; `HomeFragment.kt` (`updateOccupancyDashboard`) berechnet Auslastung per Zufalls-Hash statt aus Firestore! | Live-Listener auf `studios` → Sync in Room `StudioEntity` (ergänzen um `occupancy: String`, `openingHours: String`, `bannerImageUrl: String`). `HomeFragment.kt` & `StudiosActivity.kt` zeigen die echte `occupancy` aus Firestore an! |
+| **7. Offizielle Trainingspläne** | Collection `training_plans` | ⚠️ **Nur Upload.** `FirestoreSyncHelper.kt` hat nur `syncTrainingPlans()` (Upload), aber keinen Download/Listener für vom WebTool veröffentlichte Studio-Pläne (`isOfficial == true`). | Live-Listener auf `training_plans` → Sync offizieller Pläne (`cloudId`, `exercisesJson`, `warmupMinutes`, `cooldownMinutes`, `restBasicSeconds`, `restIsoSeconds`, `location`) in Room `TrainingPlanEntity`, ohne lokale `isSubscribed`-Flags zu überschreiben. |
+| **8. Große GIFs & HD-Banner (`fkblob://`)** | Collection `media_blobs/{blobId}/chunks/{0..N}` & Firebase Storage `banners/...` | ❌ **0 Unterstützung.** `NewsBannerManager.kt` ruft nur `Glide.with(...).load(imageUrl)` auf – `fkblob://...` und große `data:image/gif;base64,...`-Strings schlagen in Glide fehl! | Neues Modul **`CloudMediaLoader.kt`** erstellen und überall für Banner (`NewsBannerManager.kt`, `HomeFragment.kt`, `WettkampfActivity.kt`, `WettkampfSearchActivity.kt`, `TrainingFragment.kt`, `StudiosActivity.kt`) verwenden. |
+| **9. Mitglieder- & Service-Daten** | `users/{uid}` & `service_requests` | ⚠️ `users` & `service_requests` existieren bereits, aber neue WebTool-Felder (`startDate`, `earliestTermination`, `termReason`, `webtoolBookings`, `webtoolPayments`) fehlen in `UserProfile.kt`. | Neue optionale Felder mit Default-Werten in `UserProfile.kt` ergänzen, damit `toObject(UserProfile::class.java)` keine Daten verliert und Änderungen aus dem WebTool in `OwnMembershipDetailsActivity.kt` live ankommen. |
+
+---
+
+### 7.2 Verbindliches Firestore-Schema (exakte Feldnamen aus `WebToolFK/app/cloud-sync.js`)
+
+Der KI-Agent in `FitnessKindV6` muss exakt diese Collections und Feldnamen lesen:
+
+1. **Collection `news` (Dokument-ID: `id`, z. B. `news_17...`)**
+   - `id: String`, `title: String`, `content: String`, `imageUrl: String` (`https://...` | `data:image/...` | `fkblob://...`), `bannerCrop: Map?`, `theme: String`, `bgColor: String` (Hex, z. B. `#1A1A1A`), `startTime: Long` (ms, `0` = sofort), `endTime: Long` (ms, `0` = unbegrenzt), `isActive: Boolean`, `createdAt: Long`, `updatedAt: Long`
+   - **Filter in App:** `isActive == true && (startTime == 0L || startTime <= now) && (endTime == 0L || endTime >= now)`
+
+2. **Dokument `admin_config/global_dashboard` (identisch gespiegelt in `admin_config/app_content`)**
+   - `tipOfTheDayTitle: String`, `tipOfTheDayContent: String`, `tipOfTheDayBgColor: String`, `rotatorIntervalSec: Long` (3–60 Sek.), `welcomeSubtext: String`
+   - `homeHeroBannerUrl: String`, `homeHeroBannerCrop: Map?`, `homeHeroBannerActive: Boolean`
+   - `trainingBannerUrl: String`, `trainingBannerText: String`, `trainingBannerActive: Boolean`
+   - `communityNoticeTitle: String`, `communityNoticeText: String`, `communityNoticeActive: Boolean`
+   - `voucherPromoTitle: String`, `voucherPromoCode: String`, `voucherPromoDesc: String`, `voucherPromoActive: Boolean`
+   - `contentVersion: Long`, `updatedAt: Long`
+
+3. **Collection `courses` (Dokument-ID: `id`, z. B. `co_17...`)**
+   - `id: String`, `title: String`, `instructor: String` (auch `trainer: String`), `date: String`, `time: String`, `duration: String`, `description: String`, `studio: String` (z. B. `"Alle Studios"` oder `"Bergheim"`), `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerColor: String` (Hex), `participants: Int`, `maxParticipants: Int`, `isActive: Boolean`, `updatedAt: Long`
+
+4. **Collection `challenges` (Dokument-ID: `id`, z. B. `ch_17...`)**
+   - `id: String`, `title: String`, `description: String` (auch `info: String`), `category: String`, `date: String`, `duration: String`, `difficulty: String`, `studio: String`, `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerColor: String` (Hex), `participants: Int`, `isActive: Boolean`, `updatedAt: Long`
+
+5. **Collection `memberships` (Dokument-ID: `docId`)**
+   - `name: String` / `membershipTier: String`, `price: Double` / `membershipPrice: Double`, `starterPackagePrice: Double`, `discountedMonthsCount: Int`, `discountedPrice: Double`, `isDiscountAtStart: Boolean`, `minDuration: Int` / `contractDurationMonths: Int`, `services: String` / `Service: String`, `validFrom: String`, `validUntil: String?`, `promotionName: String?`, `baseContractName: String?`, `category: String`, `orderIndex: Int`, `isActive: Boolean`, `updatedAt: Long`
+
+6. **Collection `studios` (Dokument-ID: Studio-Name)**
+   - `name: String`, `address: String`, `phone: String`, `occupancy: String` (auch `status: String`, z. B. `"wenig besucht"`, `"gut besucht"`, `"stark besucht"`, `"voll"`), `openingHours: String`, `latitude: Double`, `longitude: Double`, `reviewUrl: String`, `googleMapsUrl: String`, `bannerImageUrl: String`, `lastUpdate: Long`
+
+7. **Collection `training_plans` (Dokument-ID: `docId`)**
+   - `id: Any` (String oder Long), `name: String`, `category: String`, `description: String`, `creatorName: String`, `location: String`, `warmupMinutes: Int`, `cooldownMinutes: Int`, `restBasicSeconds: Int`, `restIsoSeconds: Int`, `exercisesJson: String`, `isOfficial: Boolean`, `lastUpdated: Long`
+
+8. **Collection `media_blobs/{blobId}/chunks/{0..N}` (für `fkblob://{blobId}`)**
+   - Dokument `media_blobs/{blobId}`: `mime: String` (z. B. `image/gif`, `image/png`, `image/jpeg`), `chunkCount: Int`, `totalLength: Int`
+   - Subcollection `chunks`: Dokumente mit `index: Int` (`0..N-1`) und `data: String` (Teil-String der gesamten Base64-Data-URL `data:image/gif;base64,...`)
+
+---
+
+### 7.3 Pflicht-Anforderung: `CloudMediaLoader.kt` (damit animierte GIFs & `fkblob://`-Banner in Android laufen)
+
+Der KI-Agent in `FitnessKindV6` muss ein zentrales Objekt **`CloudMediaLoader.kt`** anlegen und in `NewsBannerManager.kt` sowie allen Kurs-/Wettkampf-/Home-/Training-Bannern nutzen:
+1. **`https://...` / `http://...`:** Direkt über `Glide.with(imageView).load(url).centerCrop().into(imageView)` laden (Glide spielt animierte GIFs automatisch ab).
+2. **`data:image/...;base64,...`:** Präfix bis `,` abschneiden → `android.util.Base64.decode(b64, Base64.DEFAULT)` → `ByteArray` direkt an `Glide.with(imageView).load(bytes).centerCrop().into(imageView)` übergeben (animierte GIFs funktionieren aus `ByteArray` verlustfrei!).
+3. **`fkblob://<blobId>`:**
+   - Zuerst lokalen Disk-Cache prüfen: `File(context.cacheDir, "fkblobs/$blobId.bin")` – falls vorhanden, sofort per `Glide.with(imageView).load(cacheFile)` anzeigen.
+   - Sonst asynchron über Coroutines (`Dispatchers.IO`): `Firebase.firestore.collection("media_blobs").document(blobId).collection("chunks").get().await()`, nach Feld `index` aufsteigend sortieren, alle `data`-Strings zusammenfügen, Base64-Teil (nach `,`) in `ByteArray` dekodieren, in `cacheFile` speichern und auf `Dispatchers.Main` via `Glide.with(imageView).load(cacheFile).centerCrop().into(imageView)` anzeigen.
+   - Wichtig: Vor dem Setzen prüfen, ob `imageView.tag == url` noch aktuell ist (damit RecyclerView-Recycling keine falschen Banner anzeigt!).
+
+---
+
+### 7.4 Konkrete Datei-Checkliste für den KI-Agenten in `FitnessKindV6`
+
+1. **Neu anlegen: `CloudMediaLoader.kt`** – universeller Banner-/GIF-Loader für `https://`, `data:`, `fkblob://` mit Disk-Cache in `cacheDir/fkblobs`.
+2. **Neu anlegen: `CloudContentSyncManager.kt`** – zentraler Singleton mit `startRealtimeSync(context: Context)` (gestartet in `FitnessKindApp.onCreate()` bzw. `ProfileActivity.onCreate()`):
+   - Hält aktive Firestore-`ListenerRegistration`s für `news`, `admin_config/global_dashboard`, `courses`, `challenges`, `memberships`, `studios`, `training_plans`.
+   - Synchronisiert jede Änderung automatisch in `AppDatabase` (Room), **behält aber lokale Nutzer-Flags** wie `CourseEntity.isSubscribed`, `ChallengeEntity.isSubscribed`, `StudioEntity.isFavorite`, `TrainingPlanEntity.isSubscribed` über Matching per `cloudId`!
+   - Löscht Einträge aus Room, die in Firestore gelöscht oder auf `isActive == false` gesetzt wurden.
+3. **`AppDatabase.kt` & Entities aktualisieren** (DB-Version von `71` auf `72` erhöhen):
+   - `NewsEntity.kt`: `cloudId: String = ""`, `bgColor: String = "#1A1A1A"`, `theme: String = "Gym"` ergänzen.
+   - `CourseEntity.kt`: `cloudId: String = ""`, `studio: String = "Alle Studios"` ergänzen.
+   - `ChallengeEntity.kt`: `cloudId: String = ""`, `studio: String = "Alle Studios"` ergänzen.
+   - `StudioEntity.kt`: `occupancy: String = "gut besucht"`, `openingHours: String = ""`, `bannerImageUrl: String = ""` ergänzen.
+   - `MembershipEntity.kt`: `cloudId: String = ""`, `baseContractName: String? = null`, `category: String = "Mitglieder"` ergänzen.
+   - `TrainingPlanEntity.kt`: `cloudId: String = ""`, `isOfficial: Boolean = false` ergänzen.
+   - `UserProfile.kt`: `startDate: String = ""`, `earliestTermination: String = ""`, `termReason: String = ""` ergänzen.
+4. **UI-Screens an die Live-Cloud-Daten & `CloudMediaLoader` koppeln:**
+   - `NewsBannerManager.kt` → `CloudMediaLoader.loadBanner(...)` verwenden.
+   - `HomeFragment.kt` → `admin_config/global_dashboard` live beobachten (`dashboardItems[0]` Tipp des Tages, `rotatorIntervalSec`, optionales `homeHeroBannerUrl`), `updateOccupancyDashboard()` auf echte `studio.occupancy` aus Room/Firestore umstellen, `news`-Banner über `CloudMediaLoader` laden.
+   - `WettkampfActivity.kt` & `WettkampfSearchActivity.kt` → Room-`Flow` (`collectLatest`) statt einmaligem `loadData()` nutzen, Hardcoded-Seeds nur noch als Offline-Fallback wenn Cloud leer ist, und `bannerImageUrl` in Listen-Karten + Detail-BottomSheet (`ivDetailBanner`) via `CloudMediaLoader` rendern (Fallback `bannerColor`).
+   - `TrainingFragment.kt` → `trainingBannerUrl`/`Text`/`Active` aus `admin_config/global_dashboard` anzeigen.
+   - `CommunityFragment.kt` → `communityNoticeTitle`/`Text`/`Active` anzeigen.
+   - `StudiosActivity.kt` → Studio-Liste & Auslastung aus Room/Firestore statt nur aus dem statischen `gymLocations`-Array beziehen.
+   - `TrainingsplaeneActivity.kt` → Offizielle Cloud-Pläne (`isOfficial == true`) in der Plan-Auswahl anzeigen.
+
+### 7.5 Abnahme-Test (nach Umsetzung in `FitnessKindV6`)
+1. Im **WebTool FK** unter **Inhalte → Inhalt-Editor** einen neuen **Kurs mit animiertem GIF-Banner** anlegen und speichern → muss sofort in **WebApp** (`Training → Kurse`) **und** in **Android `FitnessKindV6`** (`Training → Wettkämpfe & Kurse → Suche`) inkl. laufendem GIF erscheinen.
+2. Im **WebTool FK** einen **Home-Banner / News** sowie den **Tipp des Tages** ändern → muss ohne App-Neustart in **WebApp Home** und **Android `HomeFragment`** live umspringen.
+3. Im **WebTool FK** unter **Verträge verwalten** oder **Inhalte → Preise/Verträge** einen Tarif ändern/deaktivieren → muss sofort im **Mitglied-werden-Flow** in WebApp **und** Android `JoinActivity` aktuell sein.
+4. Im **WebTool FK** die **Studio-Auslastung** ändern → muss in WebApp **und** Android `HomeFragment` / `StudiosActivity` live aktualisiert werden.
 
 ---
 

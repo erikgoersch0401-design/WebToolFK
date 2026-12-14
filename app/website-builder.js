@@ -3446,7 +3446,25 @@ ${ELEMENT_APPLY_HELPER_SRC}
       let msg = `Version ${versionLabel(project.version)} gespeichert${noteVal ? " („" + noteVal + "“)" : ""}.`;
       try {
         if (global.FKCloud && global.FKCloud.saveWebsiteBuilderProject) {
-          await global.FKCloud.saveWebsiteBuilderProject(project);
+          const cloudSafeProj = deepClone(project);
+          if (typeof global.FKCloud.ensureCompactMediaUrl === "function") {
+            const compactDeep = async (obj) => {
+              if (!obj || typeof obj !== "object") return;
+              for (const k of Object.keys(obj)) {
+                const v = obj[k];
+                if (typeof v === "string" && v.startsWith("data:") && v.length > 220000) {
+                  obj[k] = await global.FKCloud.ensureCompactMediaUrl(v, "webseite_builder", 220000);
+                } else if (v && typeof v === "object") {
+                  await compactDeep(v);
+                }
+              }
+            };
+            await compactDeep(cloudSafeProj.current);
+            if (Array.isArray(cloudSafeProj.history)) {
+              for (const h of cloudSafeProj.history) await compactDeep(h && h.state);
+            }
+          }
+          await global.FKCloud.saveWebsiteBuilderProject(cloudSafeProj);
           msg = `Version ${versionLabel(project.version)} erfolgreich in der Cloud gespeichert${noteVal ? " („" + noteVal + "“)" : ""}.`;
         }
       } catch (err) {
@@ -3847,9 +3865,10 @@ ${ELEMENT_APPLY_HELPER_SRC}
   }
 
   async function saveMediaBlob(slotKey, dataUrl) {
-    // 0. Bei großen GIFs/Bildern (> 600 KB) direkt in die Cloud (Firebase Storage / Cloud-Chunks) auslagern -> KEIN 550KB-/3MB-Limit mehr!
-    if (String(dataUrl || "").length > 600000 && global.FKCloud && typeof global.FKCloud.uploadBannerMedia === "function") {
+    // 0. Immer zuerst in die Cloud (Firebase Storage / fkblob:// Chunks) auslagern, damit Medien auf ALLEN Geräten funktionieren!
+    if (String(dataUrl || "").startsWith("data:") && global.FKCloud && typeof global.FKCloud.uploadBannerMedia === "function") {
       try {
+        if (typeof global.FKCloud.init === "function") global.FKCloud.init();
         const uploaded = await global.FKCloud.uploadBannerMedia(dataUrl, "webseite");
         if (uploaded && uploaded.url) {
           mediaPreviewCache[uploaded.url] = uploaded.previewUrl || dataUrl;
@@ -5573,15 +5592,41 @@ ${ELEMENT_APPLY_HELPER_SRC}
         : `Hinweis: Browser-Speicher voll – bitte kleineres GIF (< 3 MB) oder Bild-URL verwenden.`;
       try {
         if (global.FKCloud && global.FKCloud.saveLiveWebseiteProject) {
-          // Für Firestore (< 1 MB Limit) keine übergroßen Raw-Data-URLs in die History packen
+          // Lokale Referenzen (ls://, idb://) und große data:-URLs vor dem Cloud-Speichern IMMER in echte Cloud-URLs (Storage / fkblob://) umwandeln!
           const cloudSafeProj = deepClone(project);
-          const stripHuge = (st) => {
-            if (!st) return;
-            if (String(st.gifBannerUrl || "").startsWith("data:") && st.gifBannerUrl.length > 350000) st.gifBannerUrl = "ls://fk_webseite_gif_banner";
-            if (String(st.pricingBannerUrl || "").startsWith("data:") && st.pricingBannerUrl.length > 350000) st.pricingBannerUrl = "ls://fk_webseite_pricing_banner";
+          const ensureCloudUrl = async (rawVal) => {
+            const s = String(rawVal || "").trim();
+            if (!s || /^https?:\/\//i.test(s) || s.startsWith("fkblob://")) return s;
+            let dataStr = s;
+            if (s.startsWith("ls://") || s.startsWith("idb://")) {
+              dataStr = await resolveMediaPreviewUrl(s);
+            }
+            if (dataStr && dataStr.startsWith("data:")) {
+              if (typeof global.FKCloud.uploadBannerMedia === "function" && dataStr.length > 180000) {
+                const up = await global.FKCloud.uploadBannerMedia(dataStr, "webseite");
+                if (up && up.url) {
+                  mediaPreviewCache[up.url] = up.previewUrl || dataStr;
+                  return up.url;
+                }
+              }
+              return dataStr;
+            }
+            return s;
           };
-          stripHuge(cloudSafeProj.current);
-          (cloudSafeProj.history || []).forEach(h => stripHuge(h && h.state));
+          const upgradeStateMedia = async (st) => {
+            if (!st) return;
+            if (st.gifBannerUrl) st.gifBannerUrl = await ensureCloudUrl(st.gifBannerUrl);
+            if (st.pricingBannerUrl) st.pricingBannerUrl = await ensureCloudUrl(st.pricingBannerUrl);
+          };
+          await upgradeStateMedia(cloudSafeProj.current);
+          if (Array.isArray(cloudSafeProj.history)) {
+            for (const h of cloudSafeProj.history) await upgradeStateMedia(h && h.state);
+          }
+          // Aktualisierte Cloud-Referenzen auch in project.current & lokalem Cache übernehmen
+          project.current.gifBannerUrl = cloudSafeProj.current.gifBannerUrl;
+          project.current.pricingBannerUrl = cloudSafeProj.current.pricingBannerUrl;
+          saveLiveProjectLocal(project);
+
           await global.FKCloud.saveLiveWebseiteProject(cloudSafeProj);
           if (localSavedOk) {
             msg = `Version ${versionLabel(project.version)} erfolgreich in der Cloud & auf der aktuellen Webseite gespeichert${noteVal ? " („" + noteVal + "“)" : ""}.`;
@@ -5590,7 +5635,7 @@ ${ELEMENT_APPLY_HELPER_SRC}
         if (global.FKCloud && global.FKCloud.saveWebseiteConfig) {
           const pUrl = String(project.current.pricingBannerUrl || "");
           await global.FKCloud.saveWebseiteConfig({
-            pricingBannerUrl: (pUrl.startsWith("data:") && pUrl.length > 350000) ? "ls://fk_webseite_pricing_banner" : pUrl,
+            pricingBannerUrl: pUrl,
             footerCategories: project.current.footerCategories || []
           });
         }

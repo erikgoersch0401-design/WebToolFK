@@ -279,6 +279,13 @@
             shirt: "#e11",
             crown: false
           },
+      startDate: data.startDate || "",
+      earliestTermination: data.earliestTermination || "",
+      termReason: data.termReason || "",
+      openPayments: Number(data.openPayments || 0),
+      lastCheckIn: Number(data.lastCheckIn || 0),
+      webtoolBookings: Array.isArray(data.webtoolBookings) ? data.webtoolBookings : null,
+      webtoolPayments: Array.isArray(data.webtoolPayments) ? data.webtoolPayments : null,
       isStayLoggedIn: true,
       isCloud: true
     };
@@ -297,6 +304,8 @@
       discountedPrice: Number(data.discountedPrice || 0),
       isDiscountAtStart: data.isDiscountAtStart !== undefined ? !!data.isDiscountAtStart : true,
       promotionName: data.promotionName || null,
+      baseContractName: data.baseContractName || null,
+      category: data.category || "Mitglieder",
       services: String(data.Service || data.services || "• Inklusive Training\n• Cloud-Synchronisiert"),
       validFrom: data.validFrom || "01.01.2024",
       validUntil: data.validUntil || null,
@@ -1058,6 +1067,105 @@
       return payload;
     },
 
+    subscribeLiveWebseiteProject(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("webtool_config").doc("webseite_live").onSnapshot(
+        doc => { onUpdate(doc.exists ? (doc.data() || null) : null); },
+        err => console.warn("subscribeLiveWebseiteProject:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
+    subscribeWebseiteConfig(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("webtool_config").doc("webseite").onSnapshot(
+        doc => { onUpdate(doc.exists ? (doc.data() || null) : null); },
+        err => console.warn("subscribeWebseiteConfig:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
+    subscribeWebseiteSchedules(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("webtool_config").doc("webseite_schedules").onSnapshot(
+        doc => {
+          const d = doc.exists ? (doc.data() || {}) : {};
+          onUpdate(Array.isArray(d.plans) ? d.plans : []);
+        },
+        err => console.warn("subscribeWebseiteSchedules:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
+    // ---- WEBTOOL BANKVERBINDUNG (webtool_config/bank_details) ----
+    async getBankDetails() {
+      if (!init()) return null;
+      try {
+        const doc = await db.collection("webtool_config").doc("bank_details").get();
+        return doc.exists ? (doc.data() || null) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    async saveBankDetails(details) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        accountHolder: String((details && details.accountHolder) || "").trim(),
+        iban: String((details && details.iban) || "").trim(),
+        bic: String((details && details.bic) || "").trim(),
+        bankName: String((details && details.bankName) || "").trim(),
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("bank_details").set(payload, { merge: true });
+      return payload;
+    },
+
+    // ---- WEBTOOL SERVICE-ANFRAGEN (Collection: "service_requests") ----
+    subscribeServiceRequests(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("service_requests").onSnapshot(
+        snap => {
+          const list = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            list.push({
+              id: String(d.id || doc.id),
+              docId: doc.id,
+              studio: String(d.studio || "Unbekannt"),
+              topic: String(d.topic || "Anfrage"),
+              status: String(d.status || "Offen"),
+              priority: String(d.priority || "Mittel"),
+              date: String(d.date || ""),
+              description: String(d.description || ""),
+              updatedAt: Number(d.updatedAt || 0)
+            });
+          });
+          list.sort((a, b) => (b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id));
+          onUpdate(list);
+        },
+        err => console.warn("subscribeServiceRequests:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
+    async saveServiceRequest(req) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const id = String((req && (req.docId || req.id)) || ("SR-" + Date.now())).replace(/\//g, "_");
+      const payload = {
+        id: String((req && req.id) || id),
+        studio: String((req && req.studio) || "Bergheim"),
+        topic: String((req && req.topic) || "Service Anfrage"),
+        status: String((req && req.status) || "Offen"),
+        priority: String((req && req.priority) || "Mittel"),
+        date: String((req && req.date) || new Date().toLocaleDateString("de-DE")),
+        description: String((req && req.description) || ""),
+        updatedAt: Date.now()
+      };
+      await db.collection("service_requests").doc(id).set(payload, { merge: true });
+      return Object.assign({ docId: id }, payload);
+    },
+
     // =========================================================================
     // CLOUD-MEDIEN-SPEICHER FÜR GROSSE GIFS & HD-BANNER (Firebase Storage + Firestore-Chunks Fallback)
     // Kein 550-KB- oder 1-MB-Limit mehr – GIF-Animation bleibt zu 100 % erhalten!
@@ -1208,10 +1316,11 @@
       return { url: refStr, previewUrl: dataUrl, via: "firestore_chunks" };
     },
 
-    async ensureCompactMediaUrl(rawUrl, folder) {
+    async ensureCompactMediaUrl(rawUrl, folder, maxInlineChars) {
       const s = String(rawUrl || "").trim();
       if (!s || /^https?:\/\//i.test(s) || s.startsWith("fkblob://")) return s;
-      if (s.startsWith("data:") && s.length > 620000) {
+      const limit = Number(maxInlineChars) || 620000;
+      if (s.startsWith("data:") && s.length > limit) {
         const sig = s.length + ":" + s.slice(0, 64) + ":" + s.slice(-32);
         if (this._mediaSigCache && this._mediaSigCache[sig]) return this._mediaSigCache[sig];
         const res = await this.uploadBannerMedia(s, folder || "app");
@@ -1599,13 +1708,35 @@
       }
     },
 
+    subscribeMembershipsAdmin(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("memberships").onSnapshot(
+        snap => {
+          const list = [];
+          snap.forEach(doc => {
+            const m = mapMembershipDoc(doc.id, doc.data());
+            if (m) {
+              list.push(Object.assign({ docId: doc.id }, m, {
+                validUntil: m.validUntil ? String(m.validUntil) : "",
+                promotionName: m.promotionName ? String(m.promotionName) : ""
+              }));
+            }
+          });
+          list.sort((a, b) => (a.orderIndex - b.orderIndex) || a.name.localeCompare(b.name, "de"));
+          onUpdate(list);
+        },
+        err => console.warn("subscribeMembershipsAdmin:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
     async saveMembershipAdmin(item) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const cleanName = String(item.name || "").trim();
       if (!cleanName) throw new Error("Vertragsname fehlt");
       const docId = String(item.docId || cleanName).replace(/\//g, "_");
       const priceNum = Number(item.price || 0);
-      const durNum = Math.max(1, Math.min(24, Number(item.minDuration || 12)));
+      const durNum = Math.max(0, Math.min(24, Number(item.minDuration != null ? item.minDuration : 12)));
       const svcStr = String(item.services || "").trim();
       const payload = {
         name: cleanName,
@@ -1623,6 +1754,8 @@
         validFrom: String(item.validFrom || "").trim(),
         validUntil: item.validUntil ? String(item.validUntil).trim() : null,
         promotionName: item.promotionName ? String(item.promotionName).trim() : null,
+        baseContractName: item.baseContractName ? String(item.baseContractName).trim() : null,
+        category: String(item.category || "Mitglieder").trim(),
         orderIndex: Number(item.orderIndex || 0),
         isActive: item.isActive !== false,
         updatedAt: Date.now()
