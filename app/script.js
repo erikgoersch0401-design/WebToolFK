@@ -2286,6 +2286,8 @@ window.submitJoinProcess = async function() {
             displayName: displayName,
             password: joinWizardData.password,
             isMember: true,
+            accountStatus: 'member',
+            accountStatusUpdatedBy: 'webtool_admin',
             contract: joinWizardData.contractName
         });
 
@@ -2344,6 +2346,8 @@ window.saveNewMember = async function() {
             displayName: displayName,
             password: tempPassword,
             isMember: true,
+            accountStatus: 'member',
+            accountStatusUpdatedBy: 'webtool_admin',
             contract: contract
         });
 
@@ -3755,12 +3759,24 @@ window.updateMemberField = async function(uidOrUsername, field, value) {
     } else if (field === 'contract') {
         updates.membershipTier = value;
         updates.contract = value;
-        updates.isMember = !String(value || '').toLowerCase().includes('kein vertrag');
+        const nextSt = !String(value || '').toLowerCase().includes('kein vertrag') ? 'member' : 'prospect';
+        if (window.FKCloud && typeof window.FKCloud.buildAccountStatusFields === 'function') {
+            Object.assign(updates, window.FKCloud.buildAccountStatusFields(nextSt, 'webtool_admin'), {
+                accountStatusConflict: false,
+                accountStatusConflictReason: ''
+            });
+        }
     } else if (field === 'favStudio' || field === 'studio') {
         updates.favoriteStudio = value;
         updates.currentStudio = value;
     } else if (field === 'termStatus') {
-        updates.isMember = (value === 'Aktiv');
+        const nextSt = value === 'Aktiv' ? 'member' : (value === 'Gast' ? 'guest' : 'prospect');
+        if (window.FKCloud && typeof window.FKCloud.buildAccountStatusFields === 'function') {
+            Object.assign(updates, window.FKCloud.buildAccountStatusFields(nextSt, 'webtool_admin'), {
+                accountStatusConflict: false,
+                accountStatusConflictReason: ''
+            });
+        }
         updates.termStatus = value;
     } else {
         updates[field] = value;

@@ -167,6 +167,34 @@ API-Keys werden **niemals** in dieses Repository eingecheckt (`*.local.js` und `
 1. Vorlage [`app/cloud-config.example.js`](app/cloud-config.example.js) nach `app/cloud-config.local.js` kopieren.
 2. Eigenen Firebase Web-API-Key für Projekt `fitnessapp-c2e81` eintragen.
 
+### Verbindliche Nutzerstatus-Regel (`accountStatus`)
+> Der Status eines Nutzers steht ausschließlich im Feld `accountStatus`
+> seines Dokuments `users/{uid}` in Firestore. Erlaubte Werte:
+> `"member"` (Mitglied), `"prospect"` (Interessent), `"guest"` (Gast).
+> Jedes Programm liest nur dieses Feld. Kein Programm leitet den Status aus
+> UID-Präfixen, Tier, Vertrag, Label oder alten Booleans ab. Kein Login
+> schreibt einen Status. Statusänderungen passieren nur an den unten
+> definierten Stellen und werden mit `accountStatusUpdatedAt` und
+> `accountStatusUpdatedBy` protokolliert.
+
+#### Schema in `users/{uid}`
+- `accountStatus`: `"member"` | `"prospect"` | `"guest"`
+- `accountStatusUpdatedAt`: Timestamp (ms)
+- `accountStatusUpdatedBy`: `"webtool_migration"` | `"webtool_admin"` | `"app_register"` | `"app_join"` | `"webapp_register"` | `"webapp_join"` | `"import"`
+- Abgeleitete Kompatibilitäts-Spiegel (werden nur geschrieben, niemals als Quelle gelesen):
+  - `"member"` → `isMember = true`, `isGuest = false`, `userLabel = "First_Level User"`
+  - `"prospect"` → `isMember = false`, `isGuest = false`, `userLabel = "Second_Stage User"`
+  - `"guest"` → `isMember = false`, `isGuest = true`, `userLabel = "Gast"`
+- Konfliktmarkierung bei Migration: `accountStatusConflict: Boolean`, `accountStatusConflictReason: String`
+
+#### Erlaubte Stellen für Statusänderungen & Firestore Rules
+- **WebTool-Migration (`webtool_migration`):** Einmalige, idempotente Batch-Migration beim Öffnen von *Nutzer verwalten → Kunden*.
+- **WebTool-Admin (`webtool_admin`):** Anlegen, Bearbeiten oder Konflikt-Bestätigung in *Nutzer verwalten*.
+- **Registrierung (`webapp_register` / `app_register`):** Schreibt `accountStatus = "prospect"`.
+- **Vertragsabschluss / Join-Upgrade (`webapp_join` / `app_join`):** Schreibt `accountStatus = "member"` atomar mit dem Vertrag (bestehende UID bleibt erhalten).
+- **Gast-Quick-Login:** Rein lokal ohne Cloud-Dokument (`accountStatus = "guest"` nur lokal).
+- **Firestore Security Rules (Pflicht in `fitnessapp-c2e81`):** Nutzer dürfen ihr eigenes `accountStatus` (sowie `accountStatusUpdatedAt`/`accountStatusUpdatedBy`) **nicht** selbst ändern; nur Admin/WebTool und der Join-Vertragsabschluss dürfen es setzen.
+
 ---
 
 ## 🤖 7. Anweisung für den KI-Agenten in `FitnessKindV6` (Android Cloud-Anbindung)

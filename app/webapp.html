@@ -3659,11 +3659,24 @@ function startCloudSubscriptions(user) {
 
   if (!isRealUser) return;
 
-  // 4. Live Eigenes Nutzerprofil (ownTrainingPlans, savedTrainingPlans, isMember, bio, etc.)
+  // 4. Live Eigenes Nutzerprofil (ownTrainingPlans, savedTrainingPlans, accountStatus, bio, etc.)
   window.FKCloud.subscribeCurrentUser(user, freshUser => {
     if (!currentUser || currentUser.uid !== freshUser.uid) return;
+    const prevStatus = currentUser.accountStatus;
+    const prevName = currentUser.view_username;
+    const prevTier = currentUser.membershipTier;
+    const prevVerified = currentUser.isVerified;
     Object.assign(currentUser, freshUser);
     upsertSavedUser(currentUser);
+    // Live-Statusänderungen (z. B. Korrektur durch WebTool-Admin) sofort in der UI spiegeln
+    if (
+      prevStatus !== currentUser.accountStatus ||
+      prevName !== currentUser.view_username ||
+      prevTier !== currentUser.membershipTier ||
+      prevVerified !== currentUser.isVerified
+    ) {
+      applyRolePermissions(currentUser);
+    }
     // Plan-Flags live synchronisieren (nur falls kein lokaler Toggle für den Plan in Arbeit ist)
     plans.forEach(p => {
       if (pendingPlanSubOps.has(String(p.id))) return;
@@ -3872,10 +3885,11 @@ document.getElementById("cardAnmelden").onclick = () => { renderSavedProfiles();
 document.getElementById("cardRegistrieren").onclick = () => openPage("p-register");
 document.getElementById("cardJoin").onclick = () => openJoinWizard();
 document.getElementById("cardQuickLogin").onclick = () => {
+  // Gast-Quick-Login bleibt rein lokal ohne Cloud-Dokument (accountStatus="guest" nur lokal)
   const guestUser = {
     uid: "T-Uid-" + Date.now(), save_username: "gast_" + Date.now(), view_username: "Gast",
     firstName: "Gast", lastName: "", email: "—", favStudio: "Bergheim",
-    isGuest: true, isMember: false, isStayLoggedIn: false,
+    accountStatus: "guest", isGuest: true, isMember: false, isStayLoggedIn: false,
     contract: "Kein Vertrag", memberSince: "nie", bio: "", instagram: "",
     bitme: { skin: "#f1c27d", shirt: "#666", crown: false }
   };
@@ -3988,14 +4002,15 @@ document.getElementById("btnSubmitReg").onclick = async () => {
     if (cloudConnected && window.FKCloud) {
       newUser = await window.FKCloud.registerUser({
         firstName: first, lastName: last, email: email,
-        displayName: display, password: pass, isMember: false
+        displayName: display, password: pass,
+        isMember: false, accountStatus: "prospect", accountStatusUpdatedBy: "webapp_register"
       });
       upsertSavedUser(newUser);
     } else {
       newUser = {
         uid: "u_" + Date.now(), save_username: display.replace(/\s+/g,"").toLowerCase(), view_username: display, password: pass,
         firstName: first, lastName: last, email: email, favStudio: "Bergheim",
-        isMember: false, isGuest: false, isStayLoggedIn: true,
+        accountStatus: "prospect", isMember: false, isGuest: false, isStayLoggedIn: true,
         contract: "Kein Vertrag (Interessent)", memberSince: "—", bio: "", instagram: "",
         bitme: { skin: "#f1c27d", shirt: "#2196f3", crown: true }
       };
@@ -4687,7 +4702,8 @@ async function finalizeJoinRegistration() {
       const result = await window.FKCloud.registerFullMember(payload, {
         profileImageFile: joinState.selectedImageFile,
         profileImageDataUrl: joinState.selectedImageDataUrl,
-        existingInteressentUid: joinState.upgradingInteressentUid
+        existingInteressentUid: joinState.upgradingInteressentUid,
+        updatedBy: "webapp_join"
       });
       newUser = result.user;
       upsertSavedUser(newUser);
@@ -4715,6 +4731,7 @@ async function finalizeJoinRegistration() {
         bic: payload.bic,
         profilePicUrl: joinState.selectedImageDataUrl || "default",
         favStudio: payload.favoriteStudio,
+        accountStatus: "member",
         isMember: true,
         isGuest: false,
         isStayLoggedIn: true,
@@ -9661,9 +9678,12 @@ function renderHomeAvatarImage(user) {
 
 // ================= BERECHTIGUNGEN (Mitglied / Interessent / Gast) =================
 function applyRolePermissions(user) {
-  const isGuest = !!user.isGuest;
-  const isMember = !!user.isMember && !isGuest;
-  const isProspect = !isGuest && !isMember;
+  const statusKey = (user && (user.accountStatus === "member" || user.accountStatus === "prospect" || user.accountStatus === "guest"))
+    ? user.accountStatus
+    : (user && user.isGuest ? "guest" : (user && user.isMember ? "member" : "prospect"));
+  const isGuest = statusKey === "guest";
+  const isMember = statusKey === "member";
+  const isProspect = statusKey === "prospect";
 
   // --- HOME (1:1 HomeFragment.kt) ---
   document.getElementById("homeGreeting").textContent = getHomeGreetingPrefix() + ", " + (user.view_username || "Sportler");

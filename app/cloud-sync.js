@@ -178,12 +178,52 @@
     return new Date(ms).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "2-digit" });
   }
 
+  const VALID_ACCOUNT_STATUSES = ["member", "prospect", "guest"];
+
+  function normalizeAccountStatus(val) {
+    const s = String(val || "").trim().toLowerCase();
+    return VALID_ACCOUNT_STATUSES.indexOf(s) >= 0 ? s : null;
+  }
+
+  function buildAccountStatusFields(status, updatedBy, nowMs) {
+    const st = normalizeAccountStatus(status) || "prospect";
+    const ts = Number(nowMs || Date.now());
+    const by = String(updatedBy || "webtool_admin");
+    if (st === "member") {
+      return {
+        accountStatus: "member",
+        accountStatusUpdatedAt: ts,
+        accountStatusUpdatedBy: by,
+        isMember: true,
+        isGuest: false,
+        userLabel: "First_Level User"
+      };
+    }
+    if (st === "guest") {
+      return {
+        accountStatus: "guest",
+        accountStatusUpdatedAt: ts,
+        accountStatusUpdatedBy: by,
+        isMember: false,
+        isGuest: true,
+        userLabel: "Gast"
+      };
+    }
+    return {
+      accountStatus: "prospect",
+      accountStatusUpdatedAt: ts,
+      accountStatusUpdatedBy: by,
+      isMember: false,
+      isGuest: false,
+      userLabel: "Second_Stage User"
+    };
+  }
+
   function mapFirestoreUser(docId, data) {
     if (!data) return null;
     const uid = data.uid || docId;
     const saveUsername = (data.save_username || "").trim().toLowerCase();
     const viewUsername = data.view_username || data.profileName || saveUsername || "Nutzer";
-    const isGuest = !!data.isGuest || String(uid).startsWith("T-Uid");
     const rawTier = data.membershipTier || data.contract || data.tariff || data.membershipName || "";
     const tierStr = String(rawTier).trim();
     const cleanTier = (tierStr.toLowerCase() === "vorname" || tierStr.toLowerCase() === "kein vertrag") ? "" : tierStr;
@@ -191,15 +231,18 @@
     const durNum = (durRaw != null && durRaw !== "" && !isNaN(Number(durRaw)) && Number(durRaw) > 0)
       ? Number(durRaw)
       : null;
-    const hasActiveTier = cleanTier.length > 0 && !cleanTier.toLowerCase().includes("kein vertrag");
-    const hasMemberMarkers =
-      !!data.isMember ||
-      String(uid).startsWith("FS-UID") ||
-      String(uid).startsWith("M-Uid") ||
-      Number(data.contractAcceptedAt || 0) > 0 ||
-      hasActiveTier ||
-      data.userLabel === "First_Level User";
-    const isMember = !isGuest && hasMemberMarkers;
+
+    // Verbindliche Regel: Status kommt AUSSCHLIESSLICH aus accountStatus (keine Heuristik!)
+    const validStatus = normalizeAccountStatus(data.accountStatus);
+    const needsAccountStatusMigration = !validStatus;
+    const accountStatus = validStatus || "prospect";
+    const isMember = accountStatus === "member";
+    const isGuest = accountStatus === "guest";
+    const derivedUserLabel = isMember ? "First_Level User" : (isGuest ? "Gast" : "Second_Stage User");
+    const hasConflict = !!data.accountStatusConflict || needsAccountStatusMigration;
+    const conflictReason = String(data.accountStatusConflictReason || "").trim()
+      || (needsAccountStatusMigration ? "Noch nicht migriert (accountStatus fehlt)" : "");
+
     return {
       uid: uid,
       docId: docId,
@@ -232,18 +275,24 @@
       statusList: Array.isArray(data.statusList) ? data.statusList.map(String) : [],
       studios: Array.isArray(data.studios) ? data.studios.map(String) : [],
       showOnMap: !!data.showOnMap,
+      accountStatus: accountStatus,
+      accountStatusUpdatedAt: Number(data.accountStatusUpdatedAt || 0),
+      accountStatusUpdatedBy: String(data.accountStatusUpdatedBy || ""),
+      accountStatusConflict: hasConflict,
+      accountStatusConflictReason: conflictReason,
+      needsAccountStatusMigration: needsAccountStatusMigration,
       isMember: isMember,
       isGuest: isGuest,
       isAdmin: !!data.isAdmin,
       isVerified: !!data.isVerified,
-      userLabel: data.userLabel || (isMember ? "First_Level User" : ""),
+      userLabel: derivedUserLabel,
       isDiscoverable: data.isDiscoverable !== false,
       isOnline: !!data.isOnline,
       showStatus: data.showStatus !== false,
       favStudio: data.favoriteStudio || data.currentStudio || (Array.isArray(data.studios) && data.studios[0]) || "Bergheim",
       favoriteStudio: data.favoriteStudio || "",
       currentStudio: data.currentStudio || "",
-      contract: cleanTier || (isMember ? "Mitgliedschaft aktiv" : "Kein Vertrag (Interessent)"),
+      contract: cleanTier || (isMember ? "Mitgliedschaft aktiv" : (isGuest ? "Gastzugang" : "Kein Vertrag (Interessent)")),
       membershipTier: cleanTier,
       membershipPrice: Number(data.membershipPrice || 0),
       contractDurationMonths: durNum,
@@ -2371,7 +2420,8 @@
       const nowMs = Date.now();
       const membership = input.membership || {};
 
-      const profile = {
+      const statusFields = buildAccountStatusFields("member", opts.updatedBy || "webapp_join", nowMs);
+      const profile = Object.assign({
         uid: uid,
         save_username: chosenUsername,
         view_username: chosenProfileName,
@@ -2394,10 +2444,9 @@
         accountHolder: String(input.accountHolder || "").trim(),
         iban: String(input.iban || "").trim().toUpperCase(),
         bic: String(input.bic || "").trim().toUpperCase(),
-        isMember: true,
-        isGuest: false,
         isAdmin: false,
-        userLabel: "First_Level User",
+        accountStatusConflict: false,
+        accountStatusConflictReason: "",
         membershipTier: String(membership.name || input.membershipTier || ""),
         membershipPrice: Number(membership.price != null ? membership.price : (input.membershipPrice || 0)),
         starterPackagePrice: Number(membership.starterPackagePrice || 0),
@@ -2428,7 +2477,7 @@
         friendRequestsRejectedCount: 0,
         checkInsTotal: 0,
         checkOutsTotal: 0
-      };
+      }, statusFields);
 
       // 1. Vertrags-PDF generieren (1:1 ContractGenerator.kt) & in Firebase Storage hochladen
       let pdfBlob = null;
@@ -2473,15 +2522,19 @@
       return { user: mapFirestoreUser(uid, profile), pdfBlob: pdfBlob };
     },
 
-    async registerUser({ firstName, lastName, email, displayName, password, isMember, contract }) {
+    async registerUser({ firstName, lastName, email, displayName, password, isMember, contract, accountStatus, accountStatusUpdatedBy }) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const saveUsername = displayName.replace(/\s+/g, "").toLowerCase();
       const dup = await db.collection("users").where("save_username", "==", saveUsername).limit(1).get();
       if (!dup.empty) throw new Error("Dieser Nutzername ist bereits vergeben.");
 
+      const targetStatus = normalizeAccountStatus(accountStatus) || (isMember ? "member" : "prospect");
+      const updatedBy = accountStatusUpdatedBy || (targetStatus === "member" ? "webtool_admin" : "webapp_register");
+      const isMem = targetStatus === "member";
+
       let uid = "";
-      const prefix = isMember ? "FS-UID " : "SeS UID ";
-      const counterDoc = isMember ? "member_counter" : "second_stage_counter";
+      const prefix = isMem ? "FS-UID " : "SeS UID ";
+      const counterDoc = isMem ? "member_counter" : "second_stage_counter";
       try {
         uid = await FKCloud.getNextSequentialUid(prefix, counterDoc);
       } catch (_) {
@@ -2490,7 +2543,8 @@
 
       const hashedPassword = await hashPassword(password);
       const nowMs = Date.now();
-      const profile = {
+      const statusFields = buildAccountStatusFields(targetStatus, updatedBy, nowMs);
+      const profile = Object.assign({
         uid: uid,
         save_username: saveUsername,
         view_username: displayName,
@@ -2504,18 +2558,17 @@
         instagram: "",
         createdAt: nowMs,
         account_since_date: nowMs,
-        contractAcceptedAt: isMember ? nowMs : 0,
+        contractAcceptedAt: isMem ? nowMs : 0,
         isDiscoverable: true,
-        isMember: !!isMember,
-        isGuest: false,
         isAdmin: false,
-        userLabel: isMember ? "First_Level User" : "",
+        accountStatusConflict: false,
+        accountStatusConflictReason: "",
         isOnline: true,
         showStatus: true,
         favoriteStudio: "Bergheim",
         currentStudio: "",
         studios: ["Bergheim"],
-        membershipTier: isMember ? (contract || "Basis") : "",
+        membershipTier: isMem ? (contract || "Basis") : "",
         ownTrainingPlans: [],
         savedTrainingPlans: [],
         subscribedTrainingPlans: [],
@@ -2525,7 +2578,7 @@
         friendRequestsRejectedCount: 0,
         checkInsTotal: 0,
         checkOutsTotal: 0
-      };
+      }, statusFields);
 
       await db.collection("users").doc(uid).set(profile);
       return mapFirestoreUser(uid, profile);
@@ -2582,6 +2635,189 @@
       }
     },
 
+    normalizeAccountStatus(val) {
+      return normalizeAccountStatus(val);
+    },
+
+    buildAccountStatusFields(status, updatedBy, nowMs) {
+      return buildAccountStatusFields(status, updatedBy, nowMs);
+    },
+
+    // Einmalige, idempotente Migration aller bestehenden Dokumente in `users` auf `accountStatus`
+    // Verändert KEINE anderen Felder (kein Löschen, kein Überschreiben von Vertrag, Passwort, Profil, Plänen)
+    async migrateUsersAccountStatus(onProgress) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const snap = await db.collection("users").get();
+      const docs = snap.docs || [];
+      const total = docs.length;
+
+      // Doppelte save_username & doppelte E-Mail-Adressen über alle Dokumente erkennen
+      const usernameCounts = Object.create(null);
+      const emailCounts = Object.create(null);
+      docs.forEach(doc => {
+        const d = doc.data() || {};
+        const su = String(d.save_username || "").trim().toLowerCase();
+        const em = String(d.email || "").trim().toLowerCase();
+        if (su) usernameCounts[su] = (usernameCounts[su] || 0) + 1;
+        if (em) emailCounts[em] = (emailCounts[em] || 0) + 1;
+      });
+
+      let checked = 0;
+      let migrated = 0;
+      let members = 0;
+      let prospects = 0;
+      let guests = 0;
+      const conflictUsers = [];
+      const pendingWrites = [];
+      const nowMs = Date.now();
+
+      for (const doc of docs) {
+        const d = doc.data() || {};
+        const uid = d.uid || doc.id;
+        checked++;
+
+        const existingValid = normalizeAccountStatus(d.accountStatus);
+        if (existingValid) {
+          // Idempotent: Dokumente mit gültigem accountStatus werden NICHT angefasst!
+          if (d.accountStatusConflict) {
+            conflictUsers.push({
+              docId: doc.id,
+              uid: uid,
+              view_username: d.view_username || d.profileName || d.save_username || "Nutzer",
+              save_username: d.save_username || "",
+              accountStatus: existingValid,
+              reason: String(d.accountStatusConflictReason || "Konflikt noch nicht bestätigt")
+            });
+          }
+          continue;
+        }
+
+        // Alte Marker einmalig auswerten (exakte Reihenfolge laut Spezifikation 1.2)
+        const hasGuestMarker = !!d.isGuest || String(uid).startsWith("T-Uid");
+        const rawTier = String(d.membershipTier || d.contract || d.tariff || d.membershipName || "").trim();
+        const tierLow = rawTier.toLowerCase();
+        const hasActiveTier = rawTier.length > 0 &&
+          tierLow !== "vorname" &&
+          !tierLow.includes("kein vertrag") &&
+          !tierLow.includes("gastzugang");
+        const hasMemberMarker =
+          !!d.isMember ||
+          String(uid).startsWith("FS-UID") ||
+          String(uid).startsWith("M-Uid") ||
+          Number(d.contractAcceptedAt || 0) > 0 ||
+          hasActiveTier ||
+          d.userLabel === "First_Level User";
+
+        let determined = "prospect";
+        if (hasGuestMarker) {
+          determined = "guest";
+          guests++;
+        } else if (hasMemberMarker) {
+          determined = "member";
+          members++;
+        } else {
+          determined = "prospect";
+          prospects++;
+        }
+
+        // Konflikte erkennen statt raten
+        const reasons = [];
+        if (hasGuestMarker && hasMemberMarker) {
+          reasons.push("Gast-Marker und Mitglied-Marker gleichzeitig vorhanden");
+        }
+        const normUser = String(d.save_username || "").trim().toLowerCase();
+        if (normUser && usernameCounts[normUser] > 1) {
+          reasons.push(`Doppelter Nutzername (${normUser}) in mehreren Dokumenten`);
+        }
+        const normEmail = String(d.email || "").trim().toLowerCase();
+        if (normEmail && emailCounts[normEmail] > 1) {
+          reasons.push(`Doppelte E-Mail (${normEmail}) in mehreren Dokumenten`);
+        }
+        if (determined === "member" && !hasActiveTier) {
+          reasons.push("Mitglied ohne aktiven Vertrag/Tarif");
+        }
+        if (determined === "prospect" && hasActiveTier) {
+          reasons.push("Interessent mit aktivem Vertrag/Tarif");
+        }
+
+        const patch = buildAccountStatusFields(determined, "webtool_migration", nowMs);
+        if (reasons.length > 0) {
+          patch.accountStatusConflict = true;
+          patch.accountStatusConflictReason = reasons.join(" · ");
+          conflictUsers.push({
+            docId: doc.id,
+            uid: uid,
+            view_username: d.view_username || d.profileName || d.save_username || "Nutzer",
+            save_username: d.save_username || "",
+            accountStatus: determined,
+            reason: patch.accountStatusConflictReason
+          });
+        }
+
+        pendingWrites.push({ ref: doc.ref, patch });
+        migrated++;
+      }
+
+      // Batch-Writes (merge) in Blöcken zu je max. 400 Dokumenten
+      const BATCH_LIMIT = 400;
+      for (let i = 0; i < pendingWrites.length; i += BATCH_LIMIT) {
+        const chunk = pendingWrites.slice(i, i + BATCH_LIMIT);
+        const batch = db.batch();
+        chunk.forEach(item => batch.set(item.ref, item.patch, { merge: true }));
+        await batch.commit();
+        if (typeof onProgress === "function") {
+          onProgress({
+            checked,
+            total,
+            written: Math.min(i + chunk.length, pendingWrites.length),
+            migrated,
+            members,
+            prospects,
+            guests,
+            conflicts: conflictUsers.length
+          });
+        }
+      }
+
+      const summary = {
+        checked,
+        total,
+        migrated,
+        members,
+        prospects,
+        guests,
+        conflicts: conflictUsers.length,
+        conflictUsers
+      };
+      if (typeof onProgress === "function") onProgress(summary);
+      return summary;
+    },
+
+    async resolveAccountStatusConflict(userOrUid, confirmedStatus) {
+      if (!init() || !userOrUid) throw new Error(lastError || "Cloud nicht verfügbar");
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      let targetDocId = isObj ? String(userOrUid.docId || userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      if (!targetDocId) throw new Error("Ungültige Nutzer-ID");
+      try {
+        const direct = await db.collection("users").doc(targetDocId).get();
+        if (!direct.exists && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
+          if (!q.empty) targetDocId = q.docs[0].id;
+        }
+      } catch (_) {}
+
+      const statusFields = buildAccountStatusFields(confirmedStatus, "webtool_admin", Date.now());
+      const patch = Object.assign({
+        accountStatusConflict: false,
+        accountStatusConflictReason: "",
+        updatedAt: Date.now()
+      }, statusFields);
+      await db.collection("users").doc(targetDocId).set(patch, { merge: true });
+      const fresh = await db.collection("users").doc(targetDocId).get();
+      return { ok: true, user: fresh.exists ? mapFirestoreUser(targetDocId, fresh.data()) : null };
+    },
+
     async createCustomerUser(payload) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const p = payload || {};
@@ -2596,14 +2832,15 @@
       if (!dupSnap.empty) return { ok: false, reason: "username_taken" };
 
       const now = Date.now();
-      const statusType = p.customerStatus === "guest" ? "guest" : (p.customerStatus === "member" ? "member" : "prospect");
+      const statusType = normalizeAccountStatus(p.accountStatus || p.customerStatus) || "prospect";
       const uidPrefix = statusType === "member" ? "FS-UID-" : (statusType === "guest" ? "T-Uid-" : "I-Uid-");
       const uid = uidPrefix + now;
       const hashedPassword = (await hashPassword(rawPassword)).toLowerCase();
       const favStudio = String(p.favoriteStudio || p.studio || "Bergheim").trim() || "Bergheim";
       const tier = statusType === "member" ? String(p.membershipTier || p.contract || "FitnessKind Mitgliedschaft").trim() : "";
+      const statusFields = buildAccountStatusFields(statusType, p.accountStatusUpdatedBy || "webtool_admin", now);
 
-      const profile = {
+      const profile = Object.assign({
         uid,
         view_username: profileName || saveUsername,
         save_username: saveUsername,
@@ -2622,12 +2859,11 @@
         city: String(p.city || "").trim(),
         favoriteStudio: favStudio,
         studios: [favStudio],
-        isMember: statusType === "member",
-        isGuest: statusType === "guest",
         isAdmin: false,
         isBlocked: !!p.isBlocked,
         userCategory: "kunde",
-        userLabel: statusType === "member" ? "First_Level User" : (statusType === "guest" ? "Gast" : ""),
+        accountStatusConflict: false,
+        accountStatusConflictReason: "",
         membershipTier: tier,
         contract: tier || (statusType === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)"),
         membershipPrice: Number(p.membershipPrice || 0),
@@ -2641,7 +2877,7 @@
         isDiscoverable: true,
         showStatus: true,
         isOnline: false
-      };
+      }, statusFields);
 
       await db.collection("users").doc(uid).set(profile);
       return { ok: true, user: mapFirestoreUser(uid, profile) };
@@ -2663,7 +2899,8 @@
         }
       } catch (_) {}
 
-      const updates = { updatedAt: Date.now() };
+      const now = Date.now();
+      const updates = { updatedAt: now };
       const rawLoginId = p.loginId !== undefined ? p.loginId : (p.save_username !== undefined ? p.save_username : p.username);
       if (rawLoginId !== undefined) {
         const su = String(rawLoginId || "").trim().replace(/\s+/g, "").toLowerCase();
@@ -2691,19 +2928,21 @@
         updates.favoriteStudio = fs;
         if (fs) updates.studios = [fs];
       }
-      if (p.customerStatus !== undefined) {
-        const st = p.customerStatus;
-        updates.isMember = st === "member";
-        updates.isGuest = st === "guest";
-        updates.userLabel = st === "member" ? "First_Level User" : (st === "guest" ? "Gast" : "");
+      const rawStatus = p.accountStatus !== undefined ? p.accountStatus : p.customerStatus;
+      if (rawStatus !== undefined) {
+        const st = normalizeAccountStatus(rawStatus) || "prospect";
+        Object.assign(updates, buildAccountStatusFields(st, p.accountStatusUpdatedBy || "webtool_admin", now));
+        updates.accountStatusConflict = false;
+        updates.accountStatusConflictReason = "";
         if (st === "member" && !Number(p.contractAcceptedAt || 0)) {
-          updates.contractAcceptedAt = Date.now();
+          updates.contractAcceptedAt = now;
         }
       }
       if (p.membershipTier !== undefined) {
         const t = String(p.membershipTier || "").trim();
         updates.membershipTier = t;
-        updates.contract = t || (updates.isMember ? "Mitgliedschaft aktiv" : (updates.isGuest ? "Gastzugang" : "Kein Vertrag (Interessent)"));
+        const stEff = updates.accountStatus || (isObj ? userOrUid.accountStatus : "prospect");
+        updates.contract = t || (stEff === "member" ? "Mitgliedschaft aktiv" : (stEff === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)"));
       }
       if (p.membershipPrice !== undefined) updates.membershipPrice = Number(p.membershipPrice || 0);
       if (p.contractDurationMonths !== undefined) updates.contractDurationMonths = Number(p.contractDurationMonths || 0) || null;

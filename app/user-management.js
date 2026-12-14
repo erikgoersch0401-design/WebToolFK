@@ -44,7 +44,7 @@
     lastSyncAt: 0,
     unsubCustomers: null,
     unsubInternals: null,
-    custFilter: "all",       // all | member | prospect | guest | blocked
+    custFilter: "all",       // all | member | prospect | guest | conflict | blocked
     custStudio: "all",
     custSearch: "",
     intFilter: "all",        // all | admin | staff | verified | blocked
@@ -52,7 +52,14 @@
     activeView: "uebersicht", // uebersicht | kunden | intern
     activeContainer: null,
     activeCtx: null,
-    toastTimer: null
+    toastTimer: null,
+    migration: {
+      running: false,
+      done: false,
+      error: "",
+      progress: null,
+      summary: null
+    }
   };
 
   function esc(val) {
@@ -83,17 +90,19 @@
     return n.toFixed(2).replace(".", ",") + " €";
   }
 
+  // Verbindliche Regel 1.3: Liest AUSSCHLIESSLICH accountStatus (keine Heuristik!)
   function getCustomerStatusKey(u) {
-    if (!u) return "prospect";
-    if (u.isGuest || String(u.uid || "").startsWith("T-Uid")) return "guest";
-    if (u.isMember) return "member";
-    return "prospect";
+    if (!u || u.needsAccountStatusMigration) return "unmigrated";
+    const s = String(u.accountStatus || "").trim().toLowerCase();
+    if (s === "member" || s === "prospect" || s === "guest") return s;
+    return "unmigrated";
   }
 
   function getCustomerStatusLabel(key) {
     if (key === "member") return "Mitglied";
     if (key === "guest") return "Gast";
-    return "Interessent";
+    if (key === "prospect") return "Interessent";
+    return "Migration offen";
   }
 
   function getInitials(u) {
@@ -278,13 +287,61 @@
     }
   }
 
+  async function runAccountStatusMigration(ctx, silent) {
+    if (!isCloudReady() || !global.FKCloud || typeof global.FKCloud.migrateUsersAccountStatus !== "function") {
+      return null;
+    }
+    if (state.migration.running) return state.migration.summary;
+    state.migration.running = true;
+    state.migration.error = "";
+    state.migration.progress = { checked: 0, total: state.customers.length || 0 };
+    rerenderCurrent();
+
+    try {
+      const summary = await global.FKCloud.migrateUsersAccountStatus(prog => {
+        state.migration.progress = prog;
+        if (state.activeView === "kunden") rerenderCurrent();
+      });
+      state.migration.summary = summary;
+      state.migration.done = true;
+      state.migration.running = false;
+      // Nach Migration aktuelle User-Dokumente frisch aus Firestore laden
+      if (typeof global.FKCloud.getAllUsersAdmin === "function") {
+        const freshUsers = await global.FKCloud.getAllUsersAdmin();
+        if (Array.isArray(freshUsers)) {
+          state.customers = freshUsers.filter(u => !u.isWebToolAdmin);
+          state.lastSyncAt = Date.now();
+          state.loaded = true;
+          saveLocalCache();
+        }
+      }
+      rerenderCurrent();
+      if (!silent || (summary && summary.migrated > 0)) {
+        showToast(
+          `✓ Migration: ${summary.checked} User geprüft, ${summary.migrated} angepasst ` +
+          `(${summary.members} Mitglieder, ${summary.prospects} Interessenten, ${summary.guests} Gäste), ` +
+          `${summary.conflicts} Konflikte`
+        );
+      }
+      return summary;
+    } catch (err) {
+      state.migration.running = false;
+      state.migration.error = err && err.message ? err.message : String(err);
+      rerenderCurrent();
+      if (!silent) showToast("Migrations-Fehler: " + state.migration.error, true);
+      return null;
+    }
+  }
+
   function getStats() {
-    let members = 0, prospects = 0, guests = 0, custBlocked = 0;
+    let members = 0, prospects = 0, guests = 0, unmigrated = 0, custConflicts = 0, custBlocked = 0;
     state.customers.forEach(c => {
       const st = getCustomerStatusKey(c);
       if (st === "member") members++;
       else if (st === "guest") guests++;
-      else prospects++;
+      else if (st === "prospect") prospects++;
+      else unmigrated++;
+      if (c.accountStatusConflict || st === "unmigrated") custConflicts++;
       if (c.isBlocked) custBlocked++;
     });
 
@@ -298,7 +355,7 @@
 
     return {
       customersTotal: state.customers.length,
-      members, prospects, guests, custBlocked,
+      members, prospects, guests, unmigrated, custConflicts, custBlocked,
       internalsTotal: state.internals.length,
       admins, staff, verified, intBlocked
     };
@@ -340,7 +397,8 @@
               <span class="um-kpi-pill is-green">Mitglieder: <b>${s.members}</b></span>
               <span class="um-kpi-pill is-blue">Interessenten: <b>${s.prospects}</b></span>
               <span class="um-kpi-pill is-amber">Gäste: <b>${s.guests}</b></span>
-              ${s.custBlocked > 0 ? `<span class="um-kpi-pill is-red">Gesperrt: <b>${s.custBlocked}</b></span>` : ""}
+              ${s.custConflicts > 0 ? `<span class="um-kpi-pill is-red">⚠ Konflikte: <b>${s.custConflicts}</b></span>` : ""}
+              ${s.custBlocked > 0 ? `<span class="um-kpi-pill is-gray">Gesperrt: <b>${s.custBlocked}</b></span>` : ""}
             </div>
             <div class="um-group-actions">
               <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umGoKundenBtn">Kunden öffnen →</button>
@@ -461,9 +519,11 @@
 
     const filtered = state.customers.filter(c => {
       const st = getCustomerStatusKey(c);
+      const isConf = !!(c.accountStatusConflict || st === "unmigrated");
       if (state.custFilter === "member" && st !== "member") return false;
       if (state.custFilter === "prospect" && st !== "prospect") return false;
       if (state.custFilter === "guest" && st !== "guest") return false;
+      if (state.custFilter === "conflict" && !isConf) return false;
       if (state.custFilter === "blocked" && !c.isBlocked) return false;
       if (state.custStudio !== "all") {
         const cStudio = String(c.favStudio || c.favoriteStudio || "").trim();
@@ -472,19 +532,51 @@
       if (q) {
         const hay = [
           c.profileName, c.view_username, c.save_username, c.firstName, c.lastName,
-          c.email, c.phoneMobile, c.uid, c.contract, c.membershipTier, c.favStudio
+          c.email, c.phoneMobile, c.uid, c.contract, c.membershipTier, c.favStudio, c.accountStatusConflictReason
         ].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
+    const conflictList = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated"));
+    const mig = state.migration;
+    let migBannerHtml = "";
+    if (mig.running) {
+      const p = mig.progress || { checked: 0, total: state.customers.length };
+      migBannerHtml = `
+        <div class="um-mig-banner is-running" id="umMigrationBanner">
+          <span>⏳ <strong>accountStatus-Migration läuft…</strong> ${p.checked || 0}${p.total ? ` / ${p.total}` : ""} User geprüft</span>
+        </div>
+      `;
+    } else if (mig.error) {
+      migBannerHtml = `
+        <div class="um-mig-banner is-error" id="umMigrationBanner">
+          <span>⚠ <strong>Migration fehlgeschlagen:</strong> ${esc(mig.error)}</span>
+          <button type="button" class="bs-chip-btn" id="umRetryMigBtn">↻ Erneut versuchen</button>
+        </div>
+      `;
+    } else if (mig.summary) {
+      const sm = mig.summary;
+      migBannerHtml = `
+        <div class="um-mig-banner ${conflictList.length > 0 ? "is-warn" : "is-ok"}" id="umMigrationBanner">
+          <span>
+            ${conflictList.length > 0 ? "⚠" : "✓"}
+            <strong>${sm.checked} User geprüft, ${sm.migrated} angepasst</strong>
+            (${sm.members} Mitglieder, ${sm.prospects} Interessenten, ${sm.guests} Gäste),
+            <strong>${conflictList.length} ${conflictList.length === 1 ? "Konflikt" : "Konflikte"}</strong>
+          </span>
+          <button type="button" class="bs-chip-btn" id="umRetryMigBtn">↻ Erneut prüfen</button>
+        </div>
+      `;
+    }
+
     container.innerHTML = `
       <div class="webseite-view um-view">
         <div class="ac-hero-head">
           <div>
             <h2>Kunden verwalten</h2>
-            <p class="webseite-subtitle">Mitglieder, Interessenten und Gäste (Firestore-Collection: <code>users</code>). Änderungen werden live für WebApp &amp; Android-App gespeichert.</p>
+            <p class="webseite-subtitle">Mitglieder, Interessenten und Gäste (Firestore: <code>users</code> · verbindliche Quelle: <code>accountStatus</code>).</p>
           </div>
           <div class="ac-head-actions">
             <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umCustRefreshBtn">↻ Aktualisieren</button>
@@ -492,12 +584,47 @@
           </div>
         </div>
 
+        ${migBannerHtml}
+
+        ${conflictList.length > 0 ? `
+          <div class="um-conflict-panel" id="umConflictPanel">
+            <div class="um-conflict-head">
+              <strong>⚠ Status-Konflikte prüfen (${conflictList.length})</strong>
+              <small>Diese Konten wurden nicht geraten, sondern markiert. Bitte Status bestätigen oder per Bearbeiten korrigieren.</small>
+            </div>
+            <div class="um-conflict-list">
+              ${conflictList.map(c => {
+                const cid = c.docId || c.uid;
+                const st = getCustomerStatusKey(c);
+                const confirmSt = (st === "member" || st === "prospect" || st === "guest") ? st : "prospect";
+                return `
+                  <div class="um-conflict-row">
+                    <div class="um-conflict-info">
+                      <div>
+                        <strong>${esc(getFullName(c))}</strong>
+                        <span class="um-user-sub"> · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></span>
+                      </div>
+                      <div class="um-conflict-reason">${esc(c.accountStatusConflictReason || "Konflikt prüfen")}</div>
+                    </div>
+                    <div class="um-conflict-actions">
+                      <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                      <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(cid)}" data-um-confirm-status="${confirmSt}" title="Zugewiesenen Status bestätigen und Konflikt entfernen">✓ Bestätigen</button>
+                      <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}" title="Status und Daten korrigieren">✎ Korrigieren</button>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="um-toolbar">
           <div class="um-filter-pills" role="tablist" aria-label="Kunden-Filter">
             <button type="button" class="um-filter-pill${state.custFilter === "all" ? " active" : ""}" data-um-cfilter="all">Alle (${s.customersTotal})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "member" ? " active" : ""}" data-um-cfilter="member">Mitglieder (${s.members})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "prospect" ? " active" : ""}" data-um-cfilter="prospect">Interessenten (${s.prospects})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "guest" ? " active" : ""}" data-um-cfilter="guest">Gäste (${s.guests})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "conflict" ? " active" : ""}${s.custConflicts > 0 ? " is-conflict-pill" : ""}" data-um-cfilter="conflict">⚠ Konflikte (${s.custConflicts})</button>
             <button type="button" class="um-filter-pill${state.custFilter === "blocked" ? " active" : ""}" data-um-cfilter="blocked">Gesperrt (${s.custBlocked})</button>
           </div>
           <div class="um-search-group">
@@ -505,7 +632,7 @@
               <option value="all">Alle Studios</option>
               ${studios.map(st => `<option value="${esc(st)}" ${state.custStudio === st ? "selected" : ""}>${esc(st)}</option>`).join("")}
             </select>
-            <input type="search" id="umCustSearchInput" class="um-search-input" placeholder="Suchen: Name, @User, E-Mail, Vertrag, UID…" value="${esc(state.custSearch)}">
+            <input type="search" id="umCustSearchInput" class="um-search-input" placeholder="Suchen: Name, Login-ID, Profilname, E-Mail, UID…" value="${esc(state.custSearch)}">
           </div>
         </div>
 
@@ -515,7 +642,7 @@
               <thead>
                 <tr>
                   <th>Kunde</th>
-                  <th>Status</th>
+                  <th>Status (accountStatus)</th>
                   <th>Studio &amp; Vertrag</th>
                   <th>Kontakt</th>
                   <th>Dabei seit</th>
@@ -527,8 +654,9 @@
                   const id = c.docId || c.uid;
                   const st = getCustomerStatusKey(c);
                   const openPay = Number(c.openPayments || 0);
+                  const isConf = !!(c.accountStatusConflict || st === "unmigrated");
                   return `
-                    <tr class="${c.isBlocked ? "is-blocked-row" : ""}">
+                    <tr class="${c.isBlocked ? "is-blocked-row" : ""}${isConf ? " is-conflict-row" : ""}">
                       <td>
                         <div class="um-user-cell">
                           <span class="um-avatar is-cust">${esc(getInitials(c))}</span>
@@ -541,6 +669,7 @@
                       <td>
                         <div class="um-badge-stack">
                           <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                          ${isConf ? `<span class="um-status-pill is-conflict" title="${esc(c.accountStatusConflictReason || "Konflikt prüfen")}">⚠ Konflikt</span>` : ""}
                           ${c.isBlocked ? `<span class="um-status-pill is-blocked">Gesperrt</span>` : ""}
                         </div>
                       </td>
@@ -577,8 +706,47 @@
       </div>
     `;
 
-    document.getElementById("umCustRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    document.getElementById("umCustRefreshBtn")?.addEventListener("click", async () => {
+      await refreshFromCloud(ctx, false);
+      await runAccountStatusMigration(ctx, true);
+    });
+    document.getElementById("umRetryMigBtn")?.addEventListener("click", () => runAccountStatusMigration(ctx, false));
     document.getElementById("umNewCustomerBtn")?.addEventListener("click", () => openCustomerModal(null, ctx));
+
+    container.querySelectorAll("[data-um-confirm-conflict]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-um-confirm-conflict");
+        const confirmSt = btn.getAttribute("data-um-confirm-status") || "prospect";
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (!found) return;
+        try {
+          if (isCloudReady() && typeof global.FKCloud.resolveAccountStatusConflict === "function") {
+            const res = await global.FKCloud.resolveAccountStatusConflict(found, confirmSt);
+            if (res && res.user) {
+              const idx = state.customers.findIndex(x => (x.docId || x.uid) === id);
+              if (idx >= 0) state.customers[idx] = res.user;
+            }
+          } else {
+            Object.assign(found, {
+              accountStatus: confirmSt,
+              accountStatusUpdatedAt: Date.now(),
+              accountStatusUpdatedBy: "webtool_admin",
+              accountStatusConflict: false,
+              accountStatusConflictReason: "",
+              needsAccountStatusMigration: false,
+              isMember: confirmSt === "member",
+              isGuest: confirmSt === "guest",
+              userLabel: confirmSt === "member" ? "First_Level User" : (confirmSt === "guest" ? "Gast" : "Second_Stage User")
+            });
+          }
+          saveLocalCache();
+          drawCustomers(container, ctx);
+          showToast(`✓ Status „${getCustomerStatusLabel(confirmSt)}“ für „${found.profileName || found.view_username}“ bestätigt.`);
+        } catch (err) {
+          showToast("Fehler beim Bestätigen: " + (err.message || err), true);
+        }
+      });
+    });
 
     container.querySelectorAll("[data-um-cfilter]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -867,11 +1035,15 @@
     document.getElementById("umModalBackdrop")?.remove();
     const isEdit = !!existing;
     const c = existing || {};
-    const curStatus = isEdit ? getCustomerStatusKey(c) : "member";
+    const rawStatusKey = isEdit ? getCustomerStatusKey(c) : "member";
+    const curStatus = (rawStatusKey === "member" || rawStatusKey === "prospect" || rawStatusKey === "guest") ? rawStatusKey : "prospect";
     const studios = getKnownStudios(ctx);
     const contracts = getKnownContracts(ctx);
     const curStudio = c.favStudio || c.favoriteStudio || studios[0] || "Bergheim";
     const curTier = c.membershipTier || (curStatus === "member" ? (c.contract || "") : "");
+    const statusAuditHint = isEdit && c.accountStatusUpdatedBy
+      ? `Status zuletzt gesetzt: ${formatTs(c.accountStatusUpdatedAt)} (${c.accountStatusUpdatedBy})`
+      : "";
 
     const backdrop = document.createElement("div");
     backdrop.id = "umModalBackdrop";
@@ -888,14 +1060,20 @@
 
         <form class="um-modal-form" id="umCustomerForm">
           <div class="um-form-section">Status &amp; Zugangsdaten</div>
+          ${isEdit && c.accountStatusConflict ? `
+            <div class="um-form-error" style="display:block;">
+              ⚠ Status-Konflikt: ${esc(c.accountStatusConflictReason || "Bitte Status prüfen")} — beim Speichern wird der Konflikt als geprüft entfernt (updatedBy: webtool_admin).
+            </div>
+          ` : ""}
           <div class="um-grid-2">
             <div class="wb-field">
-              <label>Kundenstatus *</label>
+              <label>Kundenstatus (accountStatus) *</label>
               <select id="umCustStatus">
-                <option value="member" ${curStatus === "member" ? "selected" : ""}>Mitglied (FS)</option>
-                <option value="prospect" ${curStatus === "prospect" ? "selected" : ""}>Interessent</option>
-                <option value="guest" ${curStatus === "guest" ? "selected" : ""}>Gast (temporär)</option>
+                <option value="member" ${curStatus === "member" ? "selected" : ""}>Mitglied (member)</option>
+                <option value="prospect" ${curStatus === "prospect" ? "selected" : ""}>Interessent (prospect)</option>
+                <option value="guest" ${curStatus === "guest" ? "selected" : ""}>Gast (guest)</option>
               </select>
+              ${statusAuditHint ? `<small style="opacity:0.7;font-size:11px;">${esc(statusAuditHint)}</small>` : ""}
             </div>
             <div class="wb-field">
               <label>Stammstudio</label>
@@ -1006,8 +1184,11 @@
 
       const loginIdVal = document.getElementById("umCustUsername").value.trim();
       const profileNameVal = document.getElementById("umCustProfileName").value.trim() || loginIdVal;
+      const chosenAccountStatus = document.getElementById("umCustStatus").value;
       const payload = {
-        customerStatus: document.getElementById("umCustStatus").value,
+        accountStatus: chosenAccountStatus,
+        customerStatus: chosenAccountStatus,
+        accountStatusUpdatedBy: "webtool_admin",
         loginId: loginIdVal,
         save_username: loginIdVal.replace(/\s+/g, "").toLowerCase(),
         username: loginIdVal,
@@ -1070,10 +1251,17 @@
               city: payload.city,
               favStudio: payload.favoriteStudio,
               favoriteStudio: payload.favoriteStudio,
-              isMember: payload.customerStatus === "member",
-              isGuest: payload.customerStatus === "guest",
+              accountStatus: payload.accountStatus,
+              accountStatusUpdatedAt: Date.now(),
+              accountStatusUpdatedBy: "webtool_admin",
+              accountStatusConflict: false,
+              accountStatusConflictReason: "",
+              needsAccountStatusMigration: false,
+              isMember: payload.accountStatus === "member",
+              isGuest: payload.accountStatus === "guest",
+              userLabel: payload.accountStatus === "member" ? "First_Level User" : (payload.accountStatus === "guest" ? "Gast" : "Second_Stage User"),
               membershipTier: payload.membershipTier,
-              contract: payload.membershipTier || (payload.customerStatus === "member" ? "Mitgliedschaft aktiv" : (payload.customerStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
+              contract: payload.membershipTier || (payload.accountStatus === "member" ? "Mitgliedschaft aktiv" : (payload.accountStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
               membershipPrice: payload.membershipPrice,
               openPayments: payload.openPayments,
               adminNotes: payload.adminNotes,
@@ -1095,7 +1283,7 @@
             if (res.user) state.customers.unshift(res.user);
           } else {
             const now = Date.now();
-            const uid = (payload.customerStatus === "member" ? "FS-UID-" : (payload.customerStatus === "guest" ? "T-Uid-" : "I-Uid-")) + now;
+            const uid = (payload.accountStatus === "member" ? "FS-UID-" : (payload.accountStatus === "guest" ? "T-Uid-" : "I-Uid-")) + now;
             state.customers.unshift({
               uid, docId: uid,
               profileName: payload.profileName,
@@ -1113,10 +1301,17 @@
               city: payload.city,
               favStudio: payload.favoriteStudio,
               favoriteStudio: payload.favoriteStudio,
-              isMember: payload.customerStatus === "member",
-              isGuest: payload.customerStatus === "guest",
+              accountStatus: payload.accountStatus,
+              accountStatusUpdatedAt: now,
+              accountStatusUpdatedBy: "webtool_admin",
+              accountStatusConflict: false,
+              accountStatusConflictReason: "",
+              needsAccountStatusMigration: false,
+              isMember: payload.accountStatus === "member",
+              isGuest: payload.accountStatus === "guest",
+              userLabel: payload.accountStatus === "member" ? "First_Level User" : (payload.accountStatus === "guest" ? "Gast" : "Second_Stage User"),
               membershipTier: payload.membershipTier,
-              contract: payload.membershipTier || (payload.customerStatus === "member" ? "Mitgliedschaft aktiv" : (payload.customerStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
+              contract: payload.membershipTier || (payload.accountStatus === "member" ? "Mitgliedschaft aktiv" : (payload.accountStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
               membershipPrice: payload.membershipPrice,
               openPayments: payload.openPayments,
               adminNotes: payload.adminNotes,
@@ -1451,8 +1646,13 @@
     state.activeContainer = container;
     state.activeCtx = ctx || {};
     drawCustomers(container, ctx || {});
-    if (!state.loaded) refreshFromCloud(ctx || {}, true);
-    else startRealtimeSubscriptions();
+    // Regel 1.2: Beim Öffnen von „Nutzer: Kunden verwalten“ idempotente Migration automatisch anstoßen
+    const finishLoad = async () => {
+      if (!state.loaded) await refreshFromCloud(ctx || {}, true);
+      else startRealtimeSubscriptions();
+      await runAccountStatusMigration(ctx || {}, true);
+    };
+    finishLoad();
   }
 
   function renderInternal(container, ctx) {
@@ -1470,6 +1670,7 @@
     renderCustomers,
     renderInternal,
     refreshFromCloud,
+    runAccountStatusMigration,
     openCustomerModal,
     openInternalModal,
     PERMISSION_DEFS,
