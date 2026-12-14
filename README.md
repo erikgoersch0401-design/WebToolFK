@@ -131,16 +131,16 @@ Der Bereich **Inhalte** steuert alle regelmäßig aktualisierten App- & WebApp-I
 | **Trainingspläne** | `training_plans` | Offizielle Studio-Pläne mit Kategorie, Warmup/Cooldown, Pausenzeiten & Übungsliste |
 
 ### Pro-Werkzeuge im Inhalt-Editor:
-- **Quick-Action-Leiste:** Sofortiger 1-Klick-Zugriff auf **`+ Banner hinzufügen`**, **`✂ Banner skalieren`**, **`📚 Mehrere bearbeiten`**, **`✨ KI-Modus`** und **`🎯 Vorschau-Klick-Tool`**.
-- **✂ Banner-Zuschnitt & Skalierer:** Interaktives Skalier-Modal mit Presets für **Android Banner (`16:8`)**, **WebApp Breit (`21:9`)** und **Quadrat (`1:1`)**, Drag-to-Position, Zoom (`100–300 %`) und direktem Bild-/GIF-Upload.
+- **🎨 Banner-Studio (Multi-Slot & Leer-Status):** Zeigt alle festen App-Banner-Plätze (`Obere Taskleiste`, `Login-Screen`, `App-Neustart`, `Home Hero`, `Home-Rotator`, `Training`) sowie Kurse & Wettkämpfe inkl. deutlicher `LEER`-Markierung. Ein neuer Banner lässt sich sowohl in der Liste als auch direkt in der 1:1 Vorschau per Mehrfach-Auswahl auf beliebige Plätze legen.
+- **✂ Einzelbereich-Banner-Skalierer & App-Only-Sperre:** Jeder ausgewählte Bereich wird über eigene Bereichs-Tabs **einzeln skaliert** (`fit`, `zoom`, `posX`, `posY`, `bgColor`). Erkennt der Editor einen reinen App-Banner (`Obere Taskleiste`, `Login-Screen`, `App-Neustart`), wird eine Skalierung für **Desktop / WebApp automatisch gesperrt** (`📱 Reiner App-Banner – nur Smartphone-Größen`).
+- **📱 Typische Smartphone-Zollgrößen einzeln prüfbar:** Sowohl im Skalierer als auch direkt in der 1:1 Live-Vorschau (Mini & Großansicht) lassen sich alle 5 typischen Displaygrößen einzeln durchschalten: **`5.4"` (`360×780 dp`)**, **`6.1"` (`390×844 dp`)**, **`6.4"` (`412×915 dp`)**, **`6.7"` (`430×932 dp`)** und **`6.9"` (`440×956 dp`)** – inkl. gestrichelter `5.4"`-Safe-Zone im Skalierer.
 - **📚 Mehrfach-Bearbeitung (Batch-Modus):** Alle Einträge eines Bereichs gleichzeitig auf einem Bildschirm bearbeiten, neue Einträge anhängen, duplizieren und mit einem Klick (**`☁ Alle in Cloud speichern`**) gesammelt veröffentlichen.
 - **✨ KI-Modus (Analyse & Auto-Ausfüllen):** Beliebigen Rohtext (Preislisten, Flyer, Kurspläne, Aktionen, Trainingspläne) oder ein Flyer-Bild analysieren – erkennt automatisch Ziel-Kategorie und sämtliche Einzelwerte (auch mehrere Einträge gleichzeitig!) und trägt sie direkt ins Einzelformular oder in den Mehrfach-Modus ein (funktioniert sofort lokal + optional erweitert über Google Gemini).
-- **🎯 Vorschau-Klick-Tool:** Markiert steuerbare Bereiche direkt in der 1:1 Vorschau (Android & WebApp) – ein Klick springt unmittelbar in die passende Kategorie bzw. den gewählten Eintrag im Editor.
+- **🎯 2-Wege-Klick-Steuerung:** Immer aktiv – ein Klick direkt in der 1:1 Vorschau springt unmittelbar in die passende Kategorie bzw. wählt im Banner-Studio den Banner-Platz an/ab (Doppelklick öffnet die Detailansicht).
 - **Systemspezifische 1:1 Vorschau (keine App-Emulation!):**
-  - **Android (`390 × 844 px`):** 1:1 Abbild der nativen `FitnessKindV6`-Layouts (`activity_profile.xml` Top-Hotbar, `fragment_home.xml` inkl. Check-In, Steckbrief, Studios, `cardTip`-Rotator und `layout_navigation_bar.xml` **Bottom-Navigation unten**).
-  - **WebApp (`Desktop 1280 × 800`, `Tablet 768 × 1024`, `Mobil 390 × 844`):** 1:1 echte `webapp.html` im strikten **`readonly=1`-Nur-Ansicht-Modus**, proportional an die Anzeigefläche angepasst.
+  - **Android (`5.4"`–`6.9"` frei wählbar, Standard `6.1"` / `390×844 dp`):** 1:1 Abbild der nativen `FitnessKindV6`-Layouts (`activity_profile.xml`, `activity_login.xml`, `activity_main.xml` Startup-Effekt, `fragment_home.xml`, `fragment_training.xml`, `fragment_community.xml`, `fragment_ki_coach.xml`, `item_challenge_banner.xml`, `activity_voucher.xml`).
+  - **WebApp (`Desktop 1280 × 800`, `Tablet 768 × 1024`, `Mobil 390 × 844`):** 1:1 echte `webapp.html` im strikten **`readonly=1`-Nur-Ansicht-Modus** (bei reinen App-Bannern automatisch gesperrt).
   - **iOS (`Bald`):** Bereits im System-Umschalter angelegt und ausgegraut.
-  - In beiden Modi sind App-Navigation und reguläre App-Buttons gesperrt – **nur die Banner sind sichtbar und lassen sich zum Prüfen öffnen**. Über **`⤢ Vergrößern`** öffnet sich die Großansicht.
 
 ---
 
@@ -202,15 +202,19 @@ Der KI-Agent in `FitnessKindV6` muss exakt diese Collections und Feldnamen lesen
    - `tipOfTheDayTitle: String`, `tipOfTheDayContent: String`, `tipOfTheDayBgColor: String`, `rotatorIntervalSec: Long` (3–60 Sek.), `welcomeSubtext: String`
    - `homeHeroBannerUrl: String`, `homeHeroBannerCrop: Map?`, `homeHeroBannerActive: Boolean`
    - `trainingBannerUrl: String`, `trainingBannerText: String`, `trainingBannerActive: Boolean`
+   - `topHotbarBannerUrl: String`, `topHotbarBannerActive: Boolean`, `topHotbarBannerCrop: Map<String, Any>?` *(44dp Foto/GIF statt Logo in Top Hotbar · Nur App)*
+   - `loginBannerUrl: String`, `loginBannerActive: Boolean`, `loginBannerCrop: Map<String, Any>?` *(140dp Foto/GIF im Login-Screen · Nur App)*
+   - `startupBannerUrl: String`, `startupBannerActive: Boolean`, `startupDurationMs: Long`, `startupBannerCrop: Map<String, Any>?` *(800–5000 ms, Standard 1500 ms · Vollbild App-Neustart · Nur App)*
+   - `homeHeroBannerCrop: Map<String, Any>?`, `trainingBannerCrop: Map<String, Any>?` *(optionale Einzelbereich-Skalierung für Home Hero & Training)*
    - `communityNoticeTitle: String`, `communityNoticeText: String`, `communityNoticeActive: Boolean`
    - `voucherPromoTitle: String`, `voucherPromoCode: String`, `voucherPromoDesc: String`, `voucherPromoActive: Boolean`
    - `contentVersion: Long`, `updatedAt: Long`
 
 3. **Collection `courses` (Dokument-ID: `id`, z. B. `co_17...`)**
-   - `id: String`, `title: String`, `instructor: String` (auch `trainer: String`), `date: String`, `time: String`, `duration: String`, `description: String`, `studio: String` (z. B. `"Alle Studios"` oder `"Bergheim"`), `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerColor: String` (Hex), `participants: Int`, `maxParticipants: Int`, `isActive: Boolean`, `updatedAt: Long`
+   - `id: String`, `title: String`, `instructor: String` (auch `trainer: String`), `date: String`, `time: String`, `duration: String`, `description: String`, `studio: String` (z. B. `"Alle Studios"` oder `"Bergheim"`), `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerCrop: Map<String, Any>?`, `bannerColor: String` (Hex), `participants: Int`, `maxParticipants: Int`, `isActive: Boolean`, `updatedAt: Long`
 
 4. **Collection `challenges` (Dokument-ID: `id`, z. B. `ch_17...`)**
-   - `id: String`, `title: String`, `description: String` (auch `info: String`), `category: String`, `date: String`, `duration: String`, `difficulty: String`, `studio: String`, `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerColor: String` (Hex), `participants: Int`, `isActive: Boolean`, `updatedAt: Long`
+   - `id: String`, `title: String`, `description: String` (auch `info: String`), `category: String`, `date: String`, `duration: String`, `difficulty: String`, `studio: String`, `bannerImageUrl: String` (`https://` | `data:` | `fkblob://`), `bannerCrop: Map<String, Any>?`, `bannerColor: String` (Hex), `participants: Int`, `isActive: Boolean`, `updatedAt: Long`
 
 5. **Collection `memberships` (Dokument-ID: `docId`)**
    - `name: String` / `membershipTier: String`, `price: Double` / `membershipPrice: Double`, `starterPackagePrice: Double`, `discountedMonthsCount: Int`, `discountedPrice: Double`, `isDiscountAtStart: Boolean`, `minDuration: Int` / `contractDurationMonths: Int`, `services: String` / `Service: String`, `validFrom: String`, `validUntil: String?`, `promotionName: String?`, `baseContractName: String?`, `category: String`, `orderIndex: Int`, `isActive: Boolean`, `updatedAt: Long`
@@ -268,6 +272,63 @@ Der KI-Agent in `FitnessKindV6` muss ein zentrales Objekt **`CloudMediaLoader.kt
 2. Im **WebTool FK** einen **Home-Banner / News** sowie den **Tipp des Tages** ändern → muss ohne App-Neustart in **WebApp Home** und **Android `HomeFragment`** live umspringen.
 3. Im **WebTool FK** unter **Verträge verwalten** oder **Inhalte → Preise/Verträge** einen Tarif ändern/deaktivieren → muss sofort im **Mitglied-werden-Flow** in WebApp **und** Android `JoinActivity` aktuell sein.
 4. Im **WebTool FK** die **Studio-Auslastung** ändern → muss in WebApp **und** Android `HomeFragment` / `StudiosActivity` live aktualisiert werden.
+5. **Skalierungs-Abnahme auf `5.4"` (`360dp`) und `6.9"` (`440dp`):** Jeden Banner-Slot (Top Hotbar, Login, App-Neustart, Home Hero, Home-Rotator, Training, Kurse, Wettkämpfe) mit individuellem Zoom/Fokuspunkt speichern → muss auf kleinen und großen Smartphones unverzerrt, ohne abgeschnittene Ränder und exakt am gewählten Ausschnitt sitzen.
+
+---
+
+### 7.6 ⚠️ PFLICHT-REGEL für den KI-Agenten in `FitnessKindV6`: Bildschirmgrößen- & Banner-Skalierung (`5.4"`–`6.9"` – immer passend!)
+
+> **VERBINDLICHE ANWEISUNG AN DEN APP-KI-AGENTEN (`FitnessKindV6`):**
+> Jeder Banner-Bereich wird im WebTool FK **einzeln** für seinen exakten App-Container skaliert. Die Android-App **MUSS** beim Rendern aller Cloud-Banner die Bildschirmbreite/Displaygröße (`5.4"` bis `6.9"`) sowie die gespeicherten `*BannerCrop` / `bannerCrop`-Metadaten berücksichtigen, sodass **kein Banner jemals verzerrt, gestaucht, zu klein oder ungünstig abgeschnitten** erscheint!
+
+#### 1. Verbindliche Referenz-Displaygrößen (Zoll → Android `dp`)
+| Kategorie | Displaygröße | Breite × Höhe (`dp`) | Typische Geräte | Verhalten der App |
+| :--- | :--- | :--- | :--- | :--- |
+| **Kompakt** | **`5.4"`** | **`360 × 780 dp`** | Kleine Android-Geräte / iPhone mini | **Safe-Zone-Referenz!** Keine Ränder/Overlays dürfen wichtige Motivteile abschneiden; feste Höhen dürfen nicht überlaufen. |
+| **Standard** | **`6.1"`** | **`390 × 844 dp`** | Galaxy S24 / Pixel 8a | Haupt-Referenzgröße im WebTool FK. |
+| **Mittel** | **`6.4"`** | **`412 × 915 dp`** | Pixel 8 / Galaxy A55 | Banner füllen `match_parent` (abzgl. Container-Margins) proportional ohne Verzerrung. |
+| **Groß** | **`6.7"`** | **`430 × 932 dp`** | Galaxy S24+ / Pixel 8 Pro | Gleiche Banner-Höhe in `dp`, breitere Fläche sauber über Fokuspunkt (`posX`/`posY`) gefüllt. |
+| **Ultra** | **`6.9"`** | **`440 × 956 dp`** | Galaxy S24/S25 Ultra | Keine Pixel-Streckung, kein Leerraum innerhalb des Cards-Rands. |
+
+#### 2. Exakte Container-Regeln pro Banner-Slot
+| Banner-Slot | Ziel-System | Container-Breite | Container-Höhe | Radius / Rahmen | Pflicht-Skalierung |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `top_hotbar` (`#cardTopHotbarBanner`) | **Nur App** *(kein Desktop)* | `screenWidthDp - 132dp` (`0dp` weight `1`) | `44dp` | `10dp` / `1dp #FF0000` | Niemals `fitXY`! Seitenverhältnis strikt wahren (`centerCrop` oder `fitCenter` je `crop.fit`). |
+| `login` (`#cardLoginBanner`) | **Nur App** *(kein Desktop)* | `match_parent` (`screenWidthDp - 32dp`) | `140dp` | `16dp` / `2dp #FF0000` | Responsive Breite `match_parent`, Höhe `140dp`, Fokuspunkt aus `loginBannerCrop`. |
+| `startup` (`#startupRoot`) | **Nur App** *(kein Desktop)* | `100%` Vollbild (`match_parent`) | `100%` Vollbild (`match_parent`) | `0dp` auf `#000000` | Immer bildschirmfüllend auf `#000000` (`300ms` Fade-In), respektiert `startupBannerCrop.fit` (`cover` vs. `contain`), **Edge-to-Edge sicher** (keine Verzerrung bei 19.5:9 vs. 20:9). |
+| `home_hero` (`#cardHomeHeroBanner`) | App + WebApp | `match_parent` (`screenWidthDp - 32dp`) | `150dp` | `16dp` / `2dp #FF0000` | Responsive Breite, Fokuspunkt aus `homeHeroBannerCrop`. |
+| `home_rotator` (`#cardTip` / `news`) | App + WebApp | `match_parent` (`screenWidthDp - 32dp`) | `160dp` | `16dp` / `3dp #FF0000` | Hintergrundbild mit Scrim; `bannerCrop` aus `news`-Dokument anwenden. |
+| `training` (`#cardTrainingBanner`) | App + WebApp | `match_parent` (`screenWidthDp - 32dp`) | `140dp` | `16dp` / `2dp #FF0000` | Unterzeile (`#tvTrainingBannerText`) darf das Hauptmotiv nicht verdecken (`posY` respektieren). |
+| `courses` & `challenges` (`item_challenge_banner.xml`) | App + WebApp | `match_parent` (`screenWidthDp - 32dp`) | `160dp` (davon `40dp` Footer-Bar) | `16dp` / `3dp #FF0000` | `bannerCrop` aus `courses`/`challenges`-Dokument anwenden. |
+
+#### 3. Pflicht-Format der `bannerCrop` / `<slot>BannerCrop`-Metadaten aus Firestore
+Jeder Banner-Slot kann ein optionales Objekt speichern:
+```json
+{
+  "fit": "cover",
+  "zoom": 1.25,
+  "posX": 50,
+  "posY": 35,
+  "bgColor": "#000000",
+  "phoneKey": "6_1",
+  "dpW": 358,
+  "dpH": 150
+}
+```
+**Umsetzungs-Pflicht in `CloudMediaLoader.kt` (Android `FitnessKindV6`):**
+1. **`fitXY` ist streng verboten!** Kein Banner-`ImageView` darf `scaleType="fitXY"` verwenden (führt bei `5.4"`–`6.9"` sofort zu gestauchten/gestreckten Logos & Fotos).
+2. **`fit == "contain"` (Einpassen):** `imageView.scaleType = ImageView.ScaleType.FIT_CENTER` + Container-Hintergrundfarbe auf `crop.bgColor` (z. B. `#000000`) setzen – perfekt für Logos oder Startup-Vollbild-Banner, die niemals beschnitten werden dürfen.
+3. **`fit == "cover"` (Füllen, Standard):** Custom Focal-Point-Transformation (oder `ImageView.ScaleType.MATRIX` + `Matrix`-Berechnung nach `onLayout`/`onResourceReady`) nutzen:
+   - Basis-Skalierung `baseScale = max(viewW / imgW, viewH / imgH)` so dass der Container auf jeder Breite (`360dp` bis `440dp`) komplett ohne Lücken gefüllt ist.
+   - Zusätzlicher Zoom `effectiveScale = baseScale * crop.zoom.coerceIn(1f, 3f)`.
+   - Verschiebung über Fokuspunkt `posX` (`0..100` %) und `posY` (`0..100` %):
+     ```kotlin
+     val dx = (viewW - imgW * effectiveScale) * (crop.posX / 100f)
+     val dy = (viewH - imgH * effectiveScale) * (crop.posY / 100f)
+     ```
+   - Bei animierten GIFs (`GifDrawable`) die Matrix über `imageView.scaleType = ImageView.ScaleType.MATRIX` + `imageView.imageMatrix = matrix` anwenden (oder `Glide`-`BitmapTransformation` für statische Bilder und `MATRIX` für `GifDrawable`), damit die GIF-Animation flüssig weiterläuft UND die Skalierung exakt stimmt!
+4. **Orientierungs- & Größenwechsel:** Bei `onSizeChanged` / Layout-Änderung (z. B. Split-Screen, Foldables, unterschiedliche Displaybreiten `360dp`–`440dp`) die Matrix automatisch neu berechnen, damit das Bild **immer passend** im Rahmen sitzt.
+5. **Reine App-Banner nicht für Desktop erzwingen:** `topHotbarBannerUrl`, `loginBannerUrl` und `startupBannerUrl` sind ausschließlich Smartphone-Banner (Android-App) – deren Layouts bleiben strikt auf mobile Smartphone-Proportionen (`5.4"`–`6.9"`) ausgelegt.
 
 ---
 

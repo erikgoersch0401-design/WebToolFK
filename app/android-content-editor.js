@@ -14,8 +14,8 @@
   const LOCAL_CACHE_KEY = "fk_android_content_cache_v1";
 
   const CATEGORIES = [
-    { key: "news", label: "Home-Banner & News", collection: "news", icon: "📰", desc: "Aktions-Banner & News-Karten im Home-Dashboard-Rotator" },
-    { key: "dashboard", label: "Tipp & In-App-Banner", collection: "admin_config", icon: "🔥", desc: "Tipp des Tages, Training-/Community-Banner & Gutschein-Aktionen" },
+    { key: "news", label: "Banner-Studio", collection: "news + admin_config", icon: "🎨", desc: "Neuen Banner anlegen, leere Plätze sehen & per Mehrfach-Auswahl überall platzieren" },
+    { key: "dashboard", label: "Tipp & Hinweise", collection: "admin_config", icon: "🔥", desc: "Tipp des Tages, Community-Hinweis, Gutschein-Aktion & alle Banner-Details" },
     { key: "courses", label: "Kurse & Kurs-Banner", collection: "courses", icon: "🗓️", desc: "Kursplan, Trainer, Zeiten, Plätze & Kurs-Banner" },
     { key: "challenges", label: "Wettkämpfe & Challenges", collection: "challenges", icon: "🏆", desc: "Wettkämpfe, Challenges, Schwierigkeitsgrade & Banner" },
     { key: "memberships", label: "Preise & Verträge", collection: "memberships", icon: "💳", desc: "Tarife, Rabatt-Aktionen, Startpaket, Laufzeit & Leistungen" },
@@ -142,6 +142,13 @@
       trainingBannerUrl: "",
       trainingBannerText: "",
       trainingBannerActive: false,
+      topHotbarBannerUrl: "",
+      topHotbarBannerActive: false,
+      loginBannerUrl: "",
+      loginBannerActive: false,
+      startupBannerUrl: "",
+      startupBannerActive: false,
+      startupDurationMs: 1500,
       communityNoticeTitle: "",
       communityNoticeText: "",
       communityNoticeActive: false,
@@ -254,6 +261,9 @@
       let c = 1; // Tipp des Tages
       if (state.dashboard.homeHeroBannerActive) c++;
       if (state.dashboard.trainingBannerActive) c++;
+      if (state.dashboard.topHotbarBannerActive) c++;
+      if (state.dashboard.loginBannerActive) c++;
+      if (state.dashboard.startupBannerActive) c++;
       if (state.dashboard.communityNoticeActive) c++;
       if (state.dashboard.voucherPromoActive) c++;
       return c;
@@ -290,30 +300,30 @@
         <div class="webseite-view ac-summary-view">
           <div class="ac-hero-head">
             <div>
-              <h2>Inhalte – Zentrale Cloud-Übersicht</h2>
-              <p class="webseite-subtitle">Alle dynamischen Studio-Inhalte zentral pflegen und live an <strong>Android App</strong>, <strong>WebApp</strong> und künftig <strong>iOS</strong> ausliefern.</p>
+              <h2>Inhalte – Zentrale Inhaltsverwaltung</h2>
+              <p class="webseite-subtitle">Alle Inhalte zentral an einem Ort pflegen: <strong>App &amp; WebApp</strong> (Android, WebApp, künftig iOS) sowie die <strong>öffentliche Webseite</strong> – live über Firebase Firestore.</p>
             </div>
             <div class="ac-head-actions">
               <span class="ac-cloud-pill ${cloudReady ? "is-online" : "is-offline"}">
                 ${cloudReady ? "● Cloud verbunden (fitnessapp-c2e81)" : "○ Offline (lokaler Cache)"}
               </span>
               <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acSummaryRefreshBtn">Cloud aktualisieren</button>
-              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acSummaryOpenEditorBtn">Inhalt-Editor öffnen</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acJumpCloudBtn">Cloud-Status</button>
             </div>
           </div>
 
           <div class="ac-split-cards">
             <div class="ac-mode-card is-focus">
-              <div class="ac-mode-badge">Aktiv · Zentraler Inhalt-Editor</div>
-              <h3>Inhalt-Editor (App &amp; WebApp)</h3>
-              <p>Regelmäßig aktualisierte Studio-Inhalte einmal bearbeiten und sofort über Firebase Firestore ausliefern: <b>Banner, News, Tagestipp, Kurse, Wettkämpfe, Preise/Verträge, Studios &amp; Trainingspläne</b>.</p>
-              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acJumpContentBtn">Inhalt-Editor starten →</button>
+              <div class="ac-mode-badge">App &amp; WebApp · 1:1 Live-Vorschau</div>
+              <h3>App &amp; WebApp Inhalte</h3>
+              <p>Einmal bearbeiten, sofort in <b>Android App</b> &amp; <b>WebApp</b> live: <b>Banner, News, Tagestipp, Kurse, Wettkämpfe, Preise/Verträge, Studios &amp; Trainingspläne</b> – mit 2-Wege-Klick in der Vorschau.</p>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acJumpContentBtn">App &amp; WebApp Editor öffnen →</button>
             </div>
             <div class="ac-mode-card">
-              <div class="ac-mode-badge is-future">Ziel-Systeme · 1:1 Live-Vorschau</div>
-              <h3>Android · WebApp · iOS (Bald)</h3>
-              <p>Die Live-Vorschau passt sich direkt an das gewählte System an: <b>Android</b> (Mobil 390 px), <b>WebApp</b> (Desktop, Tablet &amp; Mobil) sowie <b>iOS</b> (vorbereitet, aktuell ausgegraut).</p>
-              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acJumpCloudBtn">Cloud-Status ansehen</button>
+              <div class="ac-mode-badge is-future">Öffentliche Webseite · Baukasten</div>
+              <h3>Webseite Inhalte</h3>
+              <p>Aktuelle FitnessKind-Webseite &amp; Webseite-Baukasten direkt bearbeiten (<b>Hero-GIF, 3D-Karussell, Preise-Banner, Bewertungen &amp; Sektionen</b>) mit Live-Vorschau für Desktop, Tablet &amp; Mobil.</p>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acJumpWebseiteBtn">Webseite Inhalte öffnen →</button>
             </div>
           </div>
 
@@ -363,11 +373,11 @@
         await refreshAllFromCloud();
         draw();
       });
-      document.getElementById("acSummaryOpenEditorBtn")?.addEventListener("click", () => {
-        if (onNavigate) onNavigate("inhalte-editor", "news");
-      });
       document.getElementById("acJumpContentBtn")?.addEventListener("click", () => {
         if (onNavigate) onNavigate("inhalte-editor", "news");
+      });
+      document.getElementById("acJumpWebseiteBtn")?.addEventListener("click", () => {
+        if (onNavigate) onNavigate("inhalte-webseite");
       });
       document.getElementById("acJumpCloudBtn")?.addEventListener("click", () => {
         if (onNavigate) onNavigate("inhalte-cloud");
@@ -464,9 +474,10 @@
     let expandedRenderer = null;
     let previewSystem = "android"; // "android" | "webapp" (iOS vorbereitet, ausgegraut)
     let previewWebDevice = "desktop"; // "desktop" | "tablet" | "mobile"
+    let previewPhoneKey = "6_1"; // "5_4" | "6_1" | "6_4" | "6_7" | "6_9" (typische Smartphone-Zollgrößen)
     let multiEditMode = false; // Mehrere Inhalte pro Bereich gleichzeitig bearbeiten
     let aiModeOpen = false; // KI-Analyse & Auto-Ausfüll-Modus
-    let previewPickMode = false; // Anklickbares Tool in Vorschau -> springt direkt zum Bereich im Editor
+    let previewPickMode = true; // Immer aktive 2-Wege-Steuerung: Klick in Vorschau wählt direkt das Element links im Editor
     let pendingAiItems = null; // Optionale KI-Vorbefüllung für Batch-Modus
     let lastAiResult = null;
     let aiFlyerDataUrl = "";
@@ -481,18 +492,517 @@
     const CAT_SCREEN_META = {
       news: { nav: "home", screenTitle: "Home · News & Banner", url: "webapp.fitnesskind.de/#home" },
       dashboard: { nav: "home", screenTitle: "Home · In-App-Banner", url: "webapp.fitnesskind.de/#home" },
-      courses: { nav: "training", screenTitle: "Training · Kurs-Banner", url: "webapp.fitnesskind.de/#kurse" },
+      training_home: { nav: "training", screenTitle: "Training · Übersicht", url: "webapp.fitnesskind.de/#training" },
+      community: { nav: "community", screenTitle: "Community", url: "webapp.fitnesskind.de/#community" },
+      crownbot: { nav: "crownbot", screenTitle: "KI-Coach · Crownbot", url: "webapp.fitnesskind.de/#crownbot" },
+      voucher: { nav: "home", screenTitle: "Gutscheine & Aktionen", url: "webapp.fitnesskind.de/#gutscheine" },
+      login: { nav: "home", screenTitle: "Login-Screen · Banner", url: "webapp.fitnesskind.de/#login" },
+      startup: { nav: "home", screenTitle: "App-Neustart · Startup-Effekt", url: "webapp.fitnesskind.de/#startup" },
+      courses: { nav: "training", screenTitle: "Training · Kurse", url: "webapp.fitnesskind.de/#kurse" },
       challenges: { nav: "training", screenTitle: "Training · Wettkämpfe", url: "webapp.fitnesskind.de/#wettkaempfe" },
       memberships: { nav: "home", screenTitle: "Mitglied werden · Tarife", url: "webapp.fitnesskind.de/#tarife" },
       studios: { nav: "home", screenTitle: "Studios & Auslastung", url: "webapp.fitnesskind.de/#studios" },
       plans: { nav: "training", screenTitle: "Training · Pläne", url: "webapp.fitnesskind.de/#plaene" }
     };
 
-    function getPreviewSpec(sys, webDev) {
+    const resolvedMediaCache = new Map();
+    let androidScreenOverride = null; // Optionaler Fragment-/Screen-Wechsel innerhalb der mobilen Vorschau
+    let dashboardFocusScreen = "home"; // "home" | "training_home" | "community" | "voucher" | "login" | "startup"
+
+    // =========================================================================
+    // BANNER-STUDIO: Alle App-Banner-Plätze, Leer-Status & Mehrfach-Auswahl
+    // =========================================================================
+    const BANNER_SLOTS = [
+      { key: "top_hotbar",   label: "Obere Taskleiste",  short: "Top Hotbar",  screen: "home",          size: "44dp · 1dp rot",    icon: "🔝" },
+      { key: "login",        label: "Login-Screen",      short: "Login",       screen: "login",         size: "140dp · 2dp rot",   icon: "🔐" },
+      { key: "startup",      label: "App-Neustart",      short: "App-Start",   screen: "startup",       size: "Vollbild · Fade-In",icon: "⚡" },
+      { key: "home_hero",    label: "Home Hero-Banner",  short: "Home Hero",   screen: "home",          size: "150dp · 2dp rot",   icon: "🏠" },
+      { key: "home_rotator", label: "Home-Rotator News", short: "Home News",   screen: "home",          size: "160dp · 3dp rot",   icon: "📰" },
+      { key: "training",     label: "Training-Bereich",  short: "Training",    screen: "training_home", size: "140dp · 2dp rot",   icon: "🏋️" }
+    ];
+
+    const bannerDraft = {
+      editingNewsId: null,
+      imageUrl: "",
+      title: "",
+      content: "",
+      theme: "Aktion",
+      startIso: "",
+      endIso: "",
+      isActive: true,
+      trainingText: "",
+      startupDurationMs: 1500,
+      selectedSlots: new Set(["home_hero"]),
+      selectedCourses: new Set(),
+      selectedChallenges: new Set(),
+      perSlotUrls: {},
+      perSlotCrops: {},
+      onlyEmptyFilter: false
+    };
+
+    const APP_ONLY_SLOTS = new Set(["top_hotbar", "login", "startup"]);
+
+    function isSelectionAppOnly() {
+      if (state.activeCat === "dashboard" && (dashboardFocusScreen === "login" || dashboardFocusScreen === "startup")) {
+        return true;
+      }
+      if (!isBannerStudioActive()) return false;
+      if (bannerDraft.selectedCourses.size > 0 || bannerDraft.selectedChallenges.size > 0) return false;
+      if (bannerDraft.selectedSlots.size === 0) return false;
+      for (const k of bannerDraft.selectedSlots) {
+        if (!APP_ONLY_SLOTS.has(k)) return false;
+      }
+      return true;
+    }
+
+    function cropImgStyle(crop) {
+      if (!crop || typeof crop !== "object") return "";
+      const fit = crop.fit === "contain" ? "contain" : "cover";
+      const posX = Number.isFinite(Number(crop.posX)) ? Number(crop.posX) : 50;
+      const posY = Number.isFinite(Number(crop.posY)) ? Number(crop.posY) : 50;
+      const zoom = Number(crop.zoom) >= 1 && Number(crop.zoom) <= 3 ? Number(crop.zoom) : 1;
+      return `object-fit:${fit};object-position:${posX}% ${posY}%;transform-origin:${posX}% ${posY}%;transform:${zoom !== 1 ? `scale(${zoom})` : "none"};`;
+    }
+
+    function openBannerStudioScaler(focusSlotKey) {
+      if (!global.FKContentEditorTools) return;
+      const slots = [];
+      bannerDraft.selectedSlots.forEach(k => {
+        const m = BANNER_SLOTS.find(s => s.key === k);
+        if (m) slots.push({ key: m.key, label: m.label, icon: m.icon, appOnly: APP_ONLY_SLOTS.has(m.key) });
+      });
+      bannerDraft.selectedCourses.forEach(cid => {
+        const co = state.courses.find(x => (x.id || x.docId) === cid);
+        slots.push({ key: "course:" + cid, label: "Kurs: " + ((co && co.title) || cid), icon: "🗓️", appOnly: false });
+      });
+      bannerDraft.selectedChallenges.forEach(chid => {
+        const ch = state.challenges.find(x => (x.id || x.docId) === chid);
+        slots.push({ key: "challenge:" + chid, label: "Wettkampf: " + ((ch && ch.title) || chid), icon: "🏆", appOnly: false });
+      });
+
+      if (focusSlotKey && !slots.some(s => s.key === focusSlotKey)) {
+        const m = BANNER_SLOTS.find(s => s.key === focusSlotKey);
+        if (m) slots.unshift({ key: m.key, label: m.label, icon: m.icon, appOnly: APP_ONLY_SLOTS.has(m.key) });
+      }
+      if (!slots.length) {
+        slots.push({ key: "home_hero", label: "Home Hero-Banner", icon: "🏠", appOnly: false });
+      }
+
+      global.FKContentEditorTools.openBannerCropperModal({
+        imageUrl: bannerDraft.imageUrl || "",
+        slots,
+        activeSlotKey: focusSlotKey || slots[0].key,
+        initialCrops: bannerDraft.perSlotCrops,
+        phoneKey: previewPhoneKey,
+        appOnly: slots.every(s => s.appOnly),
+        onApplyMulti: (resultMap, baseUrl) => {
+          if (baseUrl && !bannerDraft.imageUrl) {
+            bannerDraft.imageUrl = baseUrl;
+          } else if (baseUrl && baseUrl !== bannerDraft.imageUrl) {
+            bannerDraft.imageUrl = baseUrl;
+          }
+          Object.keys(resultMap || {}).forEach(k => {
+            const entry = resultMap[k];
+            if (!entry) return;
+            bannerDraft.perSlotUrls[k] = entry.url || baseUrl || bannerDraft.imageUrl;
+            bannerDraft.perSlotCrops[k] = entry.crop || null;
+          });
+          renderEditorPane();
+          syncMiniPreview(false);
+          const countScaled = Object.keys(resultMap || {}).length;
+          setToast(`✓ Individuelle Skalierung für ${countScaled} ${countScaled === 1 ? "Bereich" : "Bereiche"} übernommen – jetzt auf allen Plätzen veröffentlichen!`);
+        }
+      });
+    }
+
+    function getBannerSlotStatus(slotKey) {
+      const d = state.dashboard || {};
+      if (slotKey === "top_hotbar") {
+        const url = String(d.topHotbarBannerUrl || "").trim();
+        if (!url) return { status: "empty", label: "LEER", url: "" };
+        return { status: d.topHotbarBannerActive ? "live" : "off", label: d.topHotbarBannerActive ? "Aktiv" : "Inaktiv", url };
+      }
+      if (slotKey === "login") {
+        const url = String(d.loginBannerUrl || "").trim();
+        if (!url) return { status: "empty", label: "LEER", url: "" };
+        return { status: d.loginBannerActive ? "live" : "off", label: d.loginBannerActive ? "Aktiv" : "Inaktiv", url };
+      }
+      if (slotKey === "startup") {
+        const url = String(d.startupBannerUrl || "").trim();
+        if (!url) return { status: "empty", label: "LEER", url: "" };
+        return { status: d.startupBannerActive ? "live" : "off", label: d.startupBannerActive ? `Aktiv (${d.startupDurationMs || 1500}ms)` : "Inaktiv", url };
+      }
+      if (slotKey === "home_hero") {
+        const url = String(d.homeHeroBannerUrl || "").trim();
+        if (!url) return { status: "empty", label: "LEER", url: "" };
+        return { status: d.homeHeroBannerActive ? "live" : "off", label: d.homeHeroBannerActive ? "Aktiv" : "Inaktiv", url };
+      }
+      if (slotKey === "training") {
+        const url = String(d.trainingBannerUrl || "").trim();
+        const txt = String(d.trainingBannerText || "").trim();
+        if (!url && !txt) return { status: "empty", label: "LEER", url: "" };
+        return { status: d.trainingBannerActive ? "live" : "off", label: d.trainingBannerActive ? "Aktiv" : "Inaktiv", url };
+      }
+      if (slotKey === "home_rotator") {
+        const activeList = state.news.filter(n => n && n.isActive !== false);
+        if (!activeList.length) return { status: "empty", label: "LEER", url: "", count: 0 };
+        const firstImg = (activeList.find(n => n.imageUrl) || {}).imageUrl || "";
+        return { status: "live", label: `${activeList.length} aktiv`, url: firstImg, count: activeList.length };
+      }
+      return { status: "empty", label: "LEER", url: "" };
+    }
+
+    function getBannerStudioCounts() {
+      let liveCount = 0;
+      let emptyCount = 0;
+      BANNER_SLOTS.forEach(s => {
+        const st = getBannerSlotStatus(s.key);
+        if (st.status === "empty") emptyCount++;
+        else if (st.status === "live") liveCount++;
+      });
+      const emptyCourses = state.courses.filter(c => c && c.isActive !== false && !String(c.bannerImageUrl || c.imageUrl || "").trim()).length;
+      const emptyChallenges = state.challenges.filter(c => c && c.isActive !== false && !String(c.bannerImageUrl || c.imageUrl || "").trim()).length;
+      return { total: BANNER_SLOTS.length, liveCount, emptyCount, emptyCourses, emptyChallenges };
+    }
+
+    function getSelectedBannerTargetCount() {
+      return bannerDraft.selectedSlots.size + bannerDraft.selectedCourses.size + bannerDraft.selectedChallenges.size;
+    }
+
+    function isBannerStudioActive() {
+      return state.activeCat === "news" && !multiEditMode;
+    }
+
+    function resetBannerDraft(initialSlot) {
+      bannerDraft.editingNewsId = null;
+      bannerDraft.imageUrl = "";
+      bannerDraft.title = "";
+      bannerDraft.content = "";
+      bannerDraft.theme = "Aktion";
+      bannerDraft.startIso = "";
+      bannerDraft.endIso = "";
+      bannerDraft.isActive = true;
+      bannerDraft.trainingText = "";
+      bannerDraft.startupDurationMs = Number(state.dashboard.startupDurationMs || 1500);
+      bannerDraft.selectedSlots = new Set(initialSlot ? [initialSlot] : []);
+      bannerDraft.selectedCourses = new Set();
+      bannerDraft.selectedChallenges = new Set();
+      bannerDraft.perSlotUrls = {};
+      bannerDraft.perSlotCrops = {};
+      state.selectedId = null;
+    }
+
+    function loadSlotIntoBannerDraft(slotKey) {
+      const d = state.dashboard || {};
+      bannerDraft.editingNewsId = null;
+      bannerDraft.selectedSlots = new Set([slotKey]);
+      bannerDraft.selectedCourses = new Set();
+      bannerDraft.selectedChallenges = new Set();
+      bannerDraft.perSlotUrls = {};
+      bannerDraft.perSlotCrops = {};
+      if (slotKey === "top_hotbar") {
+        bannerDraft.imageUrl = d.topHotbarBannerUrl || "";
+        bannerDraft.isActive = d.topHotbarBannerActive !== false;
+        if (d.topHotbarBannerCrop) bannerDraft.perSlotCrops.top_hotbar = Object.assign({}, d.topHotbarBannerCrop);
+      } else if (slotKey === "login") {
+        bannerDraft.imageUrl = d.loginBannerUrl || "";
+        bannerDraft.isActive = d.loginBannerActive !== false;
+        if (d.loginBannerCrop) bannerDraft.perSlotCrops.login = Object.assign({}, d.loginBannerCrop);
+      } else if (slotKey === "startup") {
+        bannerDraft.imageUrl = d.startupBannerUrl || "";
+        bannerDraft.startupDurationMs = Number(d.startupDurationMs || 1500);
+        bannerDraft.isActive = d.startupBannerActive !== false;
+        if (d.startupBannerCrop) bannerDraft.perSlotCrops.startup = Object.assign({}, d.startupBannerCrop);
+      } else if (slotKey === "home_hero") {
+        bannerDraft.imageUrl = d.homeHeroBannerUrl || "";
+        bannerDraft.isActive = d.homeHeroBannerActive !== false;
+        if (d.homeHeroBannerCrop) bannerDraft.perSlotCrops.home_hero = Object.assign({}, d.homeHeroBannerCrop);
+      } else if (slotKey === "training") {
+        bannerDraft.imageUrl = d.trainingBannerUrl || "";
+        bannerDraft.trainingText = d.trainingBannerText || "";
+        bannerDraft.isActive = d.trainingBannerActive !== false;
+        if (d.trainingBannerCrop) bannerDraft.perSlotCrops.training = Object.assign({}, d.trainingBannerCrop);
+      } else if (slotKey === "home_rotator") {
+        const firstNews = state.news[0] || null;
+        if (firstNews) {
+          bannerDraft.editingNewsId = firstNews.id;
+          bannerDraft.imageUrl = firstNews.imageUrl || "";
+          bannerDraft.title = firstNews.title || "";
+          bannerDraft.content = firstNews.content || "";
+          bannerDraft.theme = firstNews.theme || "Aktion";
+          bannerDraft.startIso = toDateInputVal(firstNews.startTime);
+          bannerDraft.endIso = toDateInputVal(firstNews.endTime);
+          bannerDraft.isActive = firstNews.isActive !== false;
+          if (firstNews.bannerCrop) bannerDraft.perSlotCrops.home_rotator = Object.assign({}, firstNews.bannerCrop);
+        }
+      }
+      const meta = BANNER_SLOTS.find(s => s.key === slotKey);
+      if (meta) androidScreenOverride = meta.screen;
+      renderEditorPane();
+      syncMiniPreview(false);
+    }
+
+    function toggleBannerSlotTarget(slotKey, switchPreview) {
+      if (!slotKey) return;
+      if (bannerDraft.selectedSlots.has(slotKey)) {
+        bannerDraft.selectedSlots.delete(slotKey);
+      } else {
+        bannerDraft.selectedSlots.add(slotKey);
+        if (switchPreview) {
+          const meta = BANNER_SLOTS.find(s => s.key === slotKey);
+          if (meta) androidScreenOverride = meta.screen;
+        }
+      }
+      if (state.activeCat === "news") {
+        renderEditorPane();
+      }
+      syncMiniPreview(false);
+      const cnt = getSelectedBannerTargetCount();
+      const meta = BANNER_SLOTS.find(s => s.key === slotKey);
+      const on = bannerDraft.selectedSlots.has(slotKey);
+      setToast(`${on ? "✓ Ausgewählt" : "✕ Abgewählt"}: ${meta ? meta.label : slotKey} (${cnt} Ziel-Plätze aktiv)`);
+    }
+
+    function toggleCourseBannerTarget(courseId) {
+      if (!courseId) return;
+      if (bannerDraft.selectedCourses.has(courseId)) bannerDraft.selectedCourses.delete(courseId);
+      else bannerDraft.selectedCourses.add(courseId);
+      if (state.activeCat === "news") renderEditorPane();
+      syncMiniPreview(false);
+      setToast(`Kurs-Ziel ${bannerDraft.selectedCourses.has(courseId) ? "ausgewählt" : "abgewählt"} (${getSelectedBannerTargetCount()} Plätze gesamt)`);
+    }
+
+    function toggleChallengeBannerTarget(challengeId) {
+      if (!challengeId) return;
+      if (bannerDraft.selectedChallenges.has(challengeId)) bannerDraft.selectedChallenges.delete(challengeId);
+      else bannerDraft.selectedChallenges.add(challengeId);
+      if (state.activeCat === "news") renderEditorPane();
+      syncMiniPreview(false);
+      setToast(`Wettkampf-Ziel ${bannerDraft.selectedChallenges.has(challengeId) ? "ausgewählt" : "abgewählt"} (${getSelectedBannerTargetCount()} Plätze gesamt)`);
+    }
+
+    async function clearBannerSlotInCloud(slotKey) {
+      const meta = BANNER_SLOTS.find(s => s.key === slotKey);
+      if (!confirm(`Banner auf „${meta ? meta.label : slotKey}“ wirklich entfernen und Platz wieder als LEER markieren?`)) return;
+      const cloud = global.FKCloud;
+      if (!cloud) { setToast("Cloud nicht verfügbar.", true); return; }
+      try {
+        if (slotKey === "home_rotator") {
+          for (const n of state.news.slice()) {
+            await cloud.deleteAppNews(n.id);
+          }
+          state.news = [];
+        } else {
+          const patch = Object.assign({}, state.dashboard);
+          if (slotKey === "top_hotbar") { patch.topHotbarBannerUrl = ""; patch.topHotbarBannerActive = false; }
+          if (slotKey === "login") { patch.loginBannerUrl = ""; patch.loginBannerActive = false; }
+          if (slotKey === "startup") { patch.startupBannerUrl = ""; patch.startupBannerActive = false; }
+          if (slotKey === "home_hero") { patch.homeHeroBannerUrl = ""; patch.homeHeroBannerActive = false; }
+          if (slotKey === "training") { patch.trainingBannerUrl = ""; patch.trainingBannerText = ""; patch.trainingBannerActive = false; }
+          patch.contentVersion = Number(patch.contentVersion || 1) + 1;
+          state.dashboard = await cloud.saveAppDashboardConfig(patch);
+        }
+        await logCloudChange("Banner-Studio", "Geleert", meta ? meta.label : slotKey);
+        renderCategorySidebar();
+        renderEditorPane();
+        syncMiniPreview(false);
+        setToast(`✓ Platz „${meta ? meta.label : slotKey}“ geleert (jetzt als LEER markiert).`);
+      } catch (err) {
+        setToast("Fehler beim Leeren: " + (err.message || err), true);
+      }
+    }
+
+    async function publishBannerDraftToTargets() {
+      const cloud = global.FKCloud;
+      if (!cloud) { setToast("Cloud nicht verfügbar.", true); return; }
+      const totalTargets = getSelectedBannerTargetCount();
+      if (totalTargets === 0) {
+        setToast("Bitte wähle mindestens einen Platz in der Liste oder direkt in der 1:1 Vorschau aus!", true);
+        return;
+      }
+      const rawUrl = String(bannerDraft.imageUrl || "").trim();
+      const needsImage = ["top_hotbar", "login", "startup", "home_hero"].some(k => bannerDraft.selectedSlots.has(k))
+        || bannerDraft.selectedCourses.size > 0
+        || bannerDraft.selectedChallenges.size > 0;
+      if (needsImage && !rawUrl) {
+        setToast("Bitte lade zuerst ein Bild / GIF hoch oder trage eine Bild-URL ein.", true);
+        return;
+      }
+      if (bannerDraft.selectedSlots.has("home_rotator") && !String(bannerDraft.title || "").trim()) {
+        setToast("Für den Home-Rotator (News) bitte mindestens einen Titel eintragen.", true);
+        return;
+      }
+
+      const btn = document.getElementById("bsPublishBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "☁ Veröffentlicht auf " + totalTargets + " Plätzen…"; }
+
+      try {
+        // Basis-Medium einmalig hochladen; falls ein Bereich einen eigenen statischen Zuschnitt hat, diesen gezielt hochladen
+        let sharedUrl = rawUrl;
+        if (rawUrl && typeof cloud.ensureCompactMediaUrl === "function") {
+          sharedUrl = await cloud.ensureCompactMediaUrl(rawUrl, "banners");
+        }
+        const resolveSlotUrl = async slotKey => {
+          const custom = bannerDraft.perSlotUrls && bannerDraft.perSlotUrls[slotKey];
+          if (!custom || custom === rawUrl) return sharedUrl;
+          if (typeof cloud.ensureCompactMediaUrl === "function") {
+            return await cloud.ensureCompactMediaUrl(custom, "banners");
+          }
+          return custom;
+        };
+
+        const publishedLabels = [];
+
+        // 1) Feste App-Slots in admin_config/global_dashboard & app_content
+        const dashSlotKeys = ["top_hotbar", "login", "startup", "home_hero", "training"].filter(k => bannerDraft.selectedSlots.has(k));
+        if (dashSlotKeys.length > 0) {
+          const cfg = Object.assign({}, state.dashboard);
+          if (bannerDraft.selectedSlots.has("top_hotbar")) {
+            cfg.topHotbarBannerUrl = await resolveSlotUrl("top_hotbar");
+            cfg.topHotbarBannerCrop = bannerDraft.perSlotCrops.top_hotbar || null;
+            cfg.topHotbarBannerActive = bannerDraft.isActive !== false;
+            publishedLabels.push("Obere Taskleiste");
+          }
+          if (bannerDraft.selectedSlots.has("login")) {
+            cfg.loginBannerUrl = await resolveSlotUrl("login");
+            cfg.loginBannerCrop = bannerDraft.perSlotCrops.login || null;
+            cfg.loginBannerActive = bannerDraft.isActive !== false;
+            publishedLabels.push("Login-Screen");
+          }
+          if (bannerDraft.selectedSlots.has("startup")) {
+            cfg.startupBannerUrl = await resolveSlotUrl("startup");
+            cfg.startupBannerCrop = bannerDraft.perSlotCrops.startup || null;
+            cfg.startupBannerActive = bannerDraft.isActive !== false;
+            cfg.startupDurationMs = Math.max(800, Math.min(5000, Math.round(Number(bannerDraft.startupDurationMs || 1500))));
+            publishedLabels.push("App-Neustart");
+          }
+          if (bannerDraft.selectedSlots.has("home_hero")) {
+            cfg.homeHeroBannerUrl = await resolveSlotUrl("home_hero");
+            cfg.homeHeroBannerCrop = bannerDraft.perSlotCrops.home_hero || null;
+            cfg.homeHeroBannerActive = bannerDraft.isActive !== false;
+            publishedLabels.push("Home Hero-Banner");
+          }
+          if (bannerDraft.selectedSlots.has("training")) {
+            cfg.trainingBannerUrl = await resolveSlotUrl("training");
+            cfg.trainingBannerCrop = bannerDraft.perSlotCrops.training || null;
+            cfg.trainingBannerText = String(bannerDraft.trainingText || bannerDraft.title || "").trim();
+            cfg.trainingBannerActive = bannerDraft.isActive !== false;
+            publishedLabels.push("Training-Bereich");
+          }
+          cfg.contentVersion = Number(cfg.contentVersion || 1) + 1;
+          state.dashboard = await cloud.saveAppDashboardConfig(cfg);
+        }
+
+        // 2) Home-Rotator News-Karte (Collection: news)
+        if (bannerDraft.selectedSlots.has("home_rotator")) {
+          const existingNews = bannerDraft.editingNewsId ? state.news.find(n => n.id === bannerDraft.editingNewsId) : null;
+          const themeVal = bannerDraft.theme || "Aktion";
+          const savedNews = await cloud.saveAppNews({
+            id: existingNews ? existingNews.id : ("news_" + Date.now()),
+            title: String(bannerDraft.title || "Neuer Banner").trim(),
+            content: String(bannerDraft.content || "").trim(),
+            imageUrl: await resolveSlotUrl("home_rotator"),
+            bannerCrop: bannerDraft.perSlotCrops.home_rotator || null,
+            theme: themeVal,
+            bgColor: DASHBOARD_THEMES[themeVal] || "#1A1A1A",
+            startTime: fromDateInputVal(bannerDraft.startIso),
+            endTime: fromDateInputVal(bannerDraft.endIso),
+            isActive: bannerDraft.isActive !== false,
+            createdAt: existingNews ? existingNews.createdAt : Date.now()
+          });
+          const idx = state.news.findIndex(x => x.id === savedNews.id);
+          if (idx >= 0) state.news[idx] = savedNews;
+          else state.news.unshift(savedNews);
+          bannerDraft.editingNewsId = savedNews.id;
+          publishedLabels.push("Home-Rotator News");
+        }
+
+        // 3) Ausgewählte Kurse (Collection: courses)
+        for (const cid of bannerDraft.selectedCourses) {
+          const co = state.courses.find(x => (x.id || x.docId) === cid);
+          if (!co) continue;
+          const slotKey = "course:" + cid;
+          const savedCo = await cloud.saveCourseAdmin(Object.assign({}, co, {
+            bannerImageUrl: await resolveSlotUrl(slotKey),
+            bannerCrop: bannerDraft.perSlotCrops[slotKey] || null
+          }));
+          const idx = state.courses.findIndex(x => (x.id || x.docId) === (savedCo.id || savedCo.docId));
+          if (idx >= 0) state.courses[idx] = savedCo;
+          publishedLabels.push("Kurs: " + (co.title || cid));
+        }
+
+        // 4) Ausgewählte Wettkämpfe (Collection: challenges)
+        for (const chid of bannerDraft.selectedChallenges) {
+          const ch = state.challenges.find(x => (x.id || x.docId) === chid);
+          if (!ch) continue;
+          const slotKey = "challenge:" + chid;
+          const savedCh = await cloud.saveChallengeAdmin(Object.assign({}, ch, {
+            bannerImageUrl: await resolveSlotUrl(slotKey),
+            bannerCrop: bannerDraft.perSlotCrops[slotKey] || null
+          }));
+          const idx = state.challenges.findIndex(x => (x.id || x.docId) === (savedCh.id || savedCh.docId));
+          if (idx >= 0) state.challenges[idx] = savedCh;
+          publishedLabels.push("Wettkampf: " + (ch.title || chid));
+        }
+
+        await logCloudChange("Banner-Studio", `Live auf ${publishedLabels.length} Platz/Plätzen`, publishedLabels.join(", "));
+        renderCategorySidebar();
+        renderEditorPane();
+        syncMiniPreview(false);
+        setToast(`✓ Banner live veröffentlicht auf: ${publishedLabels.join(" · ")}!`);
+      } catch (err) {
+        setToast("Cloud-Fehler: " + (err.message || err), true);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = `☁ Auf ${getSelectedBannerTargetCount()} ausgewählten Plätzen veröffentlichen`;
+        }
+      }
+    }
+
+    function getDisplayMediaSrc(rawUrl) {
+      const s = String(rawUrl || "").trim();
+      if (!s) return "";
+      if (s.startsWith("fkblob://")) {
+        return resolvedMediaCache.get(s) || "";
+      }
+      return s;
+    }
+
+    function hydrateCanvasMedia(rootEl) {
+      if (!rootEl || !global.FKCloud || typeof global.FKCloud.resolveMediaUrl !== "function") return;
+      rootEl.querySelectorAll("img[data-cloud-src]").forEach(imgEl => {
+        const raw = imgEl.getAttribute("data-cloud-src") || "";
+        if (!raw || !raw.startsWith("fkblob://")) return;
+        if (resolvedMediaCache.has(raw)) {
+          const cached = resolvedMediaCache.get(raw);
+          if (cached && imgEl.getAttribute("src") !== cached) imgEl.src = cached;
+          return;
+        }
+        global.FKCloud.resolveMediaUrl(raw).then(url => {
+          if (!url) return;
+          resolvedMediaCache.set(raw, url);
+          if (imgEl.isConnected) imgEl.src = url;
+        }).catch(() => {});
+      });
+    }
+
+    function getPreviewSpec(sys, webDev, phoneKeyOverride) {
       if (sys === "webapp") {
         return PREVIEW_SPECS["webapp_" + (webDev || "desktop")] || PREVIEW_SPECS.webapp_desktop;
       }
-      return PREVIEW_SPECS.android;
+      const pKey = phoneKeyOverride || previewPhoneKey || "6_1";
+      const phone = (global.FKContentEditorTools && global.FKContentEditorTools.getPhoneSize)
+        ? global.FKContentEditorTools.getPhoneSize(pKey)
+        : { key: "6_1", inch: '6.1"', w: 390, h: 844, desc: '6.1" Standard · 390 × 844 dp' };
+      return {
+        w: phone.w,
+        h: phone.h,
+        inch: phone.inch,
+        label: `Android ${phone.inch}`,
+        desc: `Android · ${phone.desc}`,
+        isMobileFrame: true,
+        isWideGrid: false
+      };
     }
 
     function readVal(id) {
@@ -504,33 +1014,100 @@
       return el ? !!el.checked : !!fallback;
     }
 
+    function readLiveDashboardDraft() {
+      const base = state.dashboard || {};
+      const out = Object.assign({}, base);
+      if (document.getElementById("acDashForm")) {
+        Object.assign(out, {
+          tipOfTheDayTitle: readVal("acTipTitle") || base.tipOfTheDayTitle || "🔥 Tipp des Tages",
+          tipOfTheDayContent: readVal("acTipContent") || base.tipOfTheDayContent || "",
+          welcomeSubtext: readVal("acWelcomeSub") || base.welcomeSubtext || "",
+          tipOfTheDayBgColor: readVal("acTipColor") || base.tipOfTheDayBgColor || "#2D1E05",
+          rotatorIntervalSec: Math.max(3, Math.min(60, Number(readVal("acRotSec") || base.rotatorIntervalSec || 8))),
+          homeHeroBannerActive: readChecked("acHomeHeroOn", base.homeHeroBannerActive),
+          homeHeroBannerUrl: readVal("acHomeHeroUrl") || base.homeHeroBannerUrl || "",
+          trainingBannerActive: readChecked("acTrainBanOn", base.trainingBannerActive),
+          trainingBannerUrl: readVal("acTrainBanUrl") || base.trainingBannerUrl || "",
+          trainingBannerText: readVal("acTrainBanTxt") || base.trainingBannerText || "",
+          topHotbarBannerActive: readChecked("acTopHotbarOn", base.topHotbarBannerActive),
+          topHotbarBannerUrl: readVal("acTopHotbarUrl") || base.topHotbarBannerUrl || "",
+          loginBannerActive: readChecked("acLoginBanOn", base.loginBannerActive),
+          loginBannerUrl: readVal("acLoginBanUrl") || base.loginBannerUrl || "",
+          startupBannerActive: readChecked("acStartupBanOn", base.startupBannerActive),
+          startupBannerUrl: readVal("acStartupBanUrl") || base.startupBannerUrl || "",
+          startupDurationMs: Math.max(800, Math.min(5000, Math.round(Number(readVal("acStartupDurMs") || base.startupDurationMs || 1500)))),
+          communityNoticeActive: readChecked("acCommOn", base.communityNoticeActive),
+          communityNoticeTitle: readVal("acCommTitle") || base.communityNoticeTitle || "",
+          communityNoticeText: readVal("acCommTxt") || base.communityNoticeText || "",
+          voucherPromoActive: readChecked("acVoucherOn", base.voucherPromoActive),
+          voucherPromoTitle: readVal("acVoucherTitle") || base.voucherPromoTitle || "",
+          voucherPromoCode: readVal("acVoucherCode") || base.voucherPromoCode || "",
+          voucherPromoDesc: readVal("acVoucherDesc") || base.voucherPromoDesc || ""
+        });
+      }
+      // Im Banner-Studio Live-Entwurf inkl. individueller Einzelbereich-Skalierung sofort spiegeln!
+      if (isBannerStudioActive() && bannerDraft.isActive !== false) {
+        const draftImg = String(bannerDraft.imageUrl || "").trim();
+        const urlFor = k => (bannerDraft.perSlotUrls && bannerDraft.perSlotUrls[k]) || draftImg;
+        if (bannerDraft.selectedSlots.has("top_hotbar") && urlFor("top_hotbar")) {
+          out.topHotbarBannerUrl = urlFor("top_hotbar");
+          out.topHotbarBannerCrop = bannerDraft.perSlotCrops.top_hotbar || out.topHotbarBannerCrop || null;
+          out.topHotbarBannerActive = true;
+        }
+        if (bannerDraft.selectedSlots.has("login") && urlFor("login")) {
+          out.loginBannerUrl = urlFor("login");
+          out.loginBannerCrop = bannerDraft.perSlotCrops.login || out.loginBannerCrop || null;
+          out.loginBannerActive = true;
+        }
+        if (bannerDraft.selectedSlots.has("startup") && urlFor("startup")) {
+          out.startupBannerUrl = urlFor("startup");
+          out.startupBannerCrop = bannerDraft.perSlotCrops.startup || out.startupBannerCrop || null;
+          out.startupBannerActive = true;
+          out.startupDurationMs = Math.max(800, Math.min(5000, Math.round(Number(bannerDraft.startupDurationMs || 1500))));
+        }
+        if (bannerDraft.selectedSlots.has("home_hero") && urlFor("home_hero")) {
+          out.homeHeroBannerUrl = urlFor("home_hero");
+          out.homeHeroBannerCrop = bannerDraft.perSlotCrops.home_hero || out.homeHeroBannerCrop || null;
+          out.homeHeroBannerActive = true;
+        }
+        if (bannerDraft.selectedSlots.has("training") && (urlFor("training") || bannerDraft.trainingText)) {
+          if (urlFor("training")) out.trainingBannerUrl = urlFor("training");
+          out.trainingBannerCrop = bannerDraft.perSlotCrops.training || out.trainingBannerCrop || null;
+          if (bannerDraft.trainingText) out.trainingBannerText = bannerDraft.trainingText;
+          out.trainingBannerActive = true;
+        }
+      }
+      return out;
+    }
+
     // Baut die reinen Banner-Daten (gespeicherte Cloud-Daten + aktueller Live-Entwurf aus dem Formular)
     function collectPreviewBanners(cat) {
       const banners = [];
       const isEditingActiveCat = (cat === state.activeCat);
 
       if (cat === "news") {
-        if (isEditingActiveCat && document.getElementById("acNewsForm")) {
-          const t = readVal("acNewsTitle");
-          const c = readVal("acNewsContent");
-          const img = readVal("acNewsImg");
-          const theme = readVal("acNewsTheme") || "Gym";
+        if (isBannerStudioActive() && bannerDraft.selectedSlots.has("home_rotator")) {
+          const t = String(bannerDraft.title || "").trim();
+          const c = String(bannerDraft.content || "").trim();
+          const img = String(bannerDraft.perSlotUrls.home_rotator || bannerDraft.imageUrl || "").trim();
+          const theme = bannerDraft.theme || "Aktion";
           if (t || c || img) {
             banners.push({
-              id: "__draft__",
+              id: bannerDraft.editingNewsId || "__draft__",
               isDraft: true,
               badge: `Entwurf · ${theme}`,
               badgeClass: "is-red",
               bg: DASHBOARD_THEMES[theme] || "#1A1A1A",
               imageUrl: img,
+              bannerCrop: bannerDraft.perSlotCrops.home_rotator || null,
               title: t || "Neuer Home-Banner",
               text: c || "Beschreibung erscheint hier…",
-              metaLeft: readChecked("acNewsActive", true) ? "Aktiv in App" : "Inaktiv",
+              metaLeft: bannerDraft.isActive !== false ? "Aktiv in App" : "Inaktiv",
               facts: [
                 "Bereich: Home-Dashboard",
                 "Design-Thema: " + theme,
-                readVal("acNewsStart") ? "Ab: " + readVal("acNewsStart") : "Sofort sichtbar",
-                readVal("acNewsEnd") ? "Bis: " + readVal("acNewsEnd") : "Unbegrenzt"
+                bannerDraft.startIso ? "Ab: " + bannerDraft.startIso : "Sofort sichtbar",
+                bannerDraft.endIso ? "Bis: " + bannerDraft.endIso : "Unbegrenzt"
               ]
             });
           }
@@ -543,8 +1120,9 @@
             id: n.id,
             badge: theme,
             badgeClass: theme === "Aktion" ? "is-red" : "",
-            bg: DASHBOARD_THEMES[theme] || "#1A1A1A",
+            bg: n.bgColor || DASHBOARD_THEMES[theme] || "#1A1A1A",
             imageUrl: n.imageUrl || "",
+            bannerCrop: n.bannerCrop || null,
             title: n.title || "News-Banner",
             text: n.content || "",
             metaLeft: n.date || "Aktiv",
@@ -557,46 +1135,29 @@
           });
         });
       } else if (cat === "dashboard") {
-        const d = (isEditingActiveCat && document.getElementById("acDashForm")) ? {
-          tipOfTheDayTitle: readVal("acTipTitle") || state.dashboard.tipOfTheDayTitle,
-          tipOfTheDayContent: readVal("acTipContent") || state.dashboard.tipOfTheDayContent,
-          homeHeroBannerActive: readChecked("acHeroAct", state.dashboard.homeHeroBannerActive),
-          homeHeroBannerTitle: readVal("acHeroTitle") || state.dashboard.homeHeroBannerTitle,
-          homeHeroBannerUrl: readVal("acHeroImg") || state.dashboard.homeHeroBannerUrl,
-          trainingBannerActive: readChecked("acTrAct", state.dashboard.trainingBannerActive),
-          trainingBannerTitle: readVal("acTrTitle") || state.dashboard.trainingBannerTitle,
-          trainingBannerText: readVal("acTrText") || state.dashboard.trainingBannerText,
-          trainingBannerUrl: readVal("acTrImg") || state.dashboard.trainingBannerUrl,
-          communityNoticeActive: readChecked("acComAct", state.dashboard.communityNoticeActive),
-          communityNoticeTitle: readVal("acComTitle") || state.dashboard.communityNoticeTitle,
-          communityNoticeText: readVal("acComText") || state.dashboard.communityNoticeText,
-          voucherPromoActive: readChecked("acVouAct", state.dashboard.voucherPromoActive),
-          voucherPromoTitle: readVal("acVouTitle") || state.dashboard.voucherPromoTitle,
-          voucherPromoText: readVal("acVouText") || state.dashboard.voucherPromoText
-        } : state.dashboard;
-
+        const d = readLiveDashboardDraft();
         banners.push({
           id: "tip",
           badge: "Home · Tagestipp",
           badgeClass: "is-amber",
-          bg: "#2D1E05",
-          imageUrl: d.homeHeroBannerActive ? (d.homeHeroBannerUrl || "") : "",
+          bg: d.tipOfTheDayBgColor || "#2D1E05",
+          imageUrl: "",
           title: d.tipOfTheDayTitle || "🔥 Tipp des Tages",
-          text: d.tipOfTheDayContent || "",
-          metaLeft: "Home-Dashboard",
-          facts: ["Bereich: HomeFragment", "Dokument: admin_config/global_dashboard"]
+          text: d.tipOfTheDayContent || "0.5L Wasser vor jeder Mahlzeit!",
+          metaLeft: `Rotator: ${d.rotatorIntervalSec || 8}s`,
+          facts: ["Bereich: HomeFragment (#cardTip)", "Dokument: admin_config/global_dashboard"]
         });
-        if (d.homeHeroBannerActive) {
+        if (d.homeHeroBannerActive && d.homeHeroBannerUrl) {
           banners.push({
             id: "hero",
-            badge: "Home · Aktions-Banner",
+            badge: "Home · Hero-Banner",
             badgeClass: "is-red",
             bg: "#450A0A",
-            imageUrl: d.homeHeroBannerUrl || "",
-            title: d.homeHeroBannerTitle || "Home Aktions-Banner",
-            text: "Wird prominent im Home-Bereich von Android & WebApp eingeblendet.",
+            imageUrl: d.homeHeroBannerUrl,
+            title: "Home Hero-Banner",
+            text: "Wird als eigene 150dp-Karte (#cardHomeHeroBanner) über dem Dashboard-Rotator angezeigt.",
             metaLeft: "Aktiv",
-            facts: ["Position: Home-Screen", "Echtzeit-Sync via Firestore"]
+            facts: ["Position: HomeFragment (#cardHomeHeroBanner)", "Höhe: 150dp · 2dp roter Rahmen"]
           });
         }
         if (d.trainingBannerActive) {
@@ -606,10 +1167,10 @@
             badgeClass: "is-green",
             bg: "#052D1E",
             imageUrl: d.trainingBannerUrl || "",
-            title: d.trainingBannerTitle || "Training-Aktion",
-            text: d.trainingBannerText || "",
-            metaLeft: "Training-Tab",
-            facts: ["Position: TrainingFragment", "Status: Aktiv"]
+            title: "Training-Banner",
+            text: d.trainingBannerText || "Aktionsbanner im Training-Tab",
+            metaLeft: "TrainingFragment",
+            facts: ["Position: TrainingFragment (#cardTrainingBanner)", "Höhe: 140dp · 2dp roter Rahmen"]
           });
         }
         if (d.communityNoticeActive) {
@@ -620,105 +1181,144 @@
             imageUrl: "",
             title: d.communityNoticeTitle || "Community-Hinweis",
             text: d.communityNoticeText || "",
-            metaLeft: "Community-Tab",
-            facts: ["Position: CommunityFragment", "Status: Aktiv"]
+            metaLeft: "CommunityFragment",
+            facts: ["Position: CommunityFragment (#cardCommunityNotice)", "Status: Aktiv"]
           });
         }
         if (d.voucherPromoActive) {
           banners.push({
             id: "vou",
-            badge: "Gutschein / Gewinnspiel",
+            badge: "Gutschein-Aktion",
             badgeClass: "is-red",
             bg: "#3B0A1A",
             imageUrl: "",
             title: d.voucherPromoTitle || "Gutschein-Aktion",
-            text: d.voucherPromoText || "",
-            metaLeft: "Gutschein-Banner",
-            facts: ["Position: Home & Gutscheine", "Status: Aktiv"]
+            text: d.voucherPromoDesc || "",
+            metaLeft: d.voucherPromoCode ? `Code: ${d.voucherPromoCode}` : "VoucherActivity",
+            facts: ["Position: VoucherActivity (#cardVoucherPromo)", d.voucherPromoCode ? "Code: " + d.voucherPromoCode : "Status: Aktiv"]
           });
         }
       } else if (cat === "courses") {
         if (isEditingActiveCat && document.getElementById("acCourseForm")) {
           const t = readVal("acCoTitle");
-          const img = readVal("acCoImg");
+          const img = readVal("acCoImgUrl");
           if (t || img) {
+            const cDate = readVal("acCoDate") || "Jeden Montag";
+            const cTime = readVal("acCoTime") || "18:00 Uhr";
+            const cInst = readVal("acCoInst") || "Coach";
+            const cDur = readVal("acCoDur") || "60 Min";
+            const cStudio = readVal("acCoStudio") || "Alle Studios";
             banners.push({
               id: "__draft__",
               isDraft: true,
-              badge: `Entwurf · ${readVal("acCoDay") || "Kurs"}`,
+              isChallengeCard: true,
+              badge: `Entwurf · Kurs`,
               badgeClass: "is-red",
-              bg: "#1A1A22",
+              bg: readVal("acCoColor") || "#4444FF",
               imageUrl: img,
+              dateLine: cTime ? `${cDate} · ${cTime}` : cDate,
               title: t || "Neuer Kurs",
-              text: readVal("acCoDesc") || `${readVal("acCoTrainer") || "Trainer"} · ${readVal("acCoStudio") || "Studio"}`,
-              metaLeft: `${readVal("acCoTime") || "Uhrzeit"} · ${readVal("acCoMax") || "20"} Plätze`,
+              text: readVal("acCoDesc") || `${cInst} · ${cDur} · ${cStudio}`,
+              metaLeft: `${cInst} / ${cDur} • ${cStudio}`,
+              aboLabel: "Kurs abonnieren",
               facts: [
-                "Tag: " + (readVal("acCoDay") || "–"),
-                "Uhrzeit: " + (readVal("acCoTime") || "–"),
-                "Trainer: " + (readVal("acCoTrainer") || "–"),
-                "Studio: " + (readVal("acCoStudio") || "–")
+                "Trainer: " + cInst,
+                "Zeit: " + cDate + (cTime ? " · " + cTime : ""),
+                "Dauer: " + cDur,
+                "Studio: " + cStudio,
+                "Plätze: max. " + (readVal("acCoMax") || "20")
               ]
             });
           }
         }
         state.courses.forEach(c => {
-          if (isEditingActiveCat && state.selectedId === c.docId && banners.some(b => b.isDraft)) return;
+          const cid = c.id || c.docId;
+          if (isEditingActiveCat && state.selectedId === cid && banners.some(b => b.isDraft)) return;
+          if (c.isActive === false) return;
+          const cDate = c.date || c.dayOfWeek || "Kursplan";
+          const cTime = c.time || "";
+          const cInst = c.instructor || c.trainer || "Coach";
+          const cDur = c.duration || "60 Min";
+          const cStudio = c.studio || "Alle Studios";
           banners.push({
-            id: c.docId,
-            badge: c.dayOfWeek || "Kurs",
+            id: cid,
+            isChallengeCard: true,
+            badge: cStudio,
             badgeClass: "is-green",
-            bg: "#171720",
-            imageUrl: c.imageUrl || "",
+            bg: c.bannerColor || "#4444FF",
+            imageUrl: c.bannerImageUrl || c.imageUrl || "",
+            bannerCrop: c.bannerCrop || null,
+            dateLine: cTime ? `${cDate} · ${cTime}` : cDate,
             title: c.title || "Kurs",
-            text: c.description || `${c.trainer || ""} · ${c.studio || ""}`,
-            metaLeft: `${c.time || ""} · max. ${c.maxParticipants || 20} Plätze`,
+            text: c.description || `${cInst} · ${cDur} · ${cStudio}`,
+            metaLeft: `${cInst} / ${cDur} • ${cStudio}`,
+            aboLabel: "Kurs abonnieren",
             facts: [
-              "Tag: " + (c.dayOfWeek || "–"),
-              "Uhrzeit: " + (c.time || "–"),
-              "Trainer: " + (c.trainer || "–"),
-              "Studio: " + (c.studio || "–")
+              "Trainer: " + cInst,
+              "Termin: " + cDate + (cTime ? " · " + cTime : ""),
+              "Dauer: " + cDur,
+              "Studio: " + cStudio,
+              "Max. Plätze: " + (c.maxParticipants || 20)
             ]
           });
         });
       } else if (cat === "challenges") {
-        if (isEditingActiveCat && document.getElementById("acChalForm")) {
+        if (isEditingActiveCat && document.getElementById("acChForm")) {
           const t = readVal("acChTitle");
-          const img = readVal("acChImg");
+          const img = readVal("acChImgUrl");
           if (t || img) {
+            const chDate = readVal("acChDate") || "Aktuell";
+            const chDur = readVal("acChDur") || "4 Wochen";
+            const chDiff = readVal("acChDiff") || "Mittel";
+            const chStudio = readVal("acChStudio") || "Alle Studios";
             banners.push({
               id: "__draft__",
               isDraft: true,
-              badge: `Entwurf · ${readVal("acChDiff") || "Challenge"}`,
+              isChallengeCard: true,
+              badge: `Entwurf · ${chDiff}`,
               badgeClass: "is-red",
-              bg: "#231217",
+              bg: readVal("acChColor") || "#FF4444",
               imageUrl: img,
-              title: t || "Neue Challenge",
+              dateLine: chDate,
+              title: t || "Neuer Wettkampf",
               text: readVal("acChDesc") || "Wettkampf-Beschreibung…",
-              metaLeft: readVal("acChReward") ? "🏆 " + readVal("acChReward") : "Wettkampf",
+              metaLeft: `${chDiff} / ${chDur} • ${chStudio}`,
+              aboLabel: "Wettkampf beitreten",
               facts: [
-                "Schwierigkeit: " + (readVal("acChDiff") || "Mittel"),
-                "Zeitraum: " + (readVal("acChStart") || "–") + " bis " + (readVal("acChEnd") || "–"),
-                "Preis/Belohnung: " + (readVal("acChReward") || "–")
+                "Kategorie: " + (readVal("acChCat") || "Wettkampf"),
+                "Schwierigkeit: " + chDiff,
+                "Dauer: " + chDur,
+                "Studio: " + chStudio
               ]
             });
           }
         }
         state.challenges.forEach(c => {
-          if (isEditingActiveCat && state.selectedId === c.docId && banners.some(b => b.isDraft)) return;
+          const cid = c.id || c.docId;
+          if (isEditingActiveCat && state.selectedId === cid && banners.some(b => b.isDraft)) return;
+          if (c.isActive === false) return;
+          const chDate = c.date || c.startDate || "Aktuell";
+          const chDur = c.duration || "4 Wochen";
+          const chDiff = c.difficulty || "Mittel";
+          const chStudio = c.studio || "Alle Studios";
           banners.push({
-            id: c.docId,
-            badge: c.difficulty || "Challenge",
+            id: cid,
+            isChallengeCard: true,
+            badge: chDiff,
             badgeClass: "is-amber",
-            bg: "#1F1419",
-            imageUrl: c.imageUrl || "",
+            bg: c.bannerColor || "#FF4444",
+            imageUrl: c.bannerImageUrl || c.imageUrl || "",
+            bannerCrop: c.bannerCrop || null,
+            dateLine: chDate,
             title: c.title || "Wettkampf",
             text: c.description || "",
-            metaLeft: c.reward ? "🏆 " + c.reward : `${c.startDate || ""} – ${c.endDate || ""}`,
+            metaLeft: `${chDiff} / ${chDur} • ${chStudio}`,
+            aboLabel: "Wettkampf beitreten",
             facts: [
-              "Level: " + (c.difficulty || "Mittel"),
-              "Start: " + (c.startDate || "–"),
-              "Ende: " + (c.endDate || "–"),
-              "Preis: " + (c.reward || "–")
+              "Kategorie: " + (c.category || "Wettkampf"),
+              "Schwierigkeit: " + chDiff,
+              "Dauer: " + chDur,
+              "Studio: " + chStudio
             ]
           });
         });
@@ -734,13 +1334,13 @@
               isDraft: true,
               badge: promo || "Entwurf · Tarif",
               badgeClass: "is-red",
-              bg: "#1B1114",
+              bg: "#1A1A1A",
               imageUrl: "",
               title: n,
               priceText: formatEuro(p) + " / Monat",
               priceSub: `${dur} Monate Laufzeit · Startpaket ${formatEuro(readVal("acMemStarter") || 0)}`,
               text: readVal("acMemServices") || "Leistungen des Tarifs…",
-              metaLeft: readChecked("acMemActive", true) ? "Buchbar in App" : "Inaktiv",
+              metaLeft: readChecked("acMemActive", true) ? "Aktiv buchbar" : "Inaktiv",
               facts: [
                 "Monatspreis: " + formatEuro(p),
                 "Laufzeit: " + dur + " Monate",
@@ -757,9 +1357,9 @@
           if (m.isActive === false) return;
           banners.push({
             id: m.docId,
-            badge: m.promotionName || "Mitgliedschaft",
+            badge: m.promotionName || m.category || "Mitgliedschaft",
             badgeClass: m.promotionName ? "is-red" : "is-green",
-            bg: "#181820",
+            bg: "#1A1A1A",
             imageUrl: "",
             title: m.name || "Tarif",
             priceText: formatEuro(m.price) + " / Monat",
@@ -786,10 +1386,10 @@
               isDraft: true,
               badge: occ,
               badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : (occ === "wenig besucht" ? "is-green" : "is-amber"),
-              bg: "#161B22",
+              bg: "#1A1A1A",
               imageUrl: "",
               title: "🏢 " + n,
-              text: `${readVal("acStAddr") || "Adresse"}\n${readVal("acStHours") || ""}`,
+              text: `${readVal("acStAddr") || "Adresse"}\n${readVal("acStHours") || ""}`.trim(),
               metaLeft: readVal("acStPhone") || "Studio-Standort",
               facts: [
                 "Auslastung: " + occ,
@@ -806,8 +1406,8 @@
             id: s.docId,
             badge: occ,
             badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : (occ === "wenig besucht" ? "is-green" : "is-amber"),
-            bg: "#161B22",
-            imageUrl: "",
+            bg: "#1A1A1A",
+            imageUrl: s.bannerImageUrl || "",
             title: "🏢 " + (s.name || "Studio"),
             text: `${s.address || ""}\n${s.openingHours || ""}`.trim(),
             metaLeft: s.phone || "Standort",
@@ -828,7 +1428,7 @@
               isDraft: true,
               badge: `Entwurf · ${readVal("acPlCat") || "Plan"}`,
               badgeClass: "is-red",
-              bg: "#161E1B",
+              bg: "#1A1A1A",
               imageUrl: "",
               title: "🏋️ " + n,
               text: readVal("acPlDesc") || "Offizieller Studio-Trainingsplan",
@@ -845,9 +1445,9 @@
           if (isEditingActiveCat && state.selectedId === p.docId && banners.some(b => b.isDraft)) return;
           banners.push({
             id: p.docId,
-            badge: p.category || "Trainingsplan",
+            badge: p.category || "Offizieller Plan",
             badgeClass: "is-green",
-            bg: "#141D1A",
+            bg: "#1A1A1A",
             imageUrl: "",
             title: "🏋️ " + (p.name || "Trainingsplan"),
             text: p.description || "Offizieller FitnessKind Studio-Plan",
@@ -864,25 +1464,107 @@
       return banners;
     }
 
+    // Baut die echten HomeFragment-Rotator-Slides ([0] Tipp des Tages, [1] Diese Woche, [2] Studio-Auslastung, [3] Letztes Training, [4] Studio entdecken, [5..N] alle aktiven News inkl. Live-Entwurf)
+    function buildAndroidHomeRotatorSlides(preferNewsFirst) {
+      const d = readLiveDashboardDraft();
+      const firstStudio = state.studios[0] || { name: "Bergheim", occupancy: "gut besucht", openingHours: "Mo–So: 06:00 – 23:00", bannerImageUrl: "" };
+      const otherStudio = state.studios[1] || firstStudio;
+      const newsSlides = collectPreviewBanners("news");
+
+      const coreSlides = [
+        {
+          id: "tip",
+          pickCat: "dashboard",
+          badge: "Tipp des Tages",
+          badgeClass: "is-amber",
+          bg: d.tipOfTheDayBgColor || "#2D1E05",
+          imageUrl: "",
+          title: d.tipOfTheDayTitle || "🔥 Tipp des Tages",
+          text: d.tipOfTheDayContent || "0.5L Wasser vor jeder Mahlzeit!",
+          footerLabel: d.tipOfTheDayTitle || "Tipp des Tages",
+          facts: ["HomeFragment · Slide [0]", `Intervall: ${d.rotatorIntervalSec || 8} Sek.`, "Doc: admin_config/global_dashboard"]
+        },
+        {
+          id: "week",
+          pickCat: "dashboard",
+          badge: "Diese Woche",
+          bg: "#1B2A4A",
+          imageUrl: "",
+          title: "🏋️ Diese Woche",
+          text: "3× im Studio · 2 abgeschlossene Workouts",
+          footerLabel: "Diese Woche",
+          facts: ["HomeFragment · Slide [1]"]
+        },
+        {
+          id: "occ",
+          pickCat: "studios",
+          badge: "Live-Auslastung",
+          badgeClass: firstStudio.occupancy === "voll" || firstStudio.occupancy === "stark besucht" ? "is-red" : "is-green",
+          bg: "#12261E",
+          imageUrl: firstStudio.bannerImageUrl || "",
+          title: "🏢 Studio-Auslastung",
+          text: `${firstStudio.name}: ${firstStudio.occupancy || "gut besucht"}${firstStudio.openingHours ? " · " + firstStudio.openingHours : ""}`,
+          footerLabel: firstStudio.name || "Studio-Auslastung",
+          facts: ["HomeFragment · Slide [2]", "Live aus Firestore: studios", `Auslastung: ${firstStudio.occupancy || "gut besucht"}`]
+        },
+        {
+          id: "lastw",
+          pickCat: "plans",
+          badge: "Letztes Training",
+          bg: "#261B2E",
+          imageUrl: "",
+          title: "💪 Letztes Training",
+          text: "Ganzkörper Kraft · 55 Min.",
+          footerLabel: "Letztes Training",
+          facts: ["HomeFragment · Slide [3]"]
+        },
+        {
+          id: "discover",
+          pickCat: "studios",
+          badge: "Studio entdecken",
+          bg: "#1F242B",
+          imageUrl: otherStudio.bannerImageUrl || "",
+          title: "📍 Studio entdecken",
+          text: `Entdecke auch FitnessKind ${otherStudio.name || "Köln"}!`,
+          footerLabel: otherStudio.name || "Studio entdecken",
+          facts: ["HomeFragment · Slide [4]"]
+        }
+      ];
+
+      const formattedNews = newsSlides.map(n => Object.assign({}, n, {
+        pickCat: "news",
+        footerLabel: n.isDraft ? "Live-Entwurf · News" : (n.title || "Studio-News")
+      }));
+
+      // Im News-Editor neuen Entwurf / News zuerst zeigen, damit Änderungen sofort sichtbar sind
+      return preferNewsFirst && formattedNews.length
+        ? formattedNews.concat(coreSlides)
+        : coreSlides.concat(formattedNews);
+    }
+
     // Baut den Payload für die 1:1 WebApp Read-Only Vorschau (inkl. Live-Entwurf aus dem Formular!)
     function buildWebAppPayload(catOverride, shouldNavigate, themeOverride) {
       const cat = catOverride || state.activeCat;
       const newsList = state.news.map(n => Object.assign({}, n));
-      const dashObj = Object.assign({}, state.dashboard);
+      const dashObj = readLiveDashboardDraft();
+      const coursesList = state.courses.map(c => Object.assign({}, c));
+      const challengesList = state.challenges.map(c => Object.assign({}, c));
       let focusTitle = "";
 
       if (cat === "news" && document.getElementById("acNewsForm")) {
         const t = readVal("acNewsTitle");
         const c = readVal("acNewsContent");
-        const img = readVal("acNewsImg");
+        const img = readVal("acNewsImgUrl");
         if (t || c || img) {
           focusTitle = t || "Neuer Home-Banner";
+          const themeVal = readVal("acNewsTheme") || "Gym";
           const draftNews = {
             id: state.selectedId || "__draft__",
             title: focusTitle,
             content: c || "Beschreibung…",
             imageUrl: img,
-            theme: readVal("acNewsTheme") || "Gym",
+            theme: themeVal,
+            bgColor: DASHBOARD_THEMES[themeVal] || "#1A1A1A",
             isActive: readChecked("acNewsActive", true),
             startTime: 0,
             endTime: 0
@@ -891,26 +1573,65 @@
           if (idx >= 0) newsList[idx] = draftNews;
           else newsList.unshift(draftNews);
         }
-      } else if (cat === "dashboard" && document.getElementById("acDashForm")) {
-        dashObj.tipOfTheDayTitle = readVal("acTipTitle") || dashObj.tipOfTheDayTitle;
-        dashObj.tipOfTheDayContent = readVal("acTipContent") || dashObj.tipOfTheDayContent;
-        dashObj.homeHeroBannerActive = readChecked("acHeroAct", dashObj.homeHeroBannerActive);
-        dashObj.homeHeroBannerTitle = readVal("acHeroTitle") || dashObj.homeHeroBannerTitle;
-        dashObj.homeHeroBannerUrl = readVal("acHeroImg") || dashObj.homeHeroBannerUrl;
+      } else if (cat === "courses" && document.getElementById("acCourseForm")) {
+        const t = readVal("acCoTitle");
+        const img = readVal("acCoImgUrl");
+        if (t || img) {
+          const draftCo = {
+            id: state.selectedId || "__draft__",
+            title: t || "Neuer Kurs",
+            instructor: readVal("acCoInst") || "Coach",
+            date: readVal("acCoDate") || "Jeden Montag",
+            time: readVal("acCoTime") || "18:00 Uhr",
+            duration: readVal("acCoDur") || "60 Min",
+            studio: readVal("acCoStudio") || "Alle Studios",
+            maxParticipants: Number(readVal("acCoMax") || 20),
+            bannerColor: readVal("acCoColor") || "#4444FF",
+            bannerImageUrl: img,
+            description: readVal("acCoDesc") || ""
+          };
+          const idx = state.selectedId ? coursesList.findIndex(x => (x.id || x.docId) === state.selectedId) : -1;
+          if (idx >= 0) coursesList[idx] = draftCo;
+          else coursesList.unshift(draftCo);
+        }
+      } else if (cat === "challenges" && document.getElementById("acChForm")) {
+        const t = readVal("acChTitle");
+        const img = readVal("acChImgUrl");
+        if (t || img) {
+          const draftCh = {
+            id: state.selectedId || "__draft__",
+            title: t || "Neuer Wettkampf",
+            category: readVal("acChCat") || "Wettkampf",
+            date: readVal("acChDate") || "Aktuell",
+            duration: readVal("acChDur") || "4 Wochen",
+            difficulty: readVal("acChDiff") || "Mittel",
+            studio: readVal("acChStudio") || "Alle Studios",
+            bannerColor: readVal("acChColor") || "#FF4444",
+            bannerImageUrl: img,
+            description: readVal("acChDesc") || ""
+          };
+          const idx = state.selectedId ? challengesList.findIndex(x => (x.id || x.docId) === state.selectedId) : -1;
+          if (idx >= 0) challengesList[idx] = draftCh;
+          else challengesList.unshift(draftCh);
+        }
       }
+
+      const mappedCat = (cat === "dashboard" && dashboardFocusScreen && dashboardFocusScreen !== "home")
+        ? dashboardFocusScreen
+        : cat;
 
       return {
         type: "fk_android_preview_sync",
         system: "webapp",
-        category: cat,
+        category: mappedCat,
         navigate: shouldNavigate !== false,
         focusNewsTitle: focusTitle,
         theme: themeOverride || (document.body.classList.contains("dark-mode") ? "dark" : "light"),
         data: {
           news: newsList,
           dashboard: dashObj,
-          courses: state.courses,
-          challenges: state.challenges,
+          courses: coursesList,
+          challenges: challengesList,
           memberships: state.memberships,
           studios: state.studios,
           plans: state.plans
@@ -926,9 +1647,10 @@
       if (old) old.remove();
       const detail = document.createElement("div");
       detail.className = "ac-pv-detail-backdrop";
+      const imgSrc = getDisplayMediaSrc(item.imageUrl);
       detail.innerHTML = `
         <div class="ac-pv-detail-card" role="dialog" aria-label="Geöffneter Banner">
-          ${item.imageUrl ? `<img class="ac-pv-detail-img" src="${esc(item.imageUrl)}" alt="${esc(item.title)}">` : ""}
+          ${item.imageUrl ? `<img class="ac-pv-detail-img" style="height:180px;border-radius:16px 16px 0 0;" src="${esc(imgSrc)}" data-cloud-src="${esc(item.imageUrl)}" alt="${esc(item.title)}">` : ""}
           <div class="ac-pv-detail-content">
             <div class="ac-pv-detail-head">
               <div>
@@ -937,10 +1659,17 @@
               </div>
               <button type="button" class="ac-pv-detail-close" aria-label="Banner schließen">×</button>
             </div>
+            ${item.aboLabel ? `
+              <div class="ac-and-abo-row">
+                <span>${esc(item.aboLabel)}</span>
+                <span class="ac-and-abo-pill">Abo-Switch · Aktiv</span>
+              </div>
+            ` : ""}
             ${item.priceText ? `
-              <div style="font-size:20px;font-weight:900;color:#dc2626;">${esc(item.priceText)}</div>
+              <div style="font-size:20px;font-weight:900;color:#FF0000;">${esc(item.priceText)}</div>
               <div style="font-size:12px;opacity:0.75;margin-top:-6px;">${esc(item.priceSub || "")}</div>
             ` : ""}
+            ${item.metaLeft && item.isChallengeCard ? `<div style="font-size:12.5px;font-weight:700;opacity:0.85;">${esc(item.metaLeft)}</div>` : ""}
             ${item.text ? `<p class="ac-pv-detail-body">${esc(item.text)}</p>` : ""}
             ${item.facts && item.facts.length ? `
               <div class="ac-pv-detail-facts">
@@ -958,179 +1687,628 @@
       detail.querySelector(".ac-pv-detail-close")?.addEventListener("click", closeDetail);
       detail.querySelector(".ac-pv-detail-close-btn")?.addEventListener("click", closeDetail);
       canvasEl.appendChild(detail);
+      hydrateCanvasMedia(detail);
     }
 
-    // 1:1 Android FitnessKindV6 Screen-Vorschau (activity_profile.xml + fragment_home.xml + layout_navigation_bar.xml)
-    // KEINE App-Emulation: Navigation, Profil, Check-In & App-Buttons sind gesperrt – NUR die Banner sind sichtbar & öffnen sich bei Klick!
+    // 1:1 Android FitnessKindV6 Screen-Vorschau (exakt nach FitnessKindV6/README.md:
+    // activity_profile.xml + layout_navigation_bar.xml + 4 Haupt-Fragmente + Sub-Screens)
     function renderAndroid1to1Screen(canvasEl, opts) {
       if (!canvasEl) return;
-      const cat = (opts && opts.category) || state.activeCat;
+      const requestedCat = (opts && opts.category) || state.activeCat;
+      const activeScreen = (opts && opts.screenOverride)
+        || (opts && opts.category ? null : androidScreenOverride)
+        || (requestedCat === "dashboard" ? (dashboardFocusScreen || "home") : (requestedCat === "news" ? "home" : requestedCat));
+
       const isDark = (opts && typeof opts.isDark === "boolean")
         ? opts.isDark
         : document.body.classList.contains("dark-mode");
-
-      const sMeta = CAT_SCREEN_META[cat] || CAT_SCREEN_META.news;
-      const banners = collectPreviewBanners(cat);
 
       const pickActive = !!previewPickMode && !(opts && opts.disablePick);
       canvasEl.classList.toggle("is-dark", isDark);
       canvasEl.classList.toggle("is-pick-mode", pickActive);
       canvasEl.classList.remove("is-wide-grid");
 
-      const bottomNavHtml = `
-        <div class="ac-and-bottomnav" aria-hidden="true">
-          <div class="ac-and-bnav-item${sMeta.nav === "home" ? " is-active" : ""}" data-pick-cat="news" data-pick-lbl="Home-Banner & News">
-            <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-            <span>Home</span>
-          </div>
-          <div class="ac-and-bnav-item${sMeta.nav === "training" ? " is-active" : ""}" data-pick-cat="plans" data-pick-lbl="Trainingspläne">
-            <svg viewBox="0 0 24 24"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
-            <span>Training</span>
-          </div>
-          <div class="ac-and-bnav-item" data-pick-cat="dashboard" data-pick-lbl="Community-Hinweis & In-App-Banner">
-            <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
-            <span>Community</span>
-          </div>
-          <div class="ac-and-bnav-item" data-pick-cat="dashboard" data-pick-lbl="Tipp & In-App-Banner">
-            <svg viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
-            <span>Crownbot</span>
-          </div>
+      const activeNav = (activeScreen === "training_home" || activeScreen === "courses" || activeScreen === "challenges" || activeScreen === "plans")
+        ? "training"
+        : (activeScreen === "community" ? "community" : (activeScreen === "crownbot" ? "crownbot" : "home"));
+
+      const activePhoneKey = (opts && opts.phoneKey) || previewPhoneKey;
+      const phoneTools = global.FKContentEditorTools;
+      const phoneSpec = (phoneTools && phoneTools.getPhoneSize)
+        ? phoneTools.getPhoneSize(activePhoneKey)
+        : { inch: '6.1"', w: 390, h: 844 };
+
+      const statusBarHtml = `
+        <div class="ac-pv-and-status">
+          <span>09:41</span>
+          <span>FitnessKindV6 · ${esc(phoneSpec.inch)} (${phoneSpec.w}×${phoneSpec.h} dp)</span>
         </div>
       `;
 
-      // HOME SCREEN (1:1 activity_profile.xml + fragment_home.xml mit cardTip Dashboard-Rotator)
-      if (cat === "news" || cat === "dashboard") {
-        const slides = banners.length ? banners.slice() : [];
-        if (!slides.length) {
-          slides.push({
-            id: "tip_fallback",
-            badge: "Home · Tagestipp",
-            badgeClass: "is-amber",
-            bg: "#2D1E05",
-            imageUrl: state.dashboard.homeHeroBannerActive ? (state.dashboard.homeHeroBannerUrl || "") : "",
-            title: state.dashboard.tipOfTheDayTitle || "🔥 Tipp des Tages",
-            text: state.dashboard.tipOfTheDayContent || "0.5L Wasser vor jeder Mahlzeit!",
-            metaLeft: "Home-Dashboard",
-            facts: ["Standardkarte aus HomeFragment.kt"]
+      const d = readLiveDashboardDraft();
+      const bsMode = isBannerStudioActive() && !(opts && opts.disablePick);
+
+      const bsSlotClass = slotKey => {
+        if (!bsMode) return "";
+        const sel = bannerDraft.selectedSlots.has(slotKey);
+        const st = getBannerSlotStatus(slotKey);
+        return " ac-and-bs-slot" + (sel ? " is-bs-selected" : (st.status === "empty" ? " is-bs-empty-slot" : ""));
+      };
+      const bsBadgeHtml = slotKey => {
+        if (!bsMode) return "";
+        const sel = bannerDraft.selectedSlots.has(slotKey);
+        if (sel) return `<span class="ac-and-bs-badge is-selected">✓ Ausgewählt</span>`;
+        const st = getBannerSlotStatus(slotKey);
+        if (st.status === "empty") return `<span class="ac-and-bs-badge is-empty">LEER · Klick</span>`;
+        return `<span class="ac-and-bs-badge is-occupied">Belegt · Klick</span>`;
+      };
+
+      const topHotbarActive = !!(d.topHotbarBannerActive && d.topHotbarBannerUrl);
+      const topHotbarImgSrc = topHotbarActive ? getDisplayMediaSrc(d.topHotbarBannerUrl) : "";
+
+      const topHotbarHtml = `
+        <div class="ac-and-hotbar">
+          <span class="ac-and-icon-btn" aria-hidden="true">☰</span>
+          <div class="ac-and-tophotbar-banner${bsSlotClass("top_hotbar")}" id="acAndTopHotbarBanner" ${bsMode ? `data-bs-toggle-slot="top_hotbar"` : `data-pick-cat="dashboard" data-pick-focus="home" data-pick-field="acTopHotbarUrl" data-pick-lbl="Obere Taskleiste (Top Hotbar Banner)"`}>
+            ${topHotbarActive
+              ? `<img src="${esc(topHotbarImgSrc)}" data-cloud-src="${esc(d.topHotbarBannerUrl)}" style="${cropImgStyle(d.topHotbarBannerCrop)}" alt="Top Hotbar Banner">`
+              : `<span class="ac-and-tophotbar-placeholder">Top-Hotbar-Banner (44dp · Leer)</span>`}
+            ${bsBadgeHtml("top_hotbar")}
+          </div>
+          <span class="ac-and-icon-btn" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          </span>
+        </div>
+      `;
+
+      const bottomNavHtml = `
+        <div class="ac-and-bottomnav">
+          <button type="button" class="ac-and-bnav-item${activeNav === "home" ? " is-active" : ""}" data-nav-screen="home">
+            <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <span>Home</span>
+          </button>
+          <button type="button" class="ac-and-bnav-item${activeNav === "training" ? " is-active" : ""}" data-nav-screen="training_home">
+            <svg viewBox="0 0 24 24"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z"/></svg>
+            <span>Training</span>
+          </button>
+          <button type="button" class="ac-and-bnav-item${activeNav === "community" ? " is-active" : ""}" data-nav-screen="community">
+            <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+            <span>Community</span>
+          </button>
+          <button type="button" class="ac-and-bnav-item${activeNav === "crownbot" ? " is-active" : ""}" data-nav-screen="crownbot">
+            <svg viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+            <span>Crownbot</span>
+          </button>
+        </div>
+      `;
+
+      const wireCommonInteractions = () => {
+        hydrateCanvasMedia(canvasEl);
+
+        // 0. Im Banner-Studio-Modus: Direkte Mehrfach-Auswahl der Banner-Plätze direkt in der 1:1 Vorschau!
+        if (bsMode) {
+          canvasEl.querySelectorAll("[data-bs-toggle-slot]").forEach(el => {
+            el.addEventListener("click", ev => {
+              if (ev.target && ev.target.closest && ev.target.closest("[data-rot], [data-rot-idx], #acAndStartupReplay")) return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              toggleBannerSlotTarget(el.getAttribute("data-bs-toggle-slot"), false);
+            });
+          });
+          canvasEl.querySelectorAll("[data-bs-toggle-course]").forEach(el => {
+            el.addEventListener("click", ev => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              toggleCourseBannerTarget(el.getAttribute("data-bs-toggle-course"));
+            });
+          });
+          canvasEl.querySelectorAll("[data-bs-toggle-challenge]").forEach(el => {
+            el.addEventListener("click", ev => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              toggleChallengeBannerTarget(el.getAttribute("data-bs-toggle-challenge"));
+            });
           });
         }
-        if (androidRotatorIdx >= slides.length || androidRotatorIdx < 0) androidRotatorIdx = 0;
-        const activeSlide = slides[androidRotatorIdx];
-        const cardPickCat = (activeSlide.id === "tip" || activeSlide.id === "tip_fallback" || activeSlide.id === "hero" || activeSlide.id === "tr" || activeSlide.id === "com" || activeSlide.id === "vou") ? "dashboard" : "news";
 
-        canvasEl.innerHTML = `
-          <div class="ac-pv-and-status">
-            <span>09:41</span>
-            <span>FitnessKindV6 · Android · 5G</span>
-          </div>
-          <div class="ac-and-hotbar" aria-hidden="true">
-            <span class="ac-and-icon-btn">☰</span>
-            <span class="ac-and-logo-box">FK</span>
-            <span class="ac-and-icon-btn">👤</span>
-          </div>
-          <div class="ac-and-home-fixed">
-            <div class="ac-and-greeting">Guten Tag, Sportler</div>
-            <span class="ac-and-member-pill" data-pick-cat="memberships" data-pick-lbl="Preise & Verträge">MITGLIED</span>
-            <div class="ac-and-avatar-stage">
-              <span class="ac-and-float-btn is-bell">🔔</span>
-              <span class="ac-and-float-btn is-bitme">◎</span>
-              <span class="ac-and-float-btn is-checkin">●</span>
-              <div class="ac-and-avatar-circle">
-                <svg viewBox="0 0 24 24" width="60" height="60" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-              </div>
-            </div>
-            <div class="ac-and-home-row">
-              <div class="ac-and-since-card" data-pick-cat="memberships" data-pick-lbl="Preise & Verträge">
-                <span style="opacity:0.7;font-size:11px;">Mitglied seit:</span>
-                <strong>12. Dezember 2026</strong>
-              </div>
-              <div class="ac-and-btn-stack">
-                <div class="ac-and-std-btn" data-pick-cat="challenges" data-pick-lbl="Wettkämpfe & Challenges">Steckbrief</div>
-                <div class="ac-and-std-btn" data-pick-cat="studios" data-pick-lbl="Studios & Auslastung">Studios</div>
-              </div>
-            </div>
-          </div>
-          <div class="ac-pv-body" style="padding:14px 16px;">
-            <div class="ac-and-cardtip" id="acAndCardTip" data-pick-cat="${cardPickCat}" data-pick-id="${esc(activeSlide.id || "")}" data-pick-lbl="${cardPickCat === "dashboard" ? "Tipp & In-App-Banner" : "Home-Banner & News"}" style="background:${esc(activeSlide.bg || "#1A1A1A")};">
-              ${activeSlide.imageUrl ? `<img class="ac-and-cardtip-bg" src="${esc(activeSlide.imageUrl)}" alt="${esc(activeSlide.title)}"><div class="ac-and-cardtip-scrim"></div>` : ""}
-              <div class="ac-and-cardtip-body">
-                <span class="ac-pv-badge ${esc(activeSlide.badgeClass || "")}">${esc(activeSlide.badge || "News-Banner")}</span>
-                <h4 class="ac-and-cardtip-title">${esc(activeSlide.title)}</h4>
-                <p class="ac-and-cardtip-text">${esc(activeSlide.text || "")}</p>
-              </div>
-              <div class="ac-and-cardtip-footer">
-                <button type="button" class="ac-and-rot-btn" data-rot="-1" aria-label="Vorheriger Banner">‹</button>
-                <span>${pickActive ? "🎯 Anklicken → im Editor öffnen" : esc(activeSlide.title) + " · Antippen zum Öffnen"}</span>
-                <button type="button" class="ac-and-rot-btn" data-rot="1" aria-label="Nächster Banner">›</button>
-              </div>
-            </div>
-            ${slides.length > 1 ? `
-              <div class="ac-and-rot-dots">
-                ${slides.map((_, i) => `<span class="${i === androidRotatorIdx ? "active" : ""}"></span>`).join("")}
-              </div>
-            ` : ""}
-          </div>
-          ${bottomNavHtml}
-        `;
+        // 1. Navigation innerhalb der mobilen Vorschau (Bottom-Nav & Segmented-Buttons) bleibt IMMER nutzbar
+        canvasEl.querySelectorAll("[data-nav-screen]").forEach(btn => {
+          btn.addEventListener("click", ev => {
+            if (!bsMode && pickActive && btn.hasAttribute("data-pick-cat") && !btn.classList.contains("ac-and-bnav-item") && !btn.closest(".ac-and-seg")) {
+              return;
+            }
+            ev.stopPropagation();
+            const targetScreen = btn.getAttribute("data-nav-screen");
+            if (!targetScreen) return;
+            if (opts && typeof opts.onScreenChange === "function") {
+              opts.onScreenChange(targetScreen);
+            } else {
+              androidScreenOverride = targetScreen;
+              renderAndroid1to1Screen(canvasEl, Object.assign({}, opts, { screenOverride: targetScreen }));
+              renderPreviewScreenBar();
+            }
+            if (!bsMode && pickActive && btn.closest(".ac-and-seg") && btn.hasAttribute("data-pick-cat")) {
+              jumpToPickedArea(btn.getAttribute("data-pick-cat"), "", btn.getAttribute("data-pick-lbl") || "");
+            }
+          });
+        });
 
+        // 2. 2-Wege-Direkt-Klick auf Inhaltselemente (wenn nicht im Banner-Studio-Multi-Select)
         if (pickActive) {
           canvasEl.querySelectorAll("[data-pick-cat]").forEach(el => {
+            if (el.closest(".ac-and-seg") || el.hasAttribute("data-bs-toggle-slot") || el.hasAttribute("data-bs-toggle-course") || el.hasAttribute("data-bs-toggle-challenge")) return;
+            if (bsMode && el.hasAttribute("data-nav-screen")) return;
             el.addEventListener("click", ev => {
+              if (ev.target && ev.target.closest && ev.target.closest("[data-rot], [data-rot-idx]")) return;
               ev.preventDefault();
               ev.stopPropagation();
               jumpToPickedArea(
                 el.getAttribute("data-pick-cat"),
                 el.getAttribute("data-pick-id") || "",
-                el.getAttribute("data-pick-lbl") || ""
+                el.getAttribute("data-pick-lbl") || "",
+                "",
+                el.getAttribute("data-pick-focus") || "",
+                el.getAttribute("data-pick-field") || ""
               );
             });
           });
-          return;
         }
+      };
 
-        const cardTip = canvasEl.querySelector("#acAndCardTip");
-        cardTip?.addEventListener("click", ev => {
-          const rotBtn = ev.target && ev.target.closest ? ev.target.closest("[data-rot]") : null;
-          if (rotBtn) {
+      // ============================================================
+      // 0a) LOGIN-SCREEN (1:1 activity_login.xml + #cardLoginBanner 140dp)
+      // ============================================================
+      if (activeScreen === "login") {
+        const loginBanActive = !!(d.loginBannerActive && d.loginBannerUrl);
+        const loginImgSrc = loginBanActive ? getDisplayMediaSrc(d.loginBannerUrl) : "";
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          <div class="ac-and-hotbar" aria-hidden="true">
+            <span class="ac-and-icon-btn">☰</span>
+            <span style="font-size:18px;font-weight:800;color:var(--fk-text-primary);">FitnessKind</span>
+            <span class="ac-and-icon-btn"></span>
+          </div>
+          <div class="ac-and-login-wrap">
+            <div class="ac-and-login-version">App Version: Beta 6.0</div>
+            <div class="ac-and-login-banner${bsSlotClass("login")}" id="acAndLoginBanner" ${bsMode ? `data-bs-toggle-slot="login"` : `data-pick-cat="dashboard" data-pick-focus="login" data-pick-field="acLoginBanUrl" data-pick-lbl="Login-Screen Banner"`}>
+              ${loginBanActive
+                ? `<img src="${esc(loginImgSrc)}" data-cloud-src="${esc(d.loginBannerUrl)}" style="${cropImgStyle(d.loginBannerCrop)}" alt="Login Screen Banner">`
+                : `<span class="ac-and-tophotbar-placeholder">Login-Screen Banner (140dp · Leer)</span>`}
+              ${bsBadgeHtml("login")}
+            </div>
+            <div class="ac-and-login-grid-wrap" aria-hidden="true">
+              <div class="ac-and-login-grid">
+                <div class="ac-and-login-tile">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="#FF0000"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                  <strong>Anmelden</strong>
+                </div>
+                <div class="ac-and-login-tile">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="#888888"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+                  <strong>Als Gast<br>fortfahren</strong>
+                  <small>eingeschränkte Funktionen</small>
+                </div>
+                <div class="ac-and-login-tile">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="#888888"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                  <strong>Registrieren</strong>
+                  <small>Geeignet für Probetrainings</small>
+                </div>
+                <div class="ac-and-login-tile">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="#888888"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                  <strong>Mitglied werden</strong>
+                  <small>Werde jetzt Teil der King Family</small>
+                </div>
+              </div>
+              <div class="ac-and-login-giveaway">
+                <span style="font-size:22px;">🎁</span>
+                <span>GEWINNSPIEL</span>
+              </div>
+            </div>
+            <div class="ac-and-login-bottom" aria-hidden="true">Hilfe &amp; Informationen</div>
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        canvasEl.querySelector("#acAndLoginBanner")?.addEventListener((pickActive || bsMode) ? "dblclick" : "click", () => {
+          openBannerDetailOverlay(canvasEl, {
+            badge: "Login-Screen Banner",
+            badgeClass: "is-red",
+            imageUrl: d.loginBannerUrl,
+            title: "Login-Screen Banner (#cardLoginBanner)",
+            text: "Wird in LoginActivity (140dp Höhe, 16dp Radius, 2dp roter Rand) direkt unter der App-Version-Pille angezeigt.",
+            facts: ["Feld: loginBannerUrl", "Aktiv: " + (d.loginBannerActive ? "Ja" : "Nein")]
+          });
+        });
+        return;
+      }
+
+      // ============================================================
+      // 0b) APP-NEUSTART / STARTUP-EFFEKT (1:1 activity_main.xml #startupRoot)
+      // ============================================================
+      if (activeScreen === "startup") {
+        const stActive = !!(d.startupBannerActive && d.startupBannerUrl);
+        const stImgSrc = stActive ? getDisplayMediaSrc(d.startupBannerUrl) : "";
+        const durMs = Math.max(800, Math.min(5000, Math.round(Number(d.startupDurationMs || 1500))));
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          <div class="ac-and-startup-root${bsSlotClass("startup")}" id="acAndStartupRoot" ${bsMode ? `data-bs-toggle-slot="startup"` : `data-pick-cat="dashboard" data-pick-focus="startup" data-pick-field="acStartupBanUrl" data-pick-lbl="App-Neustart / Startup-Banner"`}>
+            ${stActive
+              ? `<img class="ac-and-startup-img" id="acAndStartupImg" src="${esc(stImgSrc)}" data-cloud-src="${esc(d.startupBannerUrl)}" style="${cropImgStyle(d.startupBannerCrop)}" alt="App Startup Banner">`
+              : `<div class="ac-and-startup-empty"><strong>App-Neustart / Startup-Effekt (Leer)</strong><br>Vollbild auf #000000 mit 300ms Fade-In.<br>Klicke hier, um diesen Platz auszuwählen!</div>`}
+            ${bsBadgeHtml("startup")}
+            <div class="ac-and-startup-hud">
+              <span>⚡ Startup-Effekt · ${durMs} ms (300ms Fade-In)</span>
+              <button type="button" class="ac-and-startup-replay" id="acAndStartupReplay">▶ Replay</button>
+            </div>
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        canvasEl.querySelector("#acAndStartupReplay")?.addEventListener("click", ev => {
+          ev.stopPropagation();
+          const img = canvasEl.querySelector("#acAndStartupImg");
+          if (img) {
+            img.style.animation = "none";
+            void img.offsetWidth;
+            img.style.animation = "fkStartupFadeIn 300ms ease-out forwards";
+          }
+        });
+        return;
+      }
+
+      // ============================================================
+      // 1) FRAGMENT 0: HOME (1:1 activity_profile.xml + fragment_home.xml)
+      // ============================================================
+      if (activeScreen === "home") {
+        const slides = buildAndroidHomeRotatorSlides(requestedCat === "news");
+        if (androidRotatorIdx >= slides.length || androidRotatorIdx < 0) androidRotatorIdx = 0;
+        const activeSlide = slides[androidRotatorIdx];
+        const slideImgSrc = getDisplayMediaSrc(activeSlide.imageUrl);
+        const heroActive = !!(d.homeHeroBannerActive && d.homeHeroBannerUrl);
+        const heroImgSrc = heroActive ? getDisplayMediaSrc(d.homeHeroBannerUrl) : "";
+        const rotSec = Math.max(3, Math.min(60, Number(d.rotatorIntervalSec || 8)));
+
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          ${topHotbarHtml}
+          <div class="ac-and-home-fixed">
+            <div class="ac-and-greeting-row">
+              <div class="ac-and-greeting">Guten Tag, Sportler</div>
+              <span class="ac-and-verified" title="Verifiziert">✓</span>
+            </div>
+            <span class="ac-and-member-pill" data-pick-cat="memberships" data-pick-lbl="Preise & Verträge">MITGLIED</span>
+            <div class="ac-and-avatar-stage">
+              <div class="ac-and-avatar-circle">
+                <svg viewBox="0 0 24 24" width="60" height="60" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+              </div>
+              <span class="ac-and-bitme-btn" title="BitMe 3D">
+                <svg viewBox="0 0 24 24"><path d="M7.52 21.48A10.487 10.487 0 0 1 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32zm.89-6.52c-.19 0-.37-.03-.52-.08a1.07 1.07 0 0 1-.4-.24c-.11-.1-.2-.22-.26-.37-.06-.14-.09-.3-.09-.47h-1.3c0 .36.07.68.21.95.14.27.33.5.56.69.24.18.51.32.82.41.3.1.62.15.96.15.37 0 .72-.05 1.03-.15.32-.1.6-.25.83-.44s.42-.43.55-.72c.13-.29.2-.61.2-.97 0-.19-.02-.38-.07-.56a1.67 1.67 0 0 0-.23-.51c-.1-.16-.24-.3-.4-.43-.17-.13-.37-.23-.61-.31.2-.09.37-.2.52-.33.15-.13.27-.27.37-.42.1-.15.17-.3.22-.46.05-.16.07-.32.07-.48 0-.36-.06-.68-.18-.96a1.93 1.93 0 0 0-.51-.69 2.38 2.38 0 0 0-.79-.42c-.3-.1-.64-.14-1.01-.14-.32 0-.62.05-.91.15s-.55.23-.78.41c-.23.18-.41.4-.55.66-.13.26-.2.55-.2.88h1.3c0-.17.03-.32.09-.45s.14-.25.24-.35c.1-.1.22-.18.35-.23.14-.05.29-.08.45-.08.35 0 .62.09.82.28.2.19.3.45.3.78 0 .34-.1.61-.31.81-.2.2-.5.3-.88.3h-.74v1.04h.74c.43 0 .76.1.99.31.23.21.35.51.35.91 0 .37-.11.66-.32.87-.21.21-.51.32-.91.32zM12 0l-.66.03 3.81 3.81 1.33-1.33c3.27 1.55 5.61 4.72 5.96 8.48h1.5C23.44 4.84 18.29 0 12 0z"/></svg>
+              </span>
+            </div>
+            <div class="ac-and-home-row">
+              <div class="ac-and-home-left-col">
+                <div class="ac-and-quick-icons">
+                  <span class="ac-and-checkin-btn" title="Check-In">
+                    <svg viewBox="0 0 24 24"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zm8-2v8h8V3h-8zm6 6h-4V5h4v4zM3 21h8v-8H3v8zm2-6h4v4H5v-4zm13 2h-2v2h2v2h-4v-4h2v-2h-2v-2h4v4zm2-4h-2v2h2v-2zm0 6h-2v2h2v-2z"/></svg>
+                  </span>
+                  <span class="ac-and-notif-btn" title="Benachrichtigungen">
+                    <svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                  </span>
+                </div>
+                <div class="ac-and-since-card" data-pick-cat="memberships" data-pick-lbl="Preise & Verträge">
+                  <span style="opacity:0.7;font-size:11px;">Mitglied seit:</span>
+                  <strong>12.12.2026</strong>
+                </div>
+              </div>
+              <div class="ac-and-btn-stack">
+                <div class="ac-and-std-btn" data-pick-cat="challenges" data-pick-lbl="Wettkämpfe & Challenges">Steckbrief</div>
+                <div class="ac-and-std-btn" data-nav-screen="studios" data-pick-cat="studios" data-pick-lbl="Studios & Auslastung">Studios</div>
+              </div>
+            </div>
+          </div>
+          <div class="ac-pv-body" style="padding:16px;">
+            ${heroActive ? `
+              <div class="ac-and-hero-banner${bsSlotClass("home_hero")}" id="acAndHeroBanner" ${bsMode ? `data-bs-toggle-slot="home_hero"` : `data-pick-cat="dashboard" data-pick-focus="home" data-pick-field="acHomeHeroUrl" data-pick-lbl="Home Hero-Banner"`}>
+                <img src="${esc(heroImgSrc)}" data-cloud-src="${esc(d.homeHeroBannerUrl)}" style="${cropImgStyle(d.homeHeroBannerCrop)}" alt="Home Hero Banner">
+                <span class="ac-and-hero-pill">Cloud Hero-Banner · 150dp</span>
+                ${bsBadgeHtml("home_hero")}
+              </div>
+            ` : (bsMode ? `
+              <div class="ac-and-empty-hero-placeholder${bsSlotClass("home_hero")}" id="acAndHeroBanner" data-bs-toggle-slot="home_hero">
+                <strong>🏠 Home Hero-Banner (150dp)</strong>
+                <span style="font-size:11px;">${bannerDraft.selectedSlots.has("home_hero") ? "✓ Ausgewählt – lade links ein Bild/GIF hoch" : "LEER · Anklicken zum Platzieren"}</span>
+                ${bsBadgeHtml("home_hero")}
+              </div>
+            ` : "")}
+            <div class="ac-and-cardtip${bsSlotClass("home_rotator")}" id="acAndCardTip" ${bsMode ? `data-bs-toggle-slot="home_rotator"` : `data-pick-cat="${esc(activeSlide.pickCat || "news")}" data-pick-id="${esc(activeSlide.id || "")}" data-pick-focus="home" data-pick-field="${activeSlide.pickCat === "dashboard" ? "acTipTitle" : "acNewsTitle"}" data-pick-lbl="${activeSlide.pickCat === "dashboard" ? "Tipp & In-App-Banner" : "Home-Banner & News"}"`} style="background:${esc(activeSlide.bg || "#1A1A1A")};">
+              ${activeSlide.imageUrl ? `<img class="ac-and-cardtip-bg" src="${esc(slideImgSrc)}" data-cloud-src="${esc(activeSlide.imageUrl)}" style="${cropImgStyle(activeSlide.bannerCrop)}" alt="${esc(activeSlide.title)}">` : ""}
+              <div class="ac-and-cardtip-scrim"></div>
+              ${bsBadgeHtml("home_rotator")}
+              <div class="ac-and-cardtip-body">
+                <h4 class="ac-and-cardtip-title">${esc(activeSlide.title)}</h4>
+                <p class="ac-and-cardtip-text">${esc(activeSlide.text || "")}</p>
+              </div>
+              <div class="ac-and-cardtip-footer">
+                <button type="button" class="ac-and-rot-btn" data-rot="-1" aria-label="Vorheriger Banner">‹</button>
+                <span class="ac-and-cardtip-footer-label">${esc(activeSlide.footerLabel || activeSlide.title)}</span>
+                <button type="button" class="ac-and-rot-btn" data-rot="1" aria-label="Nächster Banner">›</button>
+              </div>
+            </div>
+            <div class="ac-and-progress-bar" title="Rotator-Fortschritt (${rotSec} Sek.)">
+              <div class="ac-and-progress-fill" style="--fk-rot-dur:${rotSec}s;"></div>
+            </div>
+            <div class="ac-and-rot-meta">
+              <div class="ac-and-rot-dots">
+                ${slides.map((_, i) => `<span class="${i === androidRotatorIdx ? "active" : ""}" data-rot-idx="${i}"></span>`).join("")}
+              </div>
+              <span>${androidRotatorIdx + 1}/${slides.length} · ${rotSec}s</span>
+            </div>
+          </div>
+          ${bottomNavHtml}
+        `;
+
+        wireCommonInteractions();
+
+        // Rotator-Pfeile & -Dots funktionieren in JEDEM Modus (auch bei aktivem 2-Wege-Klick!)
+        canvasEl.querySelectorAll("[data-rot-idx]").forEach(dot => {
+          dot.addEventListener("click", ev => {
+            ev.stopPropagation();
+            androidRotatorIdx = Number(dot.getAttribute("data-rot-idx")) || 0;
+            renderAndroid1to1Screen(canvasEl, opts);
+          });
+        });
+
+        canvasEl.querySelectorAll("[data-rot]").forEach(rotBtn => {
+          rotBtn.addEventListener("click", ev => {
             ev.stopPropagation();
             const dir = Number(rotBtn.getAttribute("data-rot")) || 1;
             androidRotatorIdx = (androidRotatorIdx + dir + slides.length) % slides.length;
             renderAndroid1to1Screen(canvasEl, opts);
-            return;
-          }
+          });
+        });
+
+        const openHeroDetail = () => openBannerDetailOverlay(canvasEl, {
+          badge: "Home Hero-Banner",
+          badgeClass: "is-red",
+          imageUrl: d.homeHeroBannerUrl,
+          title: "Home Hero-Banner",
+          text: "Aktiv in HomeFragment (#cardHomeHeroBanner, 150dp Höhe, 2dp roter Rahmen).",
+          facts: ["Dokument: admin_config/global_dashboard", "homeHeroBannerActive: true"]
+        });
+        canvasEl.querySelector("#acAndHeroBanner")?.addEventListener((pickActive || bsMode) ? "dblclick" : "click", openHeroDetail);
+
+        canvasEl.querySelector("#acAndCardTip")?.addEventListener((pickActive || bsMode) ? "dblclick" : "click", ev => {
+          if (ev.target && ev.target.closest && ev.target.closest("[data-rot]")) return;
           openBannerDetailOverlay(canvasEl, activeSlide);
         });
         return;
       }
 
-      // SUB-SCREENS (1:1 Android Activity-Header + Banner-Karten – nur Banner anklickbar zum Öffnen)
+      // ============================================================
+      // 2) FRAGMENT 1: TRAINING (1:1 fragment_training.xml)
+      // ============================================================
+      if (activeScreen === "training_home") {
+        const trActive = !!(d.trainingBannerActive && (d.trainingBannerUrl || d.trainingBannerText));
+        const trImgSrc = d.trainingBannerUrl ? getDisplayMediaSrc(d.trainingBannerUrl) : "";
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          ${topHotbarHtml}
+          <h3 class="ac-and-frag-title">Dein Training</h3>
+          <div class="ac-pv-body" style="padding:16px;">
+            ${trActive ? `
+              <div class="ac-and-training-banner${bsSlotClass("training")}" id="acAndTrainBan" ${bsMode ? `data-bs-toggle-slot="training"` : `data-pick-cat="dashboard" data-pick-focus="training_home" data-pick-field="acTrainBanTxt" data-pick-lbl="Training-Banner"`}>
+                ${d.trainingBannerUrl ? `<img src="${esc(trImgSrc)}" data-cloud-src="${esc(d.trainingBannerUrl)}" style="${cropImgStyle(d.trainingBannerCrop)}" alt="Training Banner">` : ""}
+                ${d.trainingBannerText ? `<div class="ac-and-training-banner-txt">${esc(d.trainingBannerText)}</div>` : ""}
+                ${bsBadgeHtml("training")}
+              </div>
+            ` : (bsMode ? `
+              <div class="ac-and-empty-train-placeholder${bsSlotClass("training")}" id="acAndTrainBan" data-bs-toggle-slot="training">
+                <strong>🏋️ Training-Bereich Banner (140dp)</strong>
+                <span style="font-size:11px;">${bannerDraft.selectedSlots.has("training") ? "✓ Ausgewählt – lade links ein Bild/GIF hoch" : "LEER · Anklicken zum Platzieren"}</span>
+                ${bsBadgeHtml("training")}
+              </div>
+            ` : "")}
+            <div class="ac-and-tile-grid">
+              <button type="button" class="ac-and-tile" data-nav-screen="plans" data-pick-cat="plans" data-pick-lbl="Trainingspläne">
+                <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+                <span class="ac-and-tile-lbl">Trainingspläne</span>
+              </button>
+              <button type="button" class="ac-and-tile" data-nav-screen="courses" data-pick-cat="courses" data-pick-lbl="Wettkämpfe & Kurse">
+                <svg viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                <span class="ac-and-tile-lbl">Wettkämpfe<br>und Kurse</span>
+              </button>
+              <button type="button" class="ac-and-tile" data-pick-cat="plans" data-pick-lbl="Workout-Historie">
+                <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+                <span class="ac-and-tile-lbl">Historie</span>
+              </button>
+              <button type="button" class="ac-and-tile" data-pick-cat="dashboard" data-pick-lbl="Vitalwerte">
+                <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                <span class="ac-and-tile-lbl">Vitalwerte</span>
+              </button>
+            </div>
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        if (!pickActive) {
+          canvasEl.querySelector("#acAndTrainBan")?.addEventListener("click", () => {
+            openBannerDetailOverlay(canvasEl, {
+              badge: "Training-Banner",
+              badgeClass: "is-green",
+              imageUrl: d.trainingBannerUrl,
+              title: "Training-Banner",
+              text: d.trainingBannerText || "Aktiver Banner in TrainingFragment (#cardTrainingBanner, 140dp Höhe).",
+              facts: ["Dokument: admin_config/global_dashboard", "trainingBannerActive: true"]
+            });
+          });
+        }
+        return;
+      }
+
+      // ============================================================
+      // 3) FRAGMENT 2: COMMUNITY (1:1 fragment_community.xml)
+      // ============================================================
+      if (activeScreen === "community") {
+        const comActive = !!(d.communityNoticeActive && (d.communityNoticeTitle || d.communityNoticeText));
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          ${topHotbarHtml}
+          <h3 class="ac-and-frag-title">Community</h3>
+          <div class="ac-pv-body" style="padding:16px;">
+            ${comActive ? `
+              <div class="ac-and-comm-notice" id="acAndCommNotice" data-pick-cat="dashboard" data-pick-focus="community" data-pick-field="acCommTitle" data-pick-lbl="Community-Hinweis">
+                <h4>${esc(d.communityNoticeTitle || "Community-Hinweis")}</h4>
+                ${d.communityNoticeText ? `<p>${esc(d.communityNoticeText)}</p>` : ""}
+              </div>
+            ` : ""}
+            <div class="ac-and-search-bar" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+              <span>Nutzer suchen...</span>
+            </div>
+            <div class="ac-and-tile-grid">
+              <div class="ac-and-tile" data-pick-cat="dashboard" data-pick-lbl="Community">
+                <span class="ac-and-tile-badge">2</span>
+                <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                <span class="ac-and-tile-lbl">Freunde</span>
+              </div>
+              <div class="ac-and-tile" data-pick-cat="dashboard" data-pick-lbl="Community">
+                <span class="ac-and-tile-badge">1</span>
+                <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
+                <span class="ac-and-tile-lbl">Nachrichten</span>
+              </div>
+            </div>
+            <div class="ac-and-comm-map-row">
+              <div class="ac-and-tile" data-nav-screen="studios" data-pick-cat="studios" data-pick-lbl="Studios & Karte">
+                <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                <span class="ac-and-tile-lbl">Community Map</span>
+              </div>
+            </div>
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        if (!pickActive) {
+          canvasEl.querySelector("#acAndCommNotice")?.addEventListener("click", () => {
+            openBannerDetailOverlay(canvasEl, {
+              badge: "Community-Hinweis",
+              badgeClass: "is-red",
+              title: d.communityNoticeTitle || "Community-Hinweis",
+              text: d.communityNoticeText || "",
+              facts: ["Position: CommunityFragment (#cardCommunityNotice)", "communityNoticeActive: true"]
+            });
+          });
+        }
+        return;
+      }
+
+      // ============================================================
+      // 4) FRAGMENT 3: KI-COACH „CROWNBOT“ (1:1 fragment_ki_coach.xml)
+      // ============================================================
+      if (activeScreen === "crownbot") {
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          ${topHotbarHtml}
+          <div class="ac-and-ki-wrap">
+            <div class="ac-and-ki-header">
+              <div class="ac-and-ki-pill">Modell: Gemini 2.0 Flash</div>
+              <span class="ac-and-ki-del" aria-hidden="true">🗑</span>
+            </div>
+            <div class="ac-and-ki-welcome">
+              <h3>Hallo Sportler! Ich bin dein Crownbot.</h3>
+              <h4>Womit fangen wir an?</h4>
+              <div class="ac-and-ki-chip">🗓️ Trainingsplan erstellen</div>
+              <div class="ac-and-ki-chip">🎯 Ziele setzen</div>
+              <div class="ac-and-ki-chip">✨ Hilf mir, effizienter zu sein</div>
+              <div class="ac-and-ki-chip">📄 Etwas schreiben</div>
+              <div class="ac-and-ki-chip">🥗 Gib mir Ernährungs-Tipps</div>
+            </div>
+            <div class="ac-and-ki-input-area" aria-hidden="true">
+              <span class="ac-and-ki-circle">+</span>
+              <div class="ac-and-ki-field">Nachricht senden...</div>
+              <span class="ac-and-ki-circle">🎤</span>
+            </div>
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        return;
+      }
+
+      // ============================================================
+      // 5) VOUCHER ACTIVITY (1:1 activity_voucher.xml)
+      // ============================================================
+      if (activeScreen === "voucher") {
+        const vouActive = !!(d.voucherPromoActive && (d.voucherPromoTitle || d.voucherPromoCode || d.voucherPromoDesc));
+        canvasEl.innerHTML = `
+          ${statusBarHtml}
+          <div class="ac-and-subbar is-voucher" aria-hidden="true">
+            <span class="ac-and-icon-btn">←</span>
+            <span class="ac-and-subbar-title">Meine Gutscheine</span>
+            <span style="width:48px;"></span>
+          </div>
+          <div class="ac-and-voucher-tabs" aria-hidden="true">
+            <div class="ac-and-voucher-tab is-active">Gültig</div>
+            <div class="ac-and-voucher-tab">Abgelaufen</div>
+          </div>
+          <div class="ac-pv-body" style="padding:0 0 16px;">
+            ${vouActive ? `
+              <div class="ac-and-voucher-promo" id="acAndVoucherPromo" data-pick-cat="dashboard" data-pick-focus="voucher" data-pick-field="acVoucherTitle" data-pick-lbl="Gutschein-Aktion">
+                <h4>${esc(d.voucherPromoTitle || "Gutschein-Aktion")}</h4>
+                ${d.voucherPromoCode ? `<span class="ac-and-voucher-code">${esc(d.voucherPromoCode)}</span>` : ""}
+                ${d.voucherPromoDesc ? `<p>${esc(d.voucherPromoDesc)}</p>` : ""}
+              </div>
+            ` : `<div class="ac-pv-empty" style="margin:16px;">Gutschein-Aktion aktuell deaktiviert.<br>Aktiviere sie links unter „Tipp & In-App-Banner“.</div>`}
+          </div>
+          ${bottomNavHtml}
+        `;
+        wireCommonInteractions();
+        if (!pickActive) {
+          canvasEl.querySelector("#acAndVoucherPromo")?.addEventListener("click", () => {
+            openBannerDetailOverlay(canvasEl, {
+              badge: "Gutschein-Aktion",
+              badgeClass: "is-red",
+              title: d.voucherPromoTitle || "Gutschein-Aktion",
+              text: d.voucherPromoDesc || "",
+              facts: [
+                d.voucherPromoCode ? "Code: " + d.voucherPromoCode : "Ohne Code",
+                "Position: VoucherActivity (#cardVoucherPromo)"
+              ]
+            });
+          });
+        }
+        return;
+      }
+
+      // ============================================================
+      // 6) SUB-SCREENS: KURSE / WETTKÄMPFE / VERTRÄGE / STUDIOS / PLÄNE
+      // ============================================================
+      const banners = collectPreviewBanners(activeScreen);
       let subHeader = "";
-      if (cat === "courses" || cat === "challenges") {
+      if (activeScreen === "courses" || activeScreen === "challenges") {
         subHeader = `
           <div class="ac-and-subbar" aria-hidden="true">
             <span class="ac-and-icon-btn">←</span>
-            <span class="ac-and-subbar-title">Entdecken</span>
-            <span style="width:40px;"></span>
+            <span class="ac-and-subbar-title">Wettkämpfe &amp; Kurse</span>
+            <span style="width:48px;"></span>
           </div>
           <div class="ac-and-seg">
-            <span class="${cat === "courses" ? "is-active" : ""}" data-pick-cat="courses" data-pick-lbl="Kurse & Kurs-Banner">Kurse</span>
-            <span class="${cat === "challenges" ? "is-active" : ""}" data-pick-cat="challenges" data-pick-lbl="Wettkämpfe & Challenges">Wettkämpfe</span>
+            <button type="button" class="${activeScreen === "courses" ? "is-active" : ""}" data-nav-screen="courses" data-pick-cat="courses" data-pick-lbl="Kurse & Kurs-Banner">Kurse</button>
+            <button type="button" class="${activeScreen === "challenges" ? "is-active" : ""}" data-nav-screen="challenges" data-pick-cat="challenges" data-pick-lbl="Wettkämpfe & Challenges">Wettkämpfe</button>
           </div>
         `;
-      } else if (cat === "memberships") {
+      } else if (activeScreen === "memberships") {
         subHeader = `
           <div class="ac-and-subbar" aria-hidden="true">
             <span class="ac-and-icon-btn">☰</span>
-            <span class="ac-and-subbar-title">Schritt 1 / 10 · Vertrag</span>
+            <span class="ac-and-subbar-title">Mitglied werden</span>
             <span class="ac-and-subbar-right">Abbrechen</span>
           </div>
         `;
-      } else if (cat === "studios") {
+      } else if (activeScreen === "studios") {
         subHeader = `
           <div class="ac-and-subbar" aria-hidden="true">
             <span class="ac-and-icon-btn">←</span>
             <span class="ac-and-subbar-title">Studios</span>
-            <span style="width:40px;"></span>
+            <span style="width:48px;"></span>
           </div>
         `;
       } else {
@@ -1138,68 +2316,85 @@
           <div class="ac-and-subbar" aria-hidden="true">
             <span class="ac-and-icon-btn">←</span>
             <span class="ac-and-subbar-title">Trainingspläne</span>
-            <span style="width:40px;"></span>
+            <span style="width:48px;"></span>
           </div>
         `;
       }
 
       const cardsHtml = banners.length
         ? `<div class="ac-pv-grid">
-            ${banners.map((b, idx) => `
-              <button type="button" class="ac-pv-banner-card${b.isDraft ? " is-draft" : ""}" data-pv-open-idx="${idx}" data-pick-cat="${esc(cat)}" data-pick-id="${esc(b.id || "")}" data-pick-lbl="${esc(b.title || "")}" style="background:${esc(b.bg || "#1A1A1A")};">
-                ${b.imageUrl ? `<div class="ac-pv-banner-media"><img src="${esc(b.imageUrl)}" alt="${esc(b.title)}"></div>` : ""}
-                <div class="ac-pv-banner-body">
-                  <div class="ac-pv-banner-top-row">
-                    <span class="ac-pv-badge ${esc(b.badgeClass || "")}">${esc(b.badge || "Banner")}</span>
-                    ${b.isDraft ? `<span class="ac-pv-badge is-red">Live-Entwurf</span>` : ""}
-                  </div>
-                  <h4 class="ac-pv-banner-title">${esc(b.title)}</h4>
-                  ${b.priceText ? `
-                    <div class="ac-pv-price-row">
-                      <span class="ac-pv-price-main">${esc(b.priceText)}</span>
-                      <span class="ac-pv-price-sub">${esc(b.priceSub || "")}</span>
+            ${banners.map((b, idx) => {
+              const imgSrc = getDisplayMediaSrc(b.imageUrl);
+              // 1:1 item_challenge_banner.xml für Kurse & Wettkämpfe (160dp, 3dp #FF0000, 40dp #99000000 Bar)
+              if (activeScreen === "courses" || activeScreen === "challenges") {
+                const isCourse = activeScreen === "courses";
+                const slotGroup = isCourse ? "courses" : "challenges";
+                const isSelExtra = bsMode && (isCourse ? bannerDraft.selectedCourses.has(b.id) : bannerDraft.selectedChallenges.has(b.id));
+                const effImg = (isSelExtra && (bannerDraft.perSlotUrls[slotGroup] || bannerDraft.imageUrl)) ? (bannerDraft.perSlotUrls[slotGroup] || bannerDraft.imageUrl) : b.imageUrl;
+                const effCrop = (isSelExtra && bannerDraft.perSlotCrops[slotGroup]) ? bannerDraft.perSlotCrops[slotGroup] : b.bannerCrop;
+                const effImgSrc = getDisplayMediaSrc(effImg);
+                const extraAttr = bsMode
+                  ? (isCourse ? `data-bs-toggle-course="${esc(b.id || "")}"` : `data-bs-toggle-challenge="${esc(b.id || "")}"`)
+                  : `data-pick-cat="${esc(activeScreen)}" data-pick-id="${esc(b.id || "")}" data-pick-lbl="${esc(b.title || "")}"`;
+                const extraBadge = bsMode
+                  ? (isSelExtra
+                      ? `<span class="ac-and-bs-badge is-selected">✓ Ausgewählt</span>`
+                      : (!effImg ? `<span class="ac-and-bs-badge is-empty">LEER · Klick</span>` : `<span class="ac-and-bs-badge is-occupied">Belegt · Klick</span>`))
+                  : "";
+                return `
+                  <button type="button" class="ac-and-ch-card${b.isDraft ? " is-draft" : ""}${bsMode ? " ac-and-bs-slot" + (isSelExtra ? " is-bs-selected" : (!effImg ? " is-bs-empty-slot" : "")) : ""}" data-pv-open-idx="${idx}" ${extraAttr} style="background:${esc(b.bg || "#4444FF")};">
+                    ${effImg ? `<img class="ac-and-ch-img" src="${esc(effImgSrc)}" data-cloud-src="${esc(effImg)}" style="${cropImgStyle(effCrop)}" alt="${esc(b.title)}">` : ""}
+                    ${b.isDraft ? `<span class="ac-and-ch-draft-tag">Entwurf</span>` : ""}
+                    ${extraBadge}
+                    <div class="ac-and-ch-bar">
+                      <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+                      <span>${esc(b.dateLine || "Aktuell")}</span>
+                      <span class="ac-and-ch-sep"></span>
+                      <span class="ac-and-ch-theme">${esc(b.title)}</span>
                     </div>
-                  ` : ""}
-                  ${b.text ? `<p class="ac-pv-banner-text">${esc(b.text)}</p>` : ""}
-                  <div class="ac-pv-banner-meta">
-                    <span>${esc(b.metaLeft || "")}</span>
-                    <span class="ac-pv-open-cta">${pickActive ? "🎯 Im Editor wählen" : "Banner öffnen ↗"}</span>
+                  </button>
+                `;
+              }
+              return `
+                <button type="button" class="ac-pv-banner-card${b.isDraft ? " is-draft" : ""}" data-pv-open-idx="${idx}" data-pick-cat="${esc(activeScreen)}" data-pick-id="${esc(b.id || "")}" data-pick-lbl="${esc(b.title || "")}" style="background:${esc(b.bg || "#1A1A1A")};">
+                  ${b.imageUrl ? `<div class="ac-pv-banner-media"><img src="${esc(imgSrc)}" data-cloud-src="${esc(b.imageUrl)}" alt="${esc(b.title)}"></div>` : ""}
+                  <div class="ac-pv-banner-body">
+                    <div class="ac-pv-banner-top-row">
+                      <span class="ac-pv-badge ${esc(b.badgeClass || "")}">${esc(b.badge || "Banner")}</span>
+                      ${b.isDraft ? `<span class="ac-pv-badge is-red">Live-Entwurf</span>` : ""}
+                    </div>
+                    <h4 class="ac-pv-banner-title">${esc(b.title)}</h4>
+                    ${b.priceText ? `
+                      <div class="ac-pv-price-row">
+                        <span class="ac-pv-price-main">${esc(b.priceText)}</span>
+                        <span class="ac-pv-price-sub">${esc(b.priceSub || "")}</span>
+                      </div>
+                    ` : ""}
+                    ${b.text ? `<p class="ac-pv-banner-text">${esc(b.text)}</p>` : ""}
+                    <div class="ac-pv-banner-meta">
+                      <span>${esc(b.metaLeft || "")}</span>
+                      <span class="ac-pv-open-cta">${pickActive ? "🎯 Im Editor wählen" : "Details ↗"}</span>
+                    </div>
                   </div>
-                </div>
-              </button>
-            `).join("")}
+                </button>
+              `;
+            }).join("")}
           </div>`
         : `<div class="ac-pv-empty">Noch kein aktiver Eintrag in dieser Kategorie.</div>`;
 
       canvasEl.innerHTML = `
-        <div class="ac-pv-and-status">
-          <span>09:41</span>
-          <span>FitnessKindV6 · Android · 5G</span>
-        </div>
+        ${statusBarHtml}
         ${subHeader}
         <div class="ac-pv-body">
           ${cardsHtml}
         </div>
-        ${cat === "memberships" ? "" : bottomNavHtml}
+        ${activeScreen === "memberships" ? "" : bottomNavHtml}
       `;
 
-      if (pickActive) {
-        canvasEl.querySelectorAll("[data-pick-cat]").forEach(el => {
-          el.addEventListener("click", ev => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            jumpToPickedArea(
-              el.getAttribute("data-pick-cat"),
-              el.getAttribute("data-pick-id") || "",
-              el.getAttribute("data-pick-lbl") || ""
-            );
-          });
-        });
-        return;
-      }
+      wireCommonInteractions();
 
       canvasEl.querySelectorAll("[data-pv-open-idx]").forEach(btn => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener(pickActive ? "dblclick" : "click", () => {
           const item = banners[Number(btn.getAttribute("data-pv-open-idx"))];
           openBannerDetailOverlay(canvasEl, item);
         });
@@ -1207,9 +2402,9 @@
     }
 
     // Skaliert das Vorschau-System exakt passend in die verfügbare Anzeigefläche
-    function fitPreviewElement(outerStageEl, bezelEl, targetEl, sys, webDev) {
+    function fitPreviewElement(outerStageEl, bezelEl, targetEl, sys, webDev, phoneKey) {
       if (!outerStageEl || !bezelEl || !targetEl) return;
-      const spec = getPreviewSpec(sys || previewSystem, webDev || previewWebDevice);
+      const spec = getPreviewSpec(sys || previewSystem, webDev || previewWebDevice, phoneKey || previewPhoneKey);
       const stRect = outerStageEl.getBoundingClientRect();
       const availW = Math.max(150, Math.floor(stRect.width) - 20);
       const availH = Math.max(180, Math.floor(stRect.height) - 20);
@@ -1230,18 +2425,118 @@
 
     let miniWebAppReady = false;
 
+    function renderInchSelectorBar() {
+      const bar = document.getElementById("acInchBar");
+      const webSysBtn = document.querySelector('#acMiniSysSwitch [data-sys="webapp"]');
+      const andSysBtn = document.querySelector('#acMiniSysSwitch [data-sys="android"]');
+      const webDevRow = document.getElementById("acMiniWebDevRow");
+      const appOnly = isSelectionAppOnly();
+
+      if (webSysBtn) {
+        webSysBtn.disabled = appOnly;
+        webSysBtn.classList.toggle("is-disabled", appOnly);
+        webSysBtn.title = appOnly
+          ? "Reiner App-Banner – Skalierung für Desktop/Web nicht möglich"
+          : "WebApp-Vorschau öffnen";
+      }
+      if (appOnly && previewSystem === "webapp") {
+        previewSystem = "android";
+        if (webSysBtn) webSysBtn.classList.remove("active");
+        if (andSysBtn) andSysBtn.classList.add("active");
+      }
+      if (webDevRow) {
+        webDevRow.style.display = previewSystem === "webapp" ? "flex" : "none";
+      }
+
+      const titleEl = document.getElementById("acPreviewTitle");
+      if (titleEl) {
+        const spec = getPreviewSpec(previewSystem, previewWebDevice, previewPhoneKey);
+        titleEl.textContent = `1:1 Vorschau · ${spec.label}`;
+      }
+
+      if (!bar) return;
+      if (previewSystem !== "android") {
+        bar.style.display = "none";
+        return;
+      }
+      bar.style.display = "flex";
+      const tools = global.FKContentEditorTools;
+      const phones = (tools && tools.PHONE_SIZES) ? tools.PHONE_SIZES : [
+        { key: "5_4", inch: '5.4"', name: "Kompakt", w: 360, h: 780 },
+        { key: "6_1", inch: '6.1"', name: "Standard", w: 390, h: 844 },
+        { key: "6_4", inch: '6.4"', name: "Mittel", w: 412, h: 915 },
+        { key: "6_7", inch: '6.7"', name: "Groß", w: 430, h: 932 },
+        { key: "6_9", inch: '6.9"', name: "Ultra", w: 440, h: 956 }
+      ];
+      bar.innerHTML = phones.map(p => `
+        <button type="button" class="ac-inch-pill${previewPhoneKey === p.key ? " is-active" : ""}" data-phone-inch="${p.key}" title="${esc(p.name)} · ${p.w}×${p.h} dp">${esc(p.inch)}</button>
+      `).join("") + (appOnly
+        ? `<span class="ac-inch-lock-hint" title="Reiner App-Banner (Top Hotbar / Login / App-Start) – Desktop/Web nicht verfügbar">🔒 Nur App</span>`
+        : "");
+
+      bar.querySelectorAll("[data-phone-inch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          previewPhoneKey = btn.getAttribute("data-phone-inch") || "6_1";
+          syncMiniPreview(false);
+        });
+      });
+    }
+
+    function renderPreviewScreenBar() {
+      const bar = document.getElementById("acPreviewScreenBar");
+      if (!bar) return;
+      const screens = [
+        { key: "home", label: "Home", slots: ["top_hotbar", "home_hero", "home_rotator"] },
+        { key: "training_home", label: "Training", slots: ["training"] },
+        { key: "login", label: "Login", slots: ["login"] },
+        { key: "startup", label: "App-Start", slots: ["startup"] },
+        { key: "courses", label: "Kurse", slots: [] },
+        { key: "challenges", label: "Wettkämpfe", slots: [] }
+      ];
+      const curScr = androidScreenOverride || (state.activeCat === "dashboard" ? (dashboardFocusScreen || "home") : (state.activeCat === "news" ? "home" : state.activeCat));
+      bar.innerHTML = screens.map(s => {
+        const hasSel = s.slots.some(k => bannerDraft.selectedSlots.has(k))
+          || (s.key === "courses" && bannerDraft.selectedCourses.size > 0)
+          || (s.key === "challenges" && bannerDraft.selectedChallenges.size > 0);
+        const hasEmpty = s.slots.some(k => getBannerSlotStatus(k).status === "empty")
+          || (s.key === "courses" && state.courses.some(c => c && c.isActive !== false && !String(c.bannerImageUrl || c.imageUrl || "").trim()))
+          || (s.key === "challenges" && state.challenges.some(c => c && c.isActive !== false && !String(c.bannerImageUrl || c.imageUrl || "").trim()));
+        const dot = hasSel
+          ? `<span class="ac-pv-screen-dot is-sel" title="Ziel ausgewählt"></span>`
+          : (hasEmpty ? `<span class="ac-pv-screen-dot" title="Leerer Banner-Platz vorhanden"></span>` : "");
+        return `<button type="button" class="ac-pv-screen-pill${curScr === s.key ? " is-active" : ""}" data-pv-scr="${s.key}">${dot}${esc(s.label)}</button>`;
+      }).join("");
+      bar.querySelectorAll("[data-pv-scr]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          androidScreenOverride = btn.getAttribute("data-pv-scr");
+          syncMiniPreview(false);
+        });
+      });
+    }
+
     function syncMiniPreview(shouldNavigate) {
       const miniCanvas = document.getElementById("acLivePreviewCanvas");
       const miniWebFrame = document.getElementById("acLiveWebAppFrame");
       const outerStage = document.getElementById("acPhoneStage");
       const miniBezel = document.getElementById("acPhoneBezel");
 
+      if (shouldNavigate) {
+        androidScreenOverride = null;
+      }
+
+      renderInchSelectorBar();
+      renderPreviewScreenBar();
+
       if (previewSystem === "android") {
         if (miniCanvas) miniCanvas.style.display = "flex";
         if (miniWebFrame) miniWebFrame.style.display = "none";
         if (miniCanvas) {
-          renderAndroid1to1Screen(miniCanvas, { category: state.activeCat });
-          fitPreviewElement(outerStage, miniBezel, miniCanvas, "android");
+          renderAndroid1to1Screen(miniCanvas, {
+            category: state.activeCat,
+            screenOverride: androidScreenOverride,
+            phoneKey: previewPhoneKey
+          });
+          fitPreviewElement(outerStage, miniBezel, miniCanvas, "android", previewWebDevice, previewPhoneKey);
         }
       } else {
         if (miniCanvas) miniCanvas.style.display = "none";
@@ -1252,7 +2547,8 @@
           }
           fitPreviewElement(outerStage, miniBezel, miniWebFrame, "webapp", previewWebDevice);
           if (miniWebFrame.contentWindow && miniWebAppReady) {
-            miniWebFrame.contentWindow.postMessage(buildWebAppPayload(state.activeCat, shouldNavigate), "*");
+            const webCat = androidScreenOverride || state.activeCat;
+            miniWebFrame.contentWindow.postMessage(buildWebAppPayload(webCat, shouldNavigate || !!androidScreenOverride), "*");
             miniWebFrame.contentWindow.postMessage({ type: "fk_preview_pick_mode", active: previewPickMode }, "*");
           }
         }
@@ -1271,16 +2567,19 @@
       card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    // 🎯 Ziel-Sprung aus dem Vorschau-Klick-Tool
-    function jumpToPickedArea(catKey, itemId, label, itemTitle) {
+    // 🎯 2-Wege-Ziel-Sprung aus der Live-Vorschau direkt ins passende Editor-Element
+    function jumpToPickedArea(catKey, itemId, label, itemTitle, focusDashScreen, focusFieldId) {
       if (!catKey || !CATEGORIES.some(c => c.key === catKey)) return;
       state.activeCat = catKey;
       multiEditMode = false;
+      if (catKey === "dashboard" && focusDashScreen) {
+        dashboardFocusScreen = focusDashScreen;
+      }
       updateQuickBarStates();
 
       // Konkreten Eintrag auswählen, falls angeklickt
       let pickedId = null;
-      if (itemId && itemId !== "__draft__" && itemId !== "tip_fallback") {
+      if (itemId && itemId !== "__draft__" && itemId !== "tip_fallback" && itemId !== "tip" && itemId !== "week" && itemId !== "occ" && itemId !== "lastw" && itemId !== "discover") {
         pickedId = itemId;
       } else if (itemTitle) {
         const lower = String(itemTitle).toLowerCase();
@@ -1295,8 +2594,16 @@
       syncMiniPreview(true);
       flashEditorCard();
 
+      if (focusFieldId) {
+        const fEl = document.getElementById(focusFieldId);
+        if (fEl) {
+          fEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          try { fEl.focus({ preventScroll: true }); } catch (_) {}
+        }
+      }
+
       const catMeta = CATEGORIES.find(c => c.key === catKey);
-      setToast(`🎯 Direkt ausgewählt: ${label || (catMeta ? catMeta.label : catKey)}`);
+      setToast(`🎯 Direkt ausgewählt: ${label || (catMeta ? catMeta.label : catKey)} (Doppelklick in Vorschau = Detailansicht)`);
     }
 
     function updateQuickBarStates() {
@@ -1309,18 +2616,29 @@
         bMulti.disabled = state.activeCat === "dashboard";
       }
       if (bAi) bAi.classList.toggle("is-active", aiModeOpen);
-      if (bPick) bPick.classList.toggle("is-active", previewPickMode);
+      if (bPick) {
+        bPick.classList.toggle("is-active", previewPickMode);
+        bPick.textContent = previewPickMode ? "🎯 2-Wege-Klick: AN" : "🎯 2-Wege-Klick: AUS";
+      }
       if (bPickMini) bPickMini.classList.toggle("is-active", previewPickMode);
     }
 
     function openQuickBannerScaler() {
       if (!global.FKContentEditorTools) return;
-      // Findet das aktive Bild-Input im aktuellen Formular oder wechselt direkt zu Home-Banner
+      // Im Banner-Studio immer die Einzelbereich-Skalierung mit allen ausgewählten Plätzen öffnen
+      if (isBannerStudioActive()) {
+        openBannerStudioScaler();
+        return;
+      }
       const candidates = [
-        { id: "acNewsImg", img: "acNewsImgPrev", label: "Home-Banner" },
-        { id: "acHeroImg", img: "acHeroImgPrev", label: "Home Aktions-Banner" },
-        { id: "acCoImg", img: "acCoImgPrev", label: "Kurs-Banner" },
-        { id: "acChImg", img: "acChImgPrev", label: "Challenge-Banner" }
+        { id: "acNewsImgUrl", img: "acNewsImgPrev", label: "Home-Banner", slotKey: "home_rotator", appOnly: false },
+        { id: "acTopHotbarUrl", img: "acTopHotbarPrev", label: "Top-Hotbar-Banner", slotKey: "top_hotbar", appOnly: true },
+        { id: "acLoginBanUrl", img: "acLoginBanPrev", label: "Login-Screen Banner", slotKey: "login", appOnly: true },
+        { id: "acStartupBanUrl", img: "acStartupBanPrev", label: "App-Neustart / Startup-Banner", slotKey: "startup", appOnly: true },
+        { id: "acHomeHeroUrl", img: "acHomeHeroPrev", label: "Home Hero-Banner", slotKey: "home_hero", appOnly: false },
+        { id: "acTrainBanUrl", img: "acTrainBanPrev", label: "Training-Banner", slotKey: "training", appOnly: false },
+        { id: "acCoImgUrl", img: "acCoImgPrev", label: "Kurs-Banner", slotKey: "courses", appOnly: false },
+        { id: "acChImgUrl", img: "acChImgPrev", label: "Wettkampf-Banner", slotKey: "challenges", appOnly: false }
       ];
       let target = candidates.find(c => !!document.getElementById(c.id));
       if (!target) {
@@ -1329,14 +2647,18 @@
         renderCategorySidebar();
         renderEditorPane();
         updateQuickBarStates();
-        target = candidates[0];
+        openBannerStudioScaler();
+        return;
       }
       const urlInput = document.getElementById(target.id);
       const prevImg = document.getElementById(target.img);
       global.FKContentEditorTools.openBannerCropperModal({
         imageUrl: urlInput ? urlInput.value.trim() : "",
         title: target.label,
-        preset: previewSystem === "webapp" ? "webapp" : "android",
+        slotKey: target.slotKey,
+        appOnly: target.appOnly,
+        phoneKey: previewPhoneKey,
+        preset: (previewSystem === "webapp" && !target.appOnly) ? "webapp" : "android",
         onApply: croppedUrl => {
           if (urlInput) {
             urlInput.value = croppedUrl;
@@ -1705,20 +3027,35 @@
     function openEnlargedMobilePreview() {
       const existing = document.getElementById("acEnlargedPreviewOverlay");
       if (existing) existing.remove();
-      expandedCategory = state.activeCat;
+      expandedCategory = androidScreenOverride || (state.activeCat === "news" || state.activeCat === "dashboard" ? (state.activeCat === "dashboard" ? dashboardFocusScreen : "home") : state.activeCat);
 
-      let expSystem = previewSystem;
+      const expAppOnly = isSelectionAppOnly();
+      let expSystem = expAppOnly ? "android" : previewSystem;
       let expWebDev = previewWebDevice;
+      let expPhoneKey = previewPhoneKey;
       let expWebReady = false;
 
+      const expPhones = (global.FKContentEditorTools && global.FKContentEditorTools.PHONE_SIZES) || [
+        { key: "5_4", inch: '5.4"', name: "Kompakt", w: 360, h: 780 },
+        { key: "6_1", inch: '6.1"', name: "Standard", w: 390, h: 844 },
+        { key: "6_4", inch: '6.4"', name: "Mittel", w: 412, h: 915 },
+        { key: "6_7", inch: '6.7"', name: "Groß", w: 430, h: 932 },
+        { key: "6_9", inch: '6.9"', name: "Ultra", w: 440, h: 956 }
+      ];
+
       const screenTabs = [
-        { key: "news", label: "Home-Banner" },
-        { key: "dashboard", label: "In-App-Banner" },
+        { key: "home", label: "Home" },
+        { key: "training_home", label: "Training" },
+        { key: "community", label: "Community" },
+        { key: "crownbot", label: "Crownbot" },
+        { key: "login", label: "Login" },
+        { key: "startup", label: "App-Start" },
         { key: "courses", label: "Kurse" },
         { key: "challenges", label: "Wettkämpfe" },
+        { key: "voucher", label: "Gutscheine" },
         { key: "memberships", label: "Verträge" },
         { key: "studios", label: "Studios" },
-        { key: "plans", label: "Trainingspläne" }
+        { key: "plans", label: "Pläne" }
       ];
       let previewTheme = document.body.classList.contains("dark-mode") ? "dark" : "light";
 
@@ -1733,8 +3070,11 @@
             </div>
             <div class="ac-sys-switch" id="acExpSysSwitch" role="group" aria-label="System wählen">
               <button type="button" class="ac-sys-btn${expSystem === "android" ? " active" : ""}" data-exp-sys="android">Android</button>
-              <button type="button" class="ac-sys-btn${expSystem === "webapp" ? " active" : ""}" data-exp-sys="webapp">WebApp</button>
+              <button type="button" class="ac-sys-btn${expSystem === "webapp" ? " active" : ""}${expAppOnly ? " is-disabled" : ""}" data-exp-sys="webapp" ${expAppOnly ? 'disabled title="Reiner App-Banner – Desktop/Web nicht möglich"' : ""}>WebApp</button>
               <button type="button" class="ac-sys-btn is-disabled" disabled title="iOS App noch nicht entwickelt">iOS <span class="ac-sys-ios-hint">Bald</span></button>
+            </div>
+            <div class="ac-inch-bar" id="acExpInchBar" style="display:${expSystem === "android" ? "flex" : "none"};background:transparent;border:none;padding:0;">
+              ${expPhones.map(p => `<button type="button" class="ac-inch-pill${expPhoneKey === p.key ? " is-active" : ""}" data-exp-phone="${p.key}" title="${esc(p.name)} · ${p.w}×${p.h} dp">${esc(p.inch)}</button>`).join("")}
             </div>
             <div class="ac-web-dev-row" id="acExpWebDevRow" style="display:${expSystem === "webapp" ? "flex" : "none"};">
               <button type="button" class="ac-web-dev-btn${expWebDev === "desktop" ? " active" : ""}" data-exp-dev="desktop">Desktop</button>
@@ -1770,13 +3110,15 @@
       const expWebFrame = document.getElementById("acExpandedWebAppFrame");
       const expTitle = document.getElementById("acExpTitleText");
       const expDevRow = document.getElementById("acExpWebDevRow");
+      const expInchBar = document.getElementById("acExpInchBar");
 
       function fitAndDrawEnlarged(shouldNavigate) {
         if (!expWrap || !expBox) return;
-        const spec = getPreviewSpec(expSystem, expWebDev);
+        const spec = getPreviewSpec(expSystem, expWebDev, expPhoneKey);
         if (expTitle) expTitle.textContent = `1:1 Vorschau (${spec.desc} · Nur Ansicht)`;
         if (expShell) expShell.classList.toggle("is-wide", expSystem === "webapp" && expWebDev !== "mobile");
         if (expDevRow) expDevRow.style.display = expSystem === "webapp" ? "flex" : "none";
+        if (expInchBar) expInchBar.style.display = expSystem === "android" ? "flex" : "none";
 
         const rect = expWrap.getBoundingClientRect();
         const availW = Math.max(200, Math.floor(rect.width));
@@ -1805,8 +3147,15 @@
 
         if (expSystem === "android" && expCanvas) {
           renderAndroid1to1Screen(expCanvas, {
-            category: expandedCategory,
-            isDark: previewTheme === "dark"
+            category: expandedCategory === "home" ? "news" : expandedCategory,
+            screenOverride: expandedCategory,
+            phoneKey: expPhoneKey,
+            isDark: previewTheme === "dark",
+            onScreenChange: nextScreen => {
+              expandedCategory = nextScreen;
+              overlay.querySelectorAll("[data-exp-cat]").forEach(b => b.classList.toggle("active", b.getAttribute("data-exp-cat") === nextScreen));
+              fitAndDrawEnlarged(true);
+            }
           });
         } else if (expSystem === "webapp" && expWebFrame) {
           if (!expWebFrame.getAttribute("src")) {
@@ -1814,7 +3163,7 @@
           }
           if (expWebFrame.contentWindow && expWebReady) {
             expWebFrame.contentWindow.postMessage(
-              buildWebAppPayload(expandedCategory, shouldNavigate !== false, previewTheme),
+              buildWebAppPayload(expandedCategory === "home" ? "news" : expandedCategory, shouldNavigate !== false, previewTheme),
               "*"
             );
           }
@@ -1830,12 +3179,21 @@
 
       overlay.querySelectorAll("[data-exp-sys]").forEach(btn => {
         btn.addEventListener("click", () => {
+          if (btn.disabled) return;
           expSystem = btn.getAttribute("data-exp-sys") || "android";
           overlay.querySelectorAll("[data-exp-sys]").forEach(b => b.classList.toggle("active", b === btn));
           requestAnimationFrame(() => {
             fitAndDrawEnlarged(true);
             setTimeout(() => fitAndDrawEnlarged(true), 60);
           });
+        });
+      });
+
+      overlay.querySelectorAll("[data-exp-phone]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          expPhoneKey = btn.getAttribute("data-exp-phone") || "6_1";
+          overlay.querySelectorAll("[data-exp-phone]").forEach(b => b.classList.toggle("is-active", b === btn));
+          fitAndDrawEnlarged(false);
         });
       });
 
@@ -2014,138 +3372,391 @@
         return;
       }
 
-      // ---- 1. HOME-BANNER & NEWS (Collection: news) ----
+      // ---- 1. BANNER-STUDIO (Alle App-Banner-Plätze · Leer-Status · Mehrfach-Auswahl Liste + Vorschau) ----
       if (cat === "news") {
-        let cur = state.news.find(n => n.id === state.selectedId) || null;
+        const counts = getBannerStudioCounts();
+        const selCount = getSelectedBannerTargetCount();
+        const visibleSlots = bannerDraft.onlyEmptyFilter
+          ? BANNER_SLOTS.filter(s => getBannerSlotStatus(s.key).status === "empty")
+          : BANNER_SLOTS;
+        const previewSrc = getDisplayMediaSrc(bannerDraft.imageUrl);
+        const showNewsFields = bannerDraft.selectedSlots.has("home_rotator");
+        const showTrainText = bannerDraft.selectedSlots.has("training");
+        const showStartupDur = bannerDraft.selectedSlots.has("startup");
+
         pane.innerHTML = `
-          <div class="ac-pane-head">
-            <div>
-              <h3>${meta.icon} ${esc(meta.label)}</h3>
-              <p>${esc(meta.desc)} (Firestore-Collection: <code>news</code>)</p>
-            </div>
-            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acNewNewsBtn">+ Neuer Banner / News</button>
-          </div>
-
-          <div class="ac-items-strip">
-            ${state.news.length ? state.news.map(n => `
-              <button type="button" class="ac-item-pill${cur && cur.id === n.id ? " active" : ""}" data-edit-id="${esc(n.id)}">
-                <span class="ac-dot ${n.isActive !== false ? "on" : "off"}"></span>
-                <span>${esc(n.title || "Ohne Titel")}</span>
-              </button>
-            `).join("") : `<span class="ac-empty-hint">Noch keine News/Banner in der Cloud – lege rechts den ersten an!</span>`}
-          </div>
-
-          <form class="ac-form-card" id="acNewsForm">
-            <div class="ac-form-title">${cur ? "Banner / News bearbeiten" : "Neuen Home-Banner / News anlegen"}</div>
-            <div class="ac-grid-2">
-              <div class="wb-field">
-                <label>Titel *</label>
-                <input type="text" id="acNewsTitle" required placeholder="z. B. Sommer-Aktion: 2 Monate gratis!" value="${esc(cur ? cur.title : "")}">
+          <div class="bs-studio">
+            <div class="ac-pane-head">
+              <div>
+                <h3>🎨 Banner-Studio (Alle App-Plätze)</h3>
+                <p>Lege einen Banner an und wähle per <strong>Mehrfach-Auswahl</strong> in der Liste <strong>oder direkt in der 1:1 Vorschau</strong>, wo er erscheinen soll.</p>
               </div>
-              <div class="wb-field">
-                <label>Design-Thema (DashboardThemes)</label>
-                <select id="acNewsTheme">
-                  ${Object.keys(DASHBOARD_THEMES).map(t => `<option value="${esc(t)}" ${(cur && cur.theme === t) ? "selected" : ""}>${esc(t)}</option>`).join("")}
-                </select>
-              </div>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="bsNewBannerBtn">+ Neuer Banner</button>
             </div>
-            <div class="wb-field">
-              <label>Inhalt / Text *</label>
-              <textarea id="acNewsContent" rows="3" required placeholder="Beschreibung für das Home-Dashboard & News-Detail…">${esc(cur ? cur.content : "")}</textarea>
-            </div>
-            <div class="wb-field">
-              <label>Banner-Bild / GIF (URL oder Upload für Cloud)</label>
-              <div class="ac-banner-upload-row">
-                <img id="acNewsImgPrev" class="ac-mini-banner-prev" src="${esc(cur ? cur.imageUrl : "")}" style="${cur && cur.imageUrl ? "" : "display:none;"}" alt="">
-                <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
-                  <input type="text" id="acNewsImgUrl" placeholder="https://... oder Bild hochladen" value="${esc(cur ? cur.imageUrl : "")}">
-                  <label class="wb-upload-chip">Bild / GIF hochladen (Cloud-optimiert)<input type="file" id="acNewsImgFile" accept="image/*" style="display:none;"></label>
+
+            <!-- STATUS-ÜBERSICHT: Welche Banner sind belegt & welche sind noch LEER -->
+            <div class="bs-status-card">
+              <div class="bs-status-head">
+                <div class="bs-status-title-wrap">
+                  <h4>Banner-Plätze &amp; Ziel-Auswahl</h4>
+                  <span class="bs-meter-pill ${counts.emptyCount > 0 ? "has-empty" : ""}">
+                    ${counts.liveCount}/${counts.total} aktiv · ${counts.emptyCount > 0 ? `${counts.emptyCount} noch LEER` : "Alle belegt ✓"}
+                  </span>
+                  ${selCount > 0 ? `<span class="bs-meter-pill">${selCount} Ziel${selCount === 1 ? "" : "e"} gewählt</span>` : ""}
+                </div>
+                <div class="bs-status-actions">
+                  <button type="button" class="bs-chip-btn${bannerDraft.onlyEmptyFilter ? " is-active" : ""}" id="bsFilterEmptyBtn">
+                    ${bannerDraft.onlyEmptyFilter ? "✓ Nur leere Plätze" : `⚠ Nur leere (${counts.emptyCount})`}
+                  </button>
+                  <button type="button" class="bs-chip-btn" id="bsSelectAllEmptyBtn">Alle leeren wählen</button>
+                  <button type="button" class="bs-chip-btn" id="bsClearSelBtn">Auswahl leeren</button>
                 </div>
               </div>
+
+              <div class="bs-slot-strip" id="bsSlotStrip">
+                ${visibleSlots.length ? visibleSlots.map(slot => {
+                  const st = getBannerSlotStatus(slot.key);
+                  const isSel = bannerDraft.selectedSlots.has(slot.key);
+                  const isAppOnly = APP_ONLY_SLOTS.has(slot.key);
+                  const effThumbUrl = (isSel && (bannerDraft.perSlotUrls[slot.key] || bannerDraft.imageUrl))
+                    ? (bannerDraft.perSlotUrls[slot.key] || bannerDraft.imageUrl)
+                    : st.url;
+                  const slotCrop = isSel ? (bannerDraft.perSlotCrops[slot.key] || null) : null;
+                  const hasCustomCrop = !!(isSel && bannerDraft.perSlotCrops[slot.key]);
+                  const thumbSrc = effThumbUrl ? getDisplayMediaSrc(effThumbUrl) : "";
+                  return `
+                    <div class="bs-slot-tile${st.status === "empty" ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-slot="${slot.key}" role="checkbox" aria-checked="${isSel ? "true" : "false"}" tabindex="0">
+                      <div class="bs-slot-top">
+                        <span class="bs-slot-check">${isSel ? "✓" : ""}</span>
+                        <span class="bs-slot-state is-${st.status}">${hasCustomCrop ? "✓ Skaliert" : esc(st.label)}</span>
+                      </div>
+                      <div class="bs-slot-thumb">
+                        ${effThumbUrl
+                          ? `<img src="${esc(thumbSrc)}" data-cloud-src="${esc(effThumbUrl)}" style="${cropImgStyle(slotCrop)}" alt="${esc(slot.label)}">`
+                          : `<span>${slot.icon} Noch leer</span>`}
+                      </div>
+                      <div class="bs-slot-name">${slot.icon} ${esc(slot.label)}</div>
+                      <div class="bs-slot-meta">
+                        <span>${esc(slot.size)}${isAppOnly ? " · 📱" : ""}</span>
+                        <span class="bs-slot-mini-btns">
+                          ${effThumbUrl ? `<button type="button" class="bs-slot-icon-btn" data-bs-scale="${slot.key}" title="Diesen Bereich einzeln skalieren">✂</button>` : ""}
+                          <button type="button" class="bs-slot-icon-btn" data-bs-eye="${slot.key}" title="In 1:1 Vorschau anzeigen">👁</button>
+                          ${st.status !== "empty" ? `<button type="button" class="bs-slot-icon-btn" data-bs-edit="${slot.key}" title="Aktuellen Banner bearbeiten">✎</button>` : ""}
+                          ${st.status !== "empty" ? `<button type="button" class="bs-slot-icon-btn" data-bs-clear="${slot.key}" title="Platz leeren">✕</button>` : ""}
+                        </span>
+                      </div>
+                    </div>
+                  `;
+                }).join("") : `<div class="ac-empty-hint" style="grid-column:1/-1;">🎉 Alle festen App-Banner-Plätze sind aktuell belegt!</div>`}
+              </div>
+
+              ${(state.courses.length || state.challenges.length) ? `
+                <details class="bs-extra-targets" ${(bannerDraft.selectedCourses.size || bannerDraft.selectedChallenges.size) ? "open" : ""}>
+                  <summary>
+                    <span>🗓️ Auch auf Kurse &amp; Wettkämpfe legen ${counts.emptyCourses + counts.emptyChallenges > 0 ? `(⚠ ${counts.emptyCourses + counts.emptyChallenges} noch ohne Banner)` : "(alle belegt)"}</span>
+                    <span>${bannerDraft.selectedCourses.size + bannerDraft.selectedChallenges.size} gewählt ▾</span>
+                  </summary>
+                  ${state.courses.length ? `
+                    <div style="margin-top:8px;font-size:11px;font-weight:800;opacity:0.75;">Kurse (${state.courses.length})</div>
+                    <div class="bs-extra-list">
+                      ${state.courses.map(c => {
+                        const cid = c.id || c.docId;
+                        const hasBan = !!String(c.bannerImageUrl || c.imageUrl || "").trim();
+                        const isSel = bannerDraft.selectedCourses.has(cid);
+                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-course="${esc(cid)}">${isSel ? "✓" : (!hasBan ? "⚠" : "●")} ${esc(c.title || "Kurs")}${!hasBan ? " (Leer)" : ""}</button>`;
+                      }).join("")}
+                    </div>
+                  ` : ""}
+                  ${state.challenges.length ? `
+                    <div style="margin-top:10px;font-size:11px;font-weight:800;opacity:0.75;">Wettkämpfe / Challenges (${state.challenges.length})</div>
+                    <div class="bs-extra-list">
+                      ${state.challenges.map(c => {
+                        const chid = c.id || c.docId;
+                        const hasBan = !!String(c.bannerImageUrl || c.imageUrl || "").trim();
+                        const isSel = bannerDraft.selectedChallenges.has(chid);
+                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-challenge="${esc(chid)}">${isSel ? "✓" : (!hasBan ? "⚠" : "●")} ${esc(c.title || "Wettkampf")}${!hasBan ? " (Leer)" : ""}</button>`;
+                      }).join("")}
+                    </div>
+                  ` : ""}
+                </details>
+              ` : ""}
             </div>
-            <div class="ac-grid-3">
-              <div class="wb-field">
-                <label>Anzeigen ab</label>
-                <input type="date" id="acNewsStart" value="${toDateInputVal(cur && cur.startTime)}">
-              </div>
-              <div class="wb-field">
-                <label>Anzeigen bis</label>
-                <input type="date" id="acNewsEnd" value="${toDateInputVal(cur && cur.endTime)}">
-              </div>
-              <div class="wb-field" style="justify-content:flex-end;">
-                <label class="wb-check-row" style="margin-top:18px;">
-                  <input type="checkbox" id="acNewsActive" ${(!cur || cur.isActive !== false) ? "checked" : ""}> In App aktiv anzeigen
+
+            <!-- COMPOSER: Banner-Bild / GIF + kontextsensitive Optionen -->
+            <form class="bs-composer" id="acNewsForm">
+              <div class="bs-step-head">
+                <span class="bs-step-title"><span class="bs-step-num">1</span> Banner-Foto / animiertes GIF &amp; Inhalt</span>
+                <label class="wb-check-row" style="margin:0;">
+                  <input type="checkbox" id="acNewsActive" ${bannerDraft.isActive !== false ? "checked" : ""}> Direkt aktiv schalten
                 </label>
               </div>
-            </div>
-            <div class="ac-form-actions">
-              ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDeleteNewsBtn">Aus Cloud löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveNewsBtn">☁ In Cloud speichern (sofort live)</button>
-            </div>
-          </form>
+
+              <div class="bs-dropzone" id="bsDropzone">
+                <div class="bs-media-preview">
+                  <img id="acNewsImgPrev" src="${esc(previewSrc)}" data-cloud-src="${esc(bannerDraft.imageUrl)}" style="${bannerDraft.imageUrl ? "" : "display:none;"}" alt="Banner Vorschau">
+                  <span id="bsMediaEmptyLbl" style="${bannerDraft.imageUrl ? "display:none;" : ""}">Foto / GIF<br>hier ablegen</span>
+                </div>
+                <div class="bs-media-controls">
+                  <input type="text" id="acNewsImgUrl" placeholder="Bild- / GIF-URL (https://..., Base64 oder Upload)" value="${esc(bannerDraft.imageUrl)}">
+                  <div class="bs-media-btn-row">
+                    <label class="wb-upload-chip" style="margin:0;">📁 Foto / GIF hochladen (bis 25 MB)<input type="file" id="acNewsImgFile" accept="image/*" style="display:none;"></label>
+                    <button type="button" class="bs-chip-btn" id="bsCropMediaBtn">✂ Jeden Bereich einzeln skalieren</button>
+                  </div>
+                </div>
+              </div>
+
+              ${showNewsFields ? `
+                <div class="ac-grid-2">
+                  <div class="wb-field">
+                    <label>News-Titel (für Home-Rotator) *</label>
+                    <input type="text" id="acNewsTitle" placeholder="z. B. Sommer-Aktion: 2 Monate gratis!" value="${esc(bannerDraft.title)}">
+                  </div>
+                  <div class="wb-field">
+                    <label>Design-Thema (DashboardThemes)</label>
+                    <select id="acNewsTheme">
+                      ${Object.keys(DASHBOARD_THEMES).map(t => `<option value="${esc(t)}" ${bannerDraft.theme === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+                    </select>
+                  </div>
+                </div>
+                <div class="wb-field">
+                  <label>News-Beschreibung (Home-Rotator &amp; Detailseite)</label>
+                  <textarea id="acNewsContent" rows="2" placeholder="Kurzer Text für das Home-Dashboard…">${esc(bannerDraft.content)}</textarea>
+                </div>
+                <div class="ac-grid-2">
+                  <div class="wb-field">
+                    <label>Anzeigen ab (optional)</label>
+                    <input type="date" id="acNewsStart" value="${esc(bannerDraft.startIso)}">
+                  </div>
+                  <div class="wb-field">
+                    <label>Anzeigen bis (optional)</label>
+                    <input type="date" id="acNewsEnd" value="${esc(bannerDraft.endIso)}">
+                  </div>
+                </div>
+              ` : ""}
+
+              ${showTrainText ? `
+                <div class="wb-field">
+                  <label>Training-Banner Unterzeile (optional, erscheint im dunklen Balken unten)</label>
+                  <input type="text" id="bsTrainTextInput" placeholder="z. B. Neue HIIT-Kurse ab Montag!" value="${esc(bannerDraft.trainingText)}">
+                </div>
+              ` : ""}
+
+              ${showStartupDur ? `
+                <div class="wb-field">
+                  <label>App-Neustart Anzeigedauer (800–5000 ms, inkl. 300ms Fade-In)</label>
+                  <input type="number" id="bsStartupDurInput" min="800" max="5000" step="100" value="${Math.max(800, Math.min(5000, Number(bannerDraft.startupDurationMs || 1500)))}">
+                </div>
+              ` : ""}
+
+              <div class="ac-form-actions">
+                <span class="ac-empty-hint">
+                  💡 Tipp: Klicke rechts in der <strong>1:1 Vorschau</strong> auf beliebige Banner-Plätze, um sie zur Mehrfach-Auswahl hinzuzufügen!
+                </span>
+                <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="bsPublishBtn" ${selCount === 0 ? "disabled" : ""}>
+                  ☁ Auf ${selCount} ausgewählten ${selCount === 1 ? "Platz" : "Plätzen"} veröffentlichen
+                </button>
+              </div>
+            </form>
+
+            <!-- Bestehende News-Einträge im Home-Rotator -->
+            ${state.news.length ? `
+              <div class="bs-status-card">
+                <div class="bs-status-head">
+                  <div class="bs-status-title-wrap">
+                    <h4>📰 Bestehende Home-Rotator News (${state.news.length})</h4>
+                  </div>
+                </div>
+                <div class="bs-news-list">
+                  ${state.news.map(n => `
+                    <button type="button" class="ac-item-pill${bannerDraft.editingNewsId === n.id ? " active" : ""}" data-bs-edit-news="${esc(n.id)}">
+                      <span class="ac-dot ${n.isActive !== false ? "on" : "off"}"></span>
+                      <span>${esc(n.title || "Ohne Titel")}</span>
+                      <span data-bs-del-news="${esc(n.id)}" title="News löschen" style="margin-left:4px;opacity:0.7;">✕</span>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            ` : ""}
+          </div>
         `;
 
-        document.getElementById("acNewNewsBtn")?.addEventListener("click", () => {
-          state.selectedId = null;
+        hydrateCanvasMedia(pane);
+
+        // "+ Neuer Banner" Button
+        document.getElementById("bsNewBannerBtn")?.addEventListener("click", () => {
+          resetBannerDraft(null);
+          renderEditorPane();
+          syncMiniPreview(false);
+          setToast("Neuer Banner gestartet – lade ein Bild/GIF hoch und wähle beliebig viele Plätze aus!");
+        });
+
+        // Filter & Schnell-Auswahl
+        document.getElementById("bsFilterEmptyBtn")?.addEventListener("click", () => {
+          bannerDraft.onlyEmptyFilter = !bannerDraft.onlyEmptyFilter;
           renderEditorPane();
         });
-        pane.querySelectorAll("[data-edit-id]").forEach(b => {
-          b.addEventListener("click", () => {
-            state.selectedId = b.getAttribute("data-edit-id");
-            renderEditorPane();
+        document.getElementById("bsSelectAllEmptyBtn")?.addEventListener("click", () => {
+          BANNER_SLOTS.forEach(s => {
+            if (getBannerSlotStatus(s.key).status === "empty") bannerDraft.selectedSlots.add(s.key);
+          });
+          renderEditorPane();
+          syncMiniPreview(false);
+          setToast(`✓ Alle leeren Plätze ausgewählt (${getSelectedBannerTargetCount()} Plätze aktiv).`);
+        });
+        document.getElementById("bsClearSelBtn")?.addEventListener("click", () => {
+          bannerDraft.selectedSlots.clear();
+          bannerDraft.selectedCourses.clear();
+          bannerDraft.selectedChallenges.clear();
+          renderEditorPane();
+          syncMiniPreview(false);
+        });
+
+        // Slot-Karten (Multi-Select + Skalieren + Auge + Bearbeiten + Leeren)
+        pane.querySelectorAll("[data-bs-slot]").forEach(tile => {
+          tile.addEventListener("click", ev => {
+            const scaleBtn = ev.target.closest("[data-bs-scale]");
+            if (scaleBtn) {
+              ev.stopPropagation();
+              const sk = scaleBtn.getAttribute("data-bs-scale");
+              if (!bannerDraft.selectedSlots.has(sk)) {
+                bannerDraft.selectedSlots.add(sk);
+              }
+              openBannerStudioScaler(sk);
+              return;
+            }
+            const eye = ev.target.closest("[data-bs-eye]");
+            if (eye) {
+              ev.stopPropagation();
+              const sk = eye.getAttribute("data-bs-eye");
+              const m = BANNER_SLOTS.find(x => x.key === sk);
+              if (m) { androidScreenOverride = m.screen; syncMiniPreview(false); }
+              return;
+            }
+            const editBtn = ev.target.closest("[data-bs-edit]");
+            if (editBtn) {
+              ev.stopPropagation();
+              loadSlotIntoBannerDraft(editBtn.getAttribute("data-bs-edit"));
+              return;
+            }
+            const clearBtn = ev.target.closest("[data-bs-clear]");
+            if (clearBtn) {
+              ev.stopPropagation();
+              clearBannerSlotInCloud(clearBtn.getAttribute("data-bs-clear"));
+              return;
+            }
+            toggleBannerSlotTarget(tile.getAttribute("data-bs-slot"), true);
           });
         });
-        bindImageUpload("acNewsImgFile", "acNewsImgUrl", "acNewsImgPrev");
+
+        // Kurse & Wettkämpfe Extra-Ziele
+        pane.querySelectorAll("[data-bs-course]").forEach(b => {
+          b.addEventListener("click", () => toggleCourseBannerTarget(b.getAttribute("data-bs-course")));
+        });
+        pane.querySelectorAll("[data-bs-challenge]").forEach(b => {
+          b.addEventListener("click", () => toggleChallengeBannerTarget(b.getAttribute("data-bs-challenge")));
+        });
+
+        // Bestehende News bearbeiten / löschen
+        pane.querySelectorAll("[data-bs-edit-news]").forEach(b => {
+          b.addEventListener("click", async ev => {
+            const del = ev.target.closest("[data-bs-del-news]");
+            if (del) {
+              ev.stopPropagation();
+              const delId = del.getAttribute("data-bs-del-news");
+              const item = state.news.find(x => x.id === delId);
+              if (!item || !confirm(`News „${item.title}“ wirklich löschen?`)) return;
+              try {
+                await global.FKCloud.deleteAppNews(delId);
+                state.news = state.news.filter(x => x.id !== delId);
+                if (bannerDraft.editingNewsId === delId) bannerDraft.editingNewsId = null;
+                renderCategorySidebar(); renderEditorPane(); syncMiniPreview(false);
+                setToast(`✓ News „${item.title}“ gelöscht.`);
+              } catch (err) { setToast("Fehler: " + err.message, true); }
+              return;
+            }
+            const nid = b.getAttribute("data-bs-edit-news");
+            const item = state.news.find(x => x.id === nid);
+            if (!item) return;
+            bannerDraft.editingNewsId = item.id;
+            bannerDraft.imageUrl = item.imageUrl || "";
+            bannerDraft.title = item.title || "";
+            bannerDraft.content = item.content || "";
+            bannerDraft.theme = item.theme || "Aktion";
+            bannerDraft.startIso = toDateInputVal(item.startTime);
+            bannerDraft.endIso = toDateInputVal(item.endTime);
+            bannerDraft.isActive = item.isActive !== false;
+            bannerDraft.selectedSlots = new Set(["home_rotator"]);
+            androidScreenOverride = "home";
+            renderEditorPane();
+            syncMiniPreview(false);
+          });
+        });
+
+        // Bild-Upload, Drag & Drop und Cropper
+        const updateDraftImg = url => {
+          bannerDraft.imageUrl = String(url || "").trim();
+          const prev = document.getElementById("acNewsImgPrev");
+          const emptyLbl = document.getElementById("bsMediaEmptyLbl");
+          const disp = getDisplayMediaSrc(bannerDraft.imageUrl);
+          if (prev) {
+            if (bannerDraft.imageUrl) { prev.src = disp; prev.setAttribute("data-cloud-src", bannerDraft.imageUrl); prev.style.display = "block"; }
+            else { prev.removeAttribute("src"); prev.style.display = "none"; }
+          }
+          if (emptyLbl) emptyLbl.style.display = bannerDraft.imageUrl ? "none" : "";
+          hydrateCanvasMedia(pane);
+          syncMiniPreview(false);
+        };
+
+        document.getElementById("acNewsImgUrl")?.addEventListener("input", e => updateDraftImg(e.target.value));
+        document.getElementById("acNewsImgFile")?.addEventListener("change", async e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          setToast(`Medium „${file.name}“ wird für die Cloud optimiert…`);
+          try {
+            const url = await readAndOptimizeBannerFile(file);
+            const inp = document.getElementById("acNewsImgUrl");
+            if (inp) inp.value = url;
+            updateDraftImg(url);
+            setToast(`✓ „${file.name}“ geladen – wähle jetzt beliebig viele Ziel-Plätze in Liste oder Vorschau!`);
+          } catch (err) { setToast(err.message || "Upload-Fehler", true); }
+        });
+
+        const dz = document.getElementById("bsDropzone");
+        if (dz) {
+          dz.addEventListener("dragover", ev => { ev.preventDefault(); dz.classList.add("is-dragover"); });
+          dz.addEventListener("dragleave", () => dz.classList.remove("is-dragover"));
+          dz.addEventListener("drop", async ev => {
+            ev.preventDefault();
+            dz.classList.remove("is-dragover");
+            const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+            if (!file) return;
+            try {
+              const url = await readAndOptimizeBannerFile(file);
+              const inp = document.getElementById("acNewsImgUrl");
+              if (inp) inp.value = url;
+              updateDraftImg(url);
+              setToast(`✓ „${file.name}“ per Drag & Drop übernommen!`);
+            } catch (err) { setToast(err.message || "Upload-Fehler", true); }
+          });
+        }
+
+        document.getElementById("bsCropMediaBtn")?.addEventListener("click", () => {
+          openBannerStudioScaler();
+        });
+
+        // Live-Bindung aller Text/Option-Felder
+        document.getElementById("acNewsActive")?.addEventListener("change", e => { bannerDraft.isActive = !!e.target.checked; syncMiniPreview(false); });
+        document.getElementById("acNewsTitle")?.addEventListener("input", e => { bannerDraft.title = e.target.value; syncMiniPreview(false); });
+        document.getElementById("acNewsContent")?.addEventListener("input", e => { bannerDraft.content = e.target.value; syncMiniPreview(false); });
+        document.getElementById("acNewsTheme")?.addEventListener("change", e => { bannerDraft.theme = e.target.value; syncMiniPreview(false); });
+        document.getElementById("acNewsStart")?.addEventListener("change", e => { bannerDraft.startIso = e.target.value; });
+        document.getElementById("acNewsEnd")?.addEventListener("change", e => { bannerDraft.endIso = e.target.value; });
+        document.getElementById("bsTrainTextInput")?.addEventListener("input", e => { bannerDraft.trainingText = e.target.value; syncMiniPreview(false); });
+        document.getElementById("bsStartupDurInput")?.addEventListener("input", e => { bannerDraft.startupDurationMs = Number(e.target.value || 1500); syncMiniPreview(false); });
 
         document.getElementById("acNewsForm")?.addEventListener("submit", async e => {
           e.preventDefault();
-          const btn = document.getElementById("acSaveNewsBtn");
-          const themeVal = document.getElementById("acNewsTheme").value;
-          const payload = {
-            id: cur ? cur.id : ("news_" + Date.now()),
-            title: document.getElementById("acNewsTitle").value.trim(),
-            content: document.getElementById("acNewsContent").value.trim(),
-            imageUrl: document.getElementById("acNewsImgUrl").value.trim(),
-            theme: themeVal,
-            bgColor: DASHBOARD_THEMES[themeVal] || "#1A1A1A",
-            startTime: fromDateInputVal(document.getElementById("acNewsStart").value),
-            endTime: fromDateInputVal(document.getElementById("acNewsEnd").value),
-            isActive: document.getElementById("acNewsActive").checked,
-            createdAt: cur ? cur.createdAt : Date.now()
-          };
-          if (!payload.title) return;
-          if (btn) { btn.disabled = true; btn.textContent = "Synchronisiert…"; }
-          try {
-            const saved = await global.FKCloud.saveAppNews(payload);
-            const idx = state.news.findIndex(x => x.id === saved.id);
-            if (idx >= 0) state.news[idx] = saved;
-            else state.news.unshift(saved);
-            state.selectedId = saved.id;
-            await logCloudChange("Home-Banner & News", idx >= 0 ? "Bearbeitet" : "Erstellt", saved.title);
-            renderCategorySidebar();
-            renderEditorPane();
-            renderPhonePreview();
-            setToast(`✓ „${saved.title}“ in Firestore (news) gespeichert – sofort bei allen Kunden live!`);
-          } catch (err) {
-            setToast("Cloud-Fehler: " + (err.message || err), true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ In Cloud speichern (sofort live)"; }
-          }
-        });
-
-        document.getElementById("acDeleteNewsBtn")?.addEventListener("click", async () => {
-          if (!cur || !confirm(`„${cur.title}“ wirklich aus der Cloud löschen?`)) return;
-          try {
-            await global.FKCloud.deleteAppNews(cur.id);
-            state.news = state.news.filter(x => x.id !== cur.id);
-            await logCloudChange("Home-Banner & News", "Gelöscht", cur.title);
-            state.selectedId = null;
-            renderCategorySidebar();
-            renderEditorPane();
-            renderPhonePreview();
-            setToast(`✓ „${cur.title}“ aus der Cloud gelöscht.`);
-          } catch (err) {
-            setToast("Fehler beim Löschen: " + err.message, true);
-          }
+          await publishBannerDraftToTargets();
         });
         return;
       }
@@ -2189,13 +3800,61 @@
             </div>
 
             <hr class="ac-divider">
+            <div class="ac-form-title">🆕 App-Rahmen &amp; Start-Banner (Obere Taskleiste, Login-Screen &amp; App-Neustart)</div>
+
+            <label class="wb-check-row"><input type="checkbox" id="acTopHotbarOn" ${d.topHotbarBannerActive ? "checked" : ""}> 1. Obere Taskleiste (Top Hotbar · 44dp Foto/GIF statt Logo · 📱 Nur App) aktivieren</label>
+            <div class="ac-banner-upload-row">
+              <img id="acTopHotbarPrev" class="ac-mini-banner-prev" src="${esc(d.topHotbarBannerUrl)}" style="${d.topHotbarBannerUrl ? "" : "display:none;"}" alt="">
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="acTopHotbarUrl" placeholder="https://..., GIF oder fkblob:// (topHotbarBannerUrl)" value="${esc(d.topHotbarBannerUrl)}">
+                <div class="bs-media-btn-row">
+                  <label class="wb-upload-chip" style="margin:0;">Top-Hotbar Foto / GIF hochladen<input type="file" id="acTopHotbarFile" accept="image/*" style="display:none;"></label>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="top_hotbar">✂ Einzeln skalieren</button>
+                </div>
+              </div>
+            </div>
+
+            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acLoginBanOn" ${d.loginBannerActive ? "checked" : ""}> 2. Login-Screen Banner (140dp unter App-Version · 📱 Nur App) aktivieren</label>
+            <div class="ac-banner-upload-row">
+              <img id="acLoginBanPrev" class="ac-mini-banner-prev" src="${esc(d.loginBannerUrl)}" style="${d.loginBannerUrl ? "" : "display:none;"}" alt="">
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="acLoginBanUrl" placeholder="https://..., GIF oder fkblob:// (loginBannerUrl)" value="${esc(d.loginBannerUrl)}">
+                <div class="bs-media-btn-row">
+                  <label class="wb-upload-chip" style="margin:0;">Login-Banner Foto / GIF hochladen<input type="file" id="acLoginBanFile" accept="image/*" style="display:none;"></label>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="login">✂ Einzeln skalieren</button>
+                </div>
+              </div>
+            </div>
+
+            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acStartupBanOn" ${d.startupBannerActive ? "checked" : ""}> 3. App-Neustart / Startup-Effekt (Vollbild auf #000000 + 300ms Fade-In · 📱 Nur App) aktivieren</label>
+            <div class="ac-banner-upload-row">
+              <img id="acStartupBanPrev" class="ac-mini-banner-prev" src="${esc(d.startupBannerUrl)}" style="${d.startupBannerUrl ? "" : "display:none;"}" alt="">
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="acStartupBanUrl" placeholder="https://..., GIF oder fkblob:// (startupBannerUrl)" value="${esc(d.startupBannerUrl)}">
+                <div class="ac-grid-2" style="align-items:center;">
+                  <div class="bs-media-btn-row">
+                    <label class="wb-upload-chip" style="margin:0;">Startup Foto / GIF hochladen<input type="file" id="acStartupBanFile" accept="image/*" style="display:none;"></label>
+                    <button type="button" class="bs-chip-btn" data-dash-scale="startup">✂ Einzeln skalieren</button>
+                  </div>
+                  <div class="wb-field" style="margin:0;">
+                    <label>Anzeigedauer (800–5000 ms)</label>
+                    <input type="number" id="acStartupDurMs" min="800" max="5000" step="100" value="${Math.max(800, Math.min(5000, Number(d.startupDurationMs || 1500)))}">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <hr class="ac-divider">
             <div class="ac-form-title">Home-Aktionsbanner &amp; Training-Banner</div>
-            <label class="wb-check-row"><input type="checkbox" id="acHomeHeroOn" ${d.homeHeroBannerActive ? "checked" : ""}> Eigenes Hintergrundbild für Tipp-Kachel (Home) aktivieren</label>
+            <label class="wb-check-row"><input type="checkbox" id="acHomeHeroOn" ${d.homeHeroBannerActive ? "checked" : ""}> Home Hero-Banner (150dp über Dashboard-Rotator) aktivieren</label>
             <div class="ac-banner-upload-row">
               <img id="acHomeHeroPrev" class="ac-mini-banner-prev" src="${esc(d.homeHeroBannerUrl)}" style="${d.homeHeroBannerUrl ? "" : "display:none;"}" alt="">
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
                 <input type="text" id="acHomeHeroUrl" placeholder="https://... oder Bild hochladen" value="${esc(d.homeHeroBannerUrl)}">
-                <label class="wb-upload-chip">Home-Banner hochladen<input type="file" id="acHomeHeroFile" accept="image/*" style="display:none;"></label>
+                <div class="bs-media-btn-row">
+                  <label class="wb-upload-chip" style="margin:0;">Home-Banner hochladen<input type="file" id="acHomeHeroFile" accept="image/*" style="display:none;"></label>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="home_hero">✂ Einzeln skalieren</button>
+                </div>
               </div>
             </div>
 
@@ -2205,7 +3864,10 @@
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
                 <input type="text" id="acTrainBanUrl" placeholder="Banner-Bild-URL für Training-Screen" value="${esc(d.trainingBannerUrl)}">
                 <input type="text" id="acTrainBanTxt" placeholder="Kurzer Banner-Text (z. B. Neue Kurse ab Montag!)" value="${esc(d.trainingBannerText)}">
-                <label class="wb-upload-chip">Training-Banner hochladen<input type="file" id="acTrainBanFile" accept="image/*" style="display:none;"></label>
+                <div class="bs-media-btn-row">
+                  <label class="wb-upload-chip" style="margin:0;">Training-Banner hochladen<input type="file" id="acTrainBanFile" accept="image/*" style="display:none;"></label>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="training">✂ Einzeln skalieren</button>
+                </div>
               </div>
             </div>
 
@@ -2231,27 +3893,136 @@
           </form>
         `;
 
-        bindImageUpload("acHomeHeroFile", "acHomeHeroUrl", "acHomeHeroPrev", url => { state.dashboard.homeHeroBannerUrl = url; renderPhonePreview(); });
-        bindImageUpload("acTrainBanFile", "acTrainBanUrl", "acTrainBanPrev", url => { state.dashboard.trainingBannerUrl = url; renderPhonePreview(); });
+        bindImageUpload("acTopHotbarFile", "acTopHotbarUrl", "acTopHotbarPrev", url => {
+          state.dashboard.topHotbarBannerUrl = url;
+          dashboardFocusScreen = "home";
+          androidScreenOverride = null;
+          renderPhonePreview(true);
+        });
+        bindImageUpload("acLoginBanFile", "acLoginBanUrl", "acLoginBanPrev", url => {
+          state.dashboard.loginBannerUrl = url;
+          dashboardFocusScreen = "login";
+          androidScreenOverride = null;
+          renderPhonePreview(true);
+        });
+        bindImageUpload("acStartupBanFile", "acStartupBanUrl", "acStartupBanPrev", url => {
+          state.dashboard.startupBannerUrl = url;
+          dashboardFocusScreen = "startup";
+          androidScreenOverride = null;
+          renderPhonePreview(true);
+        });
+        bindImageUpload("acHomeHeroFile", "acHomeHeroUrl", "acHomeHeroPrev", url => {
+          state.dashboard.homeHeroBannerUrl = url;
+          dashboardFocusScreen = "home";
+          androidScreenOverride = null;
+          renderPhonePreview(true);
+        });
+        bindImageUpload("acTrainBanFile", "acTrainBanUrl", "acTrainBanPrev", url => {
+          state.dashboard.trainingBannerUrl = url;
+          dashboardFocusScreen = "training_home";
+          androidScreenOverride = null;
+          renderPhonePreview(true);
+        });
 
-        // Live-Vorschau beim Tippen
-        ["acTipTitle", "acTipContent", "acWelcomeSub", "acTipColor", "acRotSec", "acHomeHeroOn", "acCommOn", "acCommTitle", "acCommTxt", "acVoucherOn", "acVoucherTitle", "acVoucherCode"].forEach(id => {
+        const dashScaleMap = {
+          top_hotbar: { inputId: "acTopHotbarUrl", prevId: "acTopHotbarPrev", urlKey: "topHotbarBannerUrl", cropKey: "topHotbarBannerCrop", screen: "home", appOnly: true },
+          login:      { inputId: "acLoginBanUrl",  prevId: "acLoginBanPrev",  urlKey: "loginBannerUrl",     cropKey: "loginBannerCrop",     screen: "login", appOnly: true },
+          startup:    { inputId: "acStartupBanUrl",prevId: "acStartupBanPrev",urlKey: "startupBannerUrl",   cropKey: "startupBannerCrop",   screen: "startup", appOnly: true },
+          home_hero:  { inputId: "acHomeHeroUrl",  prevId: "acHomeHeroPrev",  urlKey: "homeHeroBannerUrl",  cropKey: "homeHeroBannerCrop",  screen: "home", appOnly: false },
+          training:   { inputId: "acTrainBanUrl",  prevId: "acTrainBanPrev",  urlKey: "trainingBannerUrl",  cropKey: "trainingBannerCrop",  screen: "training_home", appOnly: false }
+        };
+        pane.querySelectorAll("[data-dash-scale]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (!global.FKContentEditorTools) return;
+            const sk = btn.getAttribute("data-dash-scale");
+            const cfg = dashScaleMap[sk];
+            if (!cfg) return;
+            const inp = document.getElementById(cfg.inputId);
+            const prev = document.getElementById(cfg.prevId);
+            const rawUrl = (inp ? inp.value.trim() : "") || state.dashboard[cfg.urlKey] || "";
+            const resolvedUrl = rawUrl.startsWith("fkblob://") ? (resolvedMediaCache.get(rawUrl) || "") : rawUrl;
+            const spec = global.FKContentEditorTools.getSlotSpec ? global.FKContentEditorTools.getSlotSpec(sk) : null;
+            global.FKContentEditorTools.openBannerCropperModal({
+              imageUrl: resolvedUrl || rawUrl,
+              slotKey: sk,
+              appOnly: cfg.appOnly,
+              phoneKey: previewPhoneKey,
+              slots: [{
+                key: sk,
+                label: spec ? spec.label : sk,
+                imageUrl: resolvedUrl || rawUrl,
+                crop: state.dashboard[cfg.cropKey] || null
+              }],
+              onApplyMulti: resultMap => {
+                const entry = resultMap && resultMap[sk];
+                if (!entry) return;
+                if (entry.url && !rawUrl.startsWith("fkblob://")) {
+                  state.dashboard[cfg.urlKey] = entry.url;
+                  if (inp) inp.value = entry.url;
+                  if (prev) { prev.src = entry.url; prev.style.display = "block"; }
+                }
+                if (entry.crop) state.dashboard[cfg.cropKey] = entry.crop;
+                dashboardFocusScreen = cfg.screen;
+                androidScreenOverride = null;
+                syncMiniPreview(false);
+                setToast(`✓ Skalierung für „${spec ? spec.label : sk}“ übernommen – jetzt in Cloud veröffentlichen!`);
+              }
+            });
+          });
+        });
+
+        const dashFocusMap = {
+          acTipTitle: "home", acTipContent: "home", acWelcomeSub: "home", acTipColor: "home", acRotSec: "home",
+          acTopHotbarOn: "home", acTopHotbarUrl: "home",
+          acLoginBanOn: "login", acLoginBanUrl: "login",
+          acStartupBanOn: "startup", acStartupBanUrl: "startup", acStartupDurMs: "startup",
+          acHomeHeroOn: "home", acHomeHeroUrl: "home",
+          acTrainBanOn: "training_home", acTrainBanUrl: "training_home", acTrainBanTxt: "training_home",
+          acCommOn: "community", acCommTitle: "community", acCommTxt: "community",
+          acVoucherOn: "voucher", acVoucherTitle: "voucher", acVoucherCode: "voucher", acVoucherDesc: "voucher"
+        };
+
+        // Live-Vorschau beim Tippen & automatischer Screen-Fokus auf das passende Fragment
+        Object.keys(dashFocusMap).forEach(id => {
           const el = document.getElementById(id);
           if (!el) return;
-          el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
+          const syncDashDraft = () => {
             state.dashboard.tipOfTheDayTitle = document.getElementById("acTipTitle").value;
             state.dashboard.tipOfTheDayContent = document.getElementById("acTipContent").value;
             state.dashboard.welcomeSubtext = document.getElementById("acWelcomeSub").value;
             state.dashboard.tipOfTheDayBgColor = document.getElementById("acTipColor").value;
             state.dashboard.rotatorIntervalSec = Number(document.getElementById("acRotSec").value || 8);
+            state.dashboard.topHotbarBannerActive = document.getElementById("acTopHotbarOn").checked;
+            state.dashboard.topHotbarBannerUrl = document.getElementById("acTopHotbarUrl").value.trim();
+            state.dashboard.loginBannerActive = document.getElementById("acLoginBanOn").checked;
+            state.dashboard.loginBannerUrl = document.getElementById("acLoginBanUrl").value.trim();
+            state.dashboard.startupBannerActive = document.getElementById("acStartupBanOn").checked;
+            state.dashboard.startupBannerUrl = document.getElementById("acStartupBanUrl").value.trim();
+            state.dashboard.startupDurationMs = Math.max(800, Math.min(5000, Number(document.getElementById("acStartupDurMs").value || 1500)));
             state.dashboard.homeHeroBannerActive = document.getElementById("acHomeHeroOn").checked;
+            state.dashboard.homeHeroBannerUrl = document.getElementById("acHomeHeroUrl").value.trim();
+            state.dashboard.trainingBannerActive = document.getElementById("acTrainBanOn").checked;
+            state.dashboard.trainingBannerUrl = document.getElementById("acTrainBanUrl").value.trim();
+            state.dashboard.trainingBannerText = document.getElementById("acTrainBanTxt").value;
             state.dashboard.communityNoticeActive = document.getElementById("acCommOn").checked;
             state.dashboard.communityNoticeTitle = document.getElementById("acCommTitle").value;
             state.dashboard.communityNoticeText = document.getElementById("acCommTxt").value;
             state.dashboard.voucherPromoActive = document.getElementById("acVoucherOn").checked;
             state.dashboard.voucherPromoTitle = document.getElementById("acVoucherTitle").value;
             state.dashboard.voucherPromoCode = document.getElementById("acVoucherCode").value;
-            renderPhonePreview();
+            state.dashboard.voucherPromoDesc = document.getElementById("acVoucherDesc").value;
+            dashboardFocusScreen = dashFocusMap[id] || "home";
+            androidScreenOverride = null;
+            renderPhonePreview(true);
+          };
+          el.addEventListener(el.type === "checkbox" ? "change" : "input", syncDashDraft);
+          el.addEventListener("focus", () => {
+            const target = dashFocusMap[id] || "home";
+            if (dashboardFocusScreen !== target || androidScreenOverride) {
+              dashboardFocusScreen = target;
+              androidScreenOverride = null;
+              renderPhonePreview(true);
+            }
           });
         });
 
@@ -2264,6 +4035,13 @@
             tipOfTheDayBgColor: document.getElementById("acTipColor").value,
             rotatorIntervalSec: Number(document.getElementById("acRotSec").value || 8),
             welcomeSubtext: document.getElementById("acWelcomeSub").value.trim(),
+            topHotbarBannerActive: document.getElementById("acTopHotbarOn").checked,
+            topHotbarBannerUrl: document.getElementById("acTopHotbarUrl").value.trim(),
+            loginBannerActive: document.getElementById("acLoginBanOn").checked,
+            loginBannerUrl: document.getElementById("acLoginBanUrl").value.trim(),
+            startupBannerActive: document.getElementById("acStartupBanOn").checked,
+            startupBannerUrl: document.getElementById("acStartupBanUrl").value.trim(),
+            startupDurationMs: Math.max(800, Math.min(5000, Math.round(Number(document.getElementById("acStartupDurMs").value || 1500)))),
             homeHeroBannerActive: document.getElementById("acHomeHeroOn").checked,
             homeHeroBannerUrl: document.getElementById("acHomeHeroUrl").value.trim(),
             trainingBannerActive: document.getElementById("acTrainBanOn").checked,
@@ -2803,7 +4581,7 @@
           <button type="button" class="ac-quick-btn" id="acQuickScaleBannerBtn">✂ Banner skalieren</button>
           <button type="button" class="ac-quick-btn" id="acQuickMultiBtn">📚 Mehrere bearbeiten</button>
           <button type="button" class="ac-quick-btn is-ai" id="acQuickAiBtn">✨ KI-Modus</button>
-          <button type="button" class="ac-quick-btn" id="acQuickPickBtn" title="Bereich direkt in der 1:1 Vorschau anklicken">🎯 Vorschau-Klick-Tool</button>
+          <button type="button" class="ac-quick-btn is-active" id="acQuickPickBtn" title="2-Wege-Steuerung: Klick in der Vorschau wählt direkt das passende Element im Editor">🎯 2-Wege-Klick: AN</button>
         </div>
 
         <div class="wb-toast-bar" id="acToastBar" style="display:none;"></div>
@@ -2823,7 +4601,7 @@
             <div class="wb-panel-head">
               <span id="acPreviewTitle">1:1 Vorschau</span>
               <div class="ac-preview-head-btns">
-                <button type="button" class="ac-pick-toggle-btn" id="acPreviewPickBtn" title="Bereich direkt in der Vorschau anklicken">🎯</button>
+                <button type="button" class="ac-pick-toggle-btn is-active" id="acPreviewPickBtn" title="2-Wege-Klick in Vorschau ein-/ausschalten">🎯</button>
                 <button type="button" class="ac-expand-btn" id="acExpandPreviewBtn" title="Live-Vorschau groß öffnen">⤢ Vergrößern</button>
               </div>
             </div>
@@ -2839,6 +4617,8 @@
                 <button type="button" class="ac-web-dev-btn" data-web-dev="mobile">Mobil</button>
               </div>
             </div>
+            <div class="ac-inch-bar" id="acInchBar" aria-label="Smartphone-Zollgröße wählen"></div>
+            <div class="ac-pv-screen-bar" id="acPreviewScreenBar" aria-label="Vorschau-Screen wählen"></div>
             <div class="ac-phone-stage ac-phone-stage-real" id="acPhoneStage">
               <div class="ac-phone-bezel" id="acPhoneBezel">
                 <div id="acLivePreviewCanvas" class="ac-pv-canvas"></div>
@@ -2859,14 +4639,13 @@
     // Quick-Action-Bar Events
     document.getElementById("acQuickAddBannerBtn")?.addEventListener("click", () => {
       state.activeCat = "news";
-      state.selectedId = null;
       multiEditMode = false;
+      resetBannerDraft(null);
       renderCategorySidebar();
       renderEditorPane();
       updateQuickBarStates();
       syncMiniPreview(true);
-      document.getElementById("acNewsTitle")?.focus();
-      setToast("Neuer Home-Banner bereit – Titel, Text & Bild eintragen oder direkt skalieren!");
+      setToast("🎨 Neuer Banner gestartet – Foto/GIF laden & Plätze in der Liste oder 1:1 Vorschau mehrfach auswählen!");
     });
 
     document.getElementById("acQuickScaleBannerBtn")?.addEventListener("click", openQuickBannerScaler);
@@ -2893,8 +4672,8 @@
       syncMiniPreview(false);
       setToast(
         previewPickMode
-          ? "🎯 Vorschau-Klick-Tool AKTIV: Klicke in der 1:1 Vorschau auf einen beliebigen Bereich, um direkt dorthin zu springen!"
-          : "Vorschau-Klick-Tool deaktiviert – Banner-Öffnen wieder aktiv."
+          ? "🎯 2-Wege-Klick AKTIV: Klick auf Elemente in der Vorschau wählt sie sofort links im Editor aus (Doppelklick = Detailansicht)."
+          : "Detail-Vorschau-Modus: Klick auf Banner öffnet jetzt direkt die Detailansicht."
       );
     };
     document.getElementById("acQuickPickBtn")?.addEventListener("click", togglePickMode);
@@ -2929,7 +4708,7 @@
           syncMiniPreview(true);
         }
       } else if (ev.data.type === "fk_preview_picked" && ev.data.category) {
-        jumpToPickedArea(ev.data.category, "", "", ev.data.itemTitle || "");
+        jumpToPickedArea(ev.data.category, "", "", ev.data.itemTitle || "", ev.data.focusScreen || "", ev.data.focusField || "");
       }
     };
     global.addEventListener("message", global._fkAcMsgHandler);
@@ -2941,7 +4720,12 @@
 
     document.querySelectorAll("#acMiniSysSwitch [data-sys]").forEach(btn => {
       btn.addEventListener("click", () => {
-        previewSystem = btn.getAttribute("data-sys") || "android";
+        const nextSys = btn.getAttribute("data-sys") || "android";
+        if (btn.disabled || (nextSys === "webapp" && isSelectionAppOnly())) {
+          setToast("📱 Reiner App-Banner – für diesen Bereich gibt es nur Smartphone-Größen (kein Desktop/Web).", true);
+          return;
+        }
+        previewSystem = nextSys;
         document.querySelectorAll("#acMiniSysSwitch [data-sys]").forEach(b => b.classList.toggle("active", b === btn));
         requestAnimationFrame(() => {
           refitMini();

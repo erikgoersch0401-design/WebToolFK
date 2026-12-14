@@ -1483,11 +1483,11 @@
         const d1 = dashDoc.exists ? (dashDoc.data() || {}) : {};
         const d2 = contentDoc.exists ? (contentDoc.data() || {}) : {};
         const merged = Object.assign({}, d1, d2);
-        if (merged.homeHeroBannerUrl && merged.homeHeroBannerUrl.startsWith("fkblob://")) {
-          merged.homeHeroBannerUrl = (await this.resolveMediaRef(merged.homeHeroBannerUrl)) || merged.homeHeroBannerUrl;
-        }
-        if (merged.trainingBannerUrl && merged.trainingBannerUrl.startsWith("fkblob://")) {
-          merged.trainingBannerUrl = (await this.resolveMediaRef(merged.trainingBannerUrl)) || merged.trainingBannerUrl;
+        const mediaKeys = ["homeHeroBannerUrl", "trainingBannerUrl", "topHotbarBannerUrl", "loginBannerUrl", "startupBannerUrl"];
+        for (const k of mediaKeys) {
+          if (merged[k] && String(merged[k]).startsWith("fkblob://")) {
+            merged[k] = (await this.resolveMediaRef(merged[k])) || merged[k];
+          }
         }
         return merged;
       } catch (_) {
@@ -1502,11 +1502,11 @@
         async doc => {
           if (!doc.exists) return;
           const d = Object.assign({}, doc.data() || {});
-          if (d.homeHeroBannerUrl && d.homeHeroBannerUrl.startsWith("fkblob://")) {
-            d.homeHeroBannerUrl = (await self.resolveMediaRef(d.homeHeroBannerUrl)) || d.homeHeroBannerUrl;
-          }
-          if (d.trainingBannerUrl && d.trainingBannerUrl.startsWith("fkblob://")) {
-            d.trainingBannerUrl = (await self.resolveMediaRef(d.trainingBannerUrl)) || d.trainingBannerUrl;
+          const mediaKeys = ["homeHeroBannerUrl", "trainingBannerUrl", "topHotbarBannerUrl", "loginBannerUrl", "startupBannerUrl"];
+          for (const k of mediaKeys) {
+            if (d[k] && String(d[k]).startsWith("fkblob://")) {
+              d[k] = (await self.resolveMediaRef(d[k])) || d[k];
+            }
           }
           onUpdate(d);
         },
@@ -1518,8 +1518,14 @@
     async saveAppDashboardConfig(cfg) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const now = Date.now();
-      const storedHero = await this.ensureCompactMediaUrl(cfg.homeHeroBannerUrl || "", "dashboard");
-      const storedTr = await this.ensureCompactMediaUrl(cfg.trainingBannerUrl || "", "dashboard");
+      const [storedHero, storedTr, storedTopHotbar, storedLogin, storedStartup] = await Promise.all([
+        this.ensureCompactMediaUrl(cfg.homeHeroBannerUrl || "", "dashboard"),
+        this.ensureCompactMediaUrl(cfg.trainingBannerUrl || "", "dashboard"),
+        this.ensureCompactMediaUrl(cfg.topHotbarBannerUrl || "", "dashboard"),
+        this.ensureCompactMediaUrl(cfg.loginBannerUrl || "", "dashboard"),
+        this.ensureCompactMediaUrl(cfg.startupBannerUrl || "", "dashboard")
+      ]);
+      const startupDur = Math.max(800, Math.min(5000, Math.round(Number(cfg.startupDurationMs || 1500))));
       const dashPayload = {
         tipOfTheDayTitle: String(cfg.tipOfTheDayTitle || "🔥 Tipp des Tages"),
         tipOfTheDayContent: String(cfg.tipOfTheDayContent || ""),
@@ -1530,8 +1536,19 @@
         homeHeroBannerCrop: cfg.homeHeroBannerCrop || null,
         homeHeroBannerActive: !!cfg.homeHeroBannerActive,
         trainingBannerUrl: storedTr,
+        trainingBannerCrop: cfg.trainingBannerCrop || null,
         trainingBannerText: String(cfg.trainingBannerText || ""),
         trainingBannerActive: !!cfg.trainingBannerActive,
+        topHotbarBannerUrl: storedTopHotbar,
+        topHotbarBannerCrop: cfg.topHotbarBannerCrop || null,
+        topHotbarBannerActive: !!cfg.topHotbarBannerActive,
+        loginBannerUrl: storedLogin,
+        loginBannerCrop: cfg.loginBannerCrop || null,
+        loginBannerActive: !!cfg.loginBannerActive,
+        startupBannerUrl: storedStartup,
+        startupBannerCrop: cfg.startupBannerCrop || null,
+        startupBannerActive: !!cfg.startupBannerActive,
+        startupDurationMs: startupDur,
         communityNoticeTitle: String(cfg.communityNoticeTitle || ""),
         communityNoticeText: String(cfg.communityNoticeText || ""),
         communityNoticeActive: !!cfg.communityNoticeActive,
@@ -1547,9 +1564,22 @@
         db.collection("admin_config").doc("global_dashboard").set(dashPayload, { merge: true }),
         db.collection("admin_config").doc("app_content").set(dashPayload, { merge: true })
       ]);
-      const resHero = storedHero.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedHero)) || cfg.homeHeroBannerUrl || "") : storedHero;
-      const resTr = storedTr.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedTr)) || cfg.trainingBannerUrl || "") : storedTr;
-      return Object.assign({}, dashPayload, { homeHeroBannerUrl: resHero, trainingBannerUrl: resTr });
+      const resolveOut = async (stored, orig) =>
+        stored.startsWith("fkblob://") ? ((await this.resolveMediaRef(stored)) || orig || "") : stored;
+      const [resHero, resTr, resTopHotbar, resLogin, resStartup] = await Promise.all([
+        resolveOut(storedHero, cfg.homeHeroBannerUrl),
+        resolveOut(storedTr, cfg.trainingBannerUrl),
+        resolveOut(storedTopHotbar, cfg.topHotbarBannerUrl),
+        resolveOut(storedLogin, cfg.loginBannerUrl),
+        resolveOut(storedStartup, cfg.startupBannerUrl)
+      ]);
+      return Object.assign({}, dashPayload, {
+        homeHeroBannerUrl: resHero,
+        trainingBannerUrl: resTr,
+        topHotbarBannerUrl: resTopHotbar,
+        loginBannerUrl: resLogin,
+        startupBannerUrl: resStartup
+      });
     },
 
     // 3. Kurse (Collection: "courses" – entspricht CourseEntity.kt)
@@ -1605,6 +1635,7 @@
         description: String(item.description || "").trim(),
         studio: String(item.studio || "Alle Studios").trim(),
         bannerImageUrl: storedBanner,
+        bannerCrop: item.bannerCrop || null,
         bannerColor: String(item.bannerColor || "#4444FF"),
         maxParticipants: Math.max(1, Number(item.maxParticipants || 20)),
         isActive: item.isActive !== false,
@@ -1638,6 +1669,7 @@
             difficulty: String(d.difficulty || "Mittel"),
             studio: String(d.studio || d.studioName || "Alle Studios"),
             bannerImageUrl: String(d.bannerImageUrl || ""),
+            bannerCrop: d.bannerCrop || null,
             bannerColor: String(d.bannerColor || "#FF4444"),
             participants: Number(d.participants || 0),
             isActive: d.isActive !== false,
@@ -1672,6 +1704,7 @@
         difficulty: String(item.difficulty || "Mittel").trim(),
         studio: String(item.studio || "Alle Studios").trim(),
         bannerImageUrl: storedBanner,
+        bannerCrop: item.bannerCrop || null,
         bannerColor: String(item.bannerColor || "#FF4444"),
         isActive: item.isActive !== false,
         updatedAt: Date.now()

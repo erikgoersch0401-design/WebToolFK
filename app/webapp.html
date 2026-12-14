@@ -1636,6 +1636,11 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
 <symbol id="i-globe" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95a15.65 15.65 0 00-1.38-3.56A8.03 8.03 0 0118.92 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 015.08 16zm2.95-8H5.08a7.987 7.987 0 014.33-3.56A15.65 15.65 0 008.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 01-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></symbol>
 </defs></svg>
 
+<!-- ================= APP-NEUSTART / STARTUP-EFFEKT OVERLAY (1:1 activity_main.xml) ================= -->
+<div id="startupBannerOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:#000000;align-items:center;justify-content:center;">
+  <img id="ivStartupBanner" alt="Startup Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
+</div>
+
 <!-- ================= LOGIN SCREEN (FitnessKindV6 activity_login.xml) ================= -->
 <div id="loginScreen">
   <div class="login-hotbar">
@@ -1645,7 +1650,10 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
   <div class="login-body">
     <div class="ver-pill" id="appVersionPill">App Version: Beta</div>
     <div class="cloud-pill" id="cloudStatusPill"><i></i><span id="cloudStatusText">Cloud wird verbunden…</span></div>
-    <div class="login-logo"><svg width="128" height="80"><use href="#logo"/></svg></div>
+    <div id="cardLoginBanner" style="display:none;width:calc(100% - 32px);max-width:440px;height:140px;margin:10px auto 12px;border-radius:16px;border:2px solid #FF0000;overflow:hidden;background:var(--surf);">
+      <img id="ivLoginBanner" alt="Login Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
+    </div>
+    <div class="login-logo" id="loginLogoFallback"><svg width="128" height="80"><use href="#logo"/></svg></div>
 
     <div class="login-grid">
       <button class="lcard primary" id="cardAnmelden">
@@ -1677,7 +1685,10 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
   <header>
     <div class="bar">
       <button id="openMenu" aria-label="Menü"><svg class="ico"><use href="#i-menu"/></svg></button>
-      <div class="logo"><svg width="64" height="40"><use href="#logo"/></svg></div>
+      <div id="cardTopHotbarBanner" style="display:none;flex:1;max-width:340px;height:44px;margin:0 10px;border-radius:10px;border:1px solid #FF0000;overflow:hidden;background:var(--surf);">
+        <img id="ivTopHotbarBanner" alt="Top Hotbar Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
+      </div>
+      <div class="logo" id="headerLogoFallback"><svg width="64" height="40"><use href="#logo"/></svg></div>
       <button id="openProfile" aria-label="Profil"><svg class="ico" style="fill:#aaa"><use href="#i-user"/></svg></button>
     </div>
     <nav id="nav">
@@ -1716,6 +1727,9 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
           </div>
         </div>
         <div class="home-col-dash">
+          <div id="cardHomeHeroBanner" style="display:none;width:100%;height:150px;margin-bottom:12px;border-radius:16px;border:2px solid #FF0000;overflow:hidden;background:#1A1A1A;">
+            <img id="ivHomeHeroBanner" alt="Home Hero Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
+          </div>
           <div class="tip" id="dashboardCard">
             <div class="t"><b id="dashTitle">🔥 Tipp des Tages</b><span id="tipText"></span></div>
             <div class="f">
@@ -1732,6 +1746,10 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
     <!-- 2. TRAINING (1:1 fragment_training.xml) -->
     <section id="training">
       <h1>Dein Training</h1>
+      <div id="cardTrainingBanner" style="display:none;position:relative;width:100%;height:140px;margin-bottom:14px;border-radius:16px;border:2px solid #FF0000;overflow:hidden;background:var(--surf);">
+        <img id="ivTrainingBanner" alt="Training Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
+        <div id="tvTrainingBannerText" style="display:none;position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,0.67);color:#fff;padding:8px 12px;font-size:13px;font-weight:700;"></div>
+      </div>
       <div class="tiles">
         <button class="tile" id="tilePlans"><svg viewBox="0 0 24 24"><use href="#i-cal"/></svg>Trainingspläne</button>
         <button class="tile" id="tileCourses"><svg viewBox="0 0 24 24"><use href="#i-star"/></svg>Wettkämpfe und Kurse</button>
@@ -1756,6 +1774,10 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
     <!-- 3. COMMUNITY -->
     <section id="community">
       <h1>Community</h1>
+      <div id="cardCommunityNotice" style="display:none;width:100%;margin-bottom:14px;padding:14px;border-radius:16px;border:2px solid #FF0000;background:var(--surf);box-sizing:border-box;">
+        <div id="tvCommunityNoticeTitle" style="font-size:15px;font-weight:800;color:var(--txt);"></div>
+        <div id="tvCommunityNoticeText" style="margin-top:4px;font-size:13px;color:var(--mut);"></div>
+      </div>
       <label class="search" id="communitySearchBar"><svg viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="communitySearchQuick" placeholder="Nutzer suchen…" readonly></label>
       <div class="tiles">
         <button class="tile" id="tileFriends"><span class="cnt-badge hidden" id="friendsBadge">0</span><svg viewBox="0 0 24 24"><use href="#i-user"/></svg>Freunde</button>
@@ -3221,6 +3243,11 @@ Handelsregister: AG Koblenz HRB 6791; St-Nr: 22/651/2396/4</div></details>
 
 <section class="pg" id="p-vouch"><div class="pgh"><button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button><h2>Meine Gutscheine</h2><span style="width:30px"></span></div>
   <div class="pgb"><div class="tabs" data-g="v"><button class="on" data-show="v1">Gültig</button><button data-show="v2">Abgelaufen</button></div>
+  <div id="cardVoucherPromo" style="display:none;margin-bottom:12px;padding:14px;border-radius:14px;border:2px solid #FF0000;background:var(--surf);">
+    <div id="tvVoucherPromoTitle" style="font-size:15px;font-weight:800;color:var(--txt);"></div>
+    <div id="tvVoucherPromoCode" style="margin-top:4px;font-size:14px;font-weight:800;color:#FF0000;"></div>
+    <div id="tvVoucherPromoDesc" style="margin-top:4px;font-size:13px;color:var(--mut);"></div>
+  </div>
   <div class="tp" data-g="v" id="v1"></div>
   <div class="tp" style="color:var(--mut)" data-g="v" id="v2" hidden>Keine abgelaufenen Gutscheine.</div></div>
 </section>
@@ -3589,6 +3616,7 @@ function startCloudSubscriptions(user) {
     window.FKCloud.subscribeAppDashboardConfig(cfg => {
       window.__cloudDashCfg = cfg || null;
       renderDashCard();
+      if (typeof renderCloudBannerSlots === "function") renderCloudBannerSlots();
     });
   }
 
@@ -5063,7 +5091,8 @@ function getDashboardItems() {
       title: (cfg && cfg.tipOfTheDayTitle) || "🔥 Tipp des Tages",
       short: (cfg && cfg.tipOfTheDayContent) ? String(cfg.tipOfTheDayContent).slice(0, 72) : "0.5L Wasser vor jeder Mahlzeit!",
       detail: (cfg && cfg.tipOfTheDayContent) || "Trinke mindestens 30 Minuten vor jeder Mahlzeit ein großes Glas Wasser (0,5 L). Das unterstützt deine Regeneration, Konzentration und Sättigung im Training.",
-      imageUrl: (cfg && cfg.homeHeroBannerActive && cfg.homeHeroBannerUrl) ? cfg.homeHeroBannerUrl : ""
+      bgColor: (cfg && cfg.tipOfTheDayBgColor) || "#2D1E05",
+      imageUrl: ""
     },
     {
       title: "🏋️ Diese Woche",
@@ -5100,11 +5129,116 @@ function getDashboardItems() {
       title: n.title || "Studio-News",
       short: String(n.content || "").slice(0, 72),
       detail: n.content || "",
+      bgColor: n.bgColor || "#1A1A1A",
       imageUrl: n.imageUrl || ""
     });
   });
 
   return items;
+}
+
+function setCloudImgSrc(imgEl, rawUrl) {
+  if (!imgEl) return;
+  const s = String(rawUrl || "").trim();
+  if (!s) { imgEl.removeAttribute("src"); return; }
+  if (s.startsWith("fkblob://") && window.FKCloud && typeof window.FKCloud.resolveMediaUrl === "function") {
+    window.FKCloud.resolveMediaUrl(s).then(url => { if (url) imgEl.src = url; }).catch(() => {});
+  } else {
+    imgEl.src = s;
+  }
+}
+
+function renderCloudBannerSlots() {
+  const cfg = window.__cloudDashCfg || {};
+
+  // 1) Home Hero-Banner (#cardHomeHeroBanner, 150dp, 2dp rot)
+  const heroCard = document.getElementById("cardHomeHeroBanner");
+  const heroImg = document.getElementById("ivHomeHeroBanner");
+  if (heroCard && heroImg) {
+    const showHero = !!(cfg.homeHeroBannerActive && cfg.homeHeroBannerUrl);
+    heroCard.style.display = showHero ? "block" : "none";
+    if (showHero) setCloudImgSrc(heroImg, cfg.homeHeroBannerUrl);
+  }
+
+  // 2) Training-Banner (#cardTrainingBanner, 140dp, 2dp rot)
+  const trCard = document.getElementById("cardTrainingBanner");
+  const trImg = document.getElementById("ivTrainingBanner");
+  const trTxt = document.getElementById("tvTrainingBannerText");
+  if (trCard && trImg && trTxt) {
+    const showTr = !!(cfg.trainingBannerActive && (cfg.trainingBannerUrl || cfg.trainingBannerText));
+    trCard.style.display = showTr ? "block" : "none";
+    if (showTr) {
+      if (cfg.trainingBannerUrl) {
+        trImg.style.display = "block";
+        setCloudImgSrc(trImg, cfg.trainingBannerUrl);
+      } else {
+        trImg.style.display = "none";
+      }
+      if (cfg.trainingBannerText) {
+        trTxt.style.display = "block";
+        trTxt.textContent = cfg.trainingBannerText;
+      } else {
+        trTxt.style.display = "none";
+      }
+    }
+  }
+
+  // 3) Community-Hinweis (#cardCommunityNotice, 2dp rot)
+  const comCard = document.getElementById("cardCommunityNotice");
+  const comTitle = document.getElementById("tvCommunityNoticeTitle");
+  const comTxt = document.getElementById("tvCommunityNoticeText");
+  if (comCard && comTitle && comTxt) {
+    const showCom = !!(cfg.communityNoticeActive && (cfg.communityNoticeTitle || cfg.communityNoticeText));
+    comCard.style.display = showCom ? "block" : "none";
+    if (showCom) {
+      comTitle.textContent = cfg.communityNoticeTitle || "Community-Hinweis";
+      comTxt.textContent = cfg.communityNoticeText || "";
+    }
+  }
+
+  // 4) Gutschein-Aktion (#cardVoucherPromo, 2dp rot)
+  const vouCard = document.getElementById("cardVoucherPromo");
+  const vouTitle = document.getElementById("tvVoucherPromoTitle");
+  const vouCode = document.getElementById("tvVoucherPromoCode");
+  const vouDesc = document.getElementById("tvVoucherPromoDesc");
+  if (vouCard && vouTitle && vouCode && vouDesc) {
+    const showVou = !!(cfg.voucherPromoActive && (cfg.voucherPromoTitle || cfg.voucherPromoCode || cfg.voucherPromoDesc));
+    vouCard.style.display = showVou ? "block" : "none";
+    if (showVou) {
+      vouTitle.textContent = cfg.voucherPromoTitle || "Gutschein-Aktion";
+      vouCode.textContent = cfg.voucherPromoCode || "";
+      vouCode.style.display = cfg.voucherPromoCode ? "block" : "none";
+      vouDesc.textContent = cfg.voucherPromoDesc || "";
+    }
+  }
+
+  // 5) Obere Taskleiste / Top Hotbar Banner (#cardTopHotbarBanner, 44dp, 10dp Radius, 1dp rot)
+  const thCard = document.getElementById("cardTopHotbarBanner");
+  const thImg = document.getElementById("ivTopHotbarBanner");
+  const thLogo = document.getElementById("headerLogoFallback");
+  if (thCard && thImg) {
+    const showTh = !!(cfg.topHotbarBannerActive && cfg.topHotbarBannerUrl);
+    thCard.style.display = showTh ? "block" : "none";
+    if (thLogo) thLogo.style.display = showTh ? "none" : "";
+    if (showTh) setCloudImgSrc(thImg, cfg.topHotbarBannerUrl);
+  }
+
+  // 6) Login-Screen Banner (#cardLoginBanner, 140dp, 16dp Radius, 2dp rot)
+  const lgCard = document.getElementById("cardLoginBanner");
+  const lgImg = document.getElementById("ivLoginBanner");
+  const lgLogo = document.getElementById("loginLogoFallback");
+  if (lgCard && lgImg) {
+    const showLg = !!(cfg.loginBannerActive && cfg.loginBannerUrl);
+    lgCard.style.display = showLg ? "block" : "none";
+    if (lgLogo) lgLogo.style.display = showLg ? "none" : "";
+    if (showLg) setCloudImgSrc(lgImg, cfg.loginBannerUrl);
+  }
+
+  // 7) Startup-Banner-Bild aktualisieren (#ivStartupBanner)
+  const stImg = document.getElementById("ivStartupBanner");
+  if (stImg && cfg.startupBannerActive && cfg.startupBannerUrl) {
+    setCloudImgSrc(stImg, cfg.startupBannerUrl);
+  }
 }
 
 let dashIdx = 0;
@@ -5122,19 +5256,27 @@ function renderDashCard() {
   if (dashFooterEl) dashFooterEl.textContent = item.title || "Tipp des Tages";
   const dashCardEl = document.getElementById("dashboardCard");
   if (dashCardEl) {
-    if (item.imageUrl) {
-      dashCardEl.style.backgroundImage = `linear-gradient(180deg, rgba(10,10,16,0.42), rgba(10,10,16,0.82)), url('${String(item.imageUrl).replace(/'/g, "%27")}')`;
-      dashCardEl.style.backgroundSize = "cover";
-      dashCardEl.style.backgroundPosition = "center";
+    const applyBg = url => {
+      if (url) {
+        dashCardEl.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,0.50), rgba(0,0,0,0.50)), url('${String(url).replace(/'/g, "%27")}')`;
+        dashCardEl.style.backgroundSize = "cover";
+        dashCardEl.style.backgroundPosition = "center";
+      } else {
+        dashCardEl.style.backgroundImage = "";
+        dashCardEl.style.backgroundColor = item.bgColor || "";
+      }
+    };
+    if (item.imageUrl && String(item.imageUrl).startsWith("fkblob://") && window.FKCloud && window.FKCloud.resolveMediaUrl) {
+      applyBg("");
+      window.FKCloud.resolveMediaUrl(item.imageUrl).then(applyBg).catch(() => {});
     } else {
-      dashCardEl.style.backgroundImage = "";
-      dashCardEl.style.backgroundColor = item.bgColor || "";
+      applyBg(item.imageUrl || "");
     }
   }
   progEl.style.transition = "none";
   progEl.style.width = "0";
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const sec = (window.__cloudDashCfg && Number(window.__cloudDashCfg.rotatorIntervalSec)) || 6;
+    const sec = (window.__cloudDashCfg && Number(window.__cloudDashCfg.rotatorIntervalSec)) || 8;
     progEl.style.transition = `width ${sec}s linear`;
     progEl.style.width = "100%";
   }));
@@ -10578,6 +10720,9 @@ function applyAndroidPreviewSync(msg) {
   if (msg.theme && typeof applyTheme === "function") {
     applyTheme(msg.theme);
   }
+  if (typeof renderCloudBannerSlots === "function") {
+    renderCloudBannerSlots();
+  }
 
   // 3. Zum exakt passenden echten Android/WebApp-Screen navigieren!
   if (msg.navigate !== false) {
@@ -10585,11 +10730,26 @@ function applyAndroidPreviewSync(msg) {
     document.querySelectorAll(".sheet.on").forEach(s => s.classList.remove("on"));
     const scrim = document.getElementById("scrim");
     if (scrim) scrim.classList.remove("on");
+    const stOv = document.getElementById("startupBannerOverlay");
+    if (stOv) stOv.style.display = "none";
+
+    if (cat === "login") {
+      document.getElementById("appShell").classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+      return;
+    }
+    if (cat === "startup") {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+      if (stOv) stOv.style.display = "flex";
+      return;
+    }
+
     document.getElementById("loginScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
 
-    if (cat === "news" || cat === "dashboard") {
-      // Echter Home-Screen mit Dashboard-Rotator
+    if (cat === "news" || cat === "dashboard" || cat === "home") {
+      // Echter Home-Screen mit Dashboard-Rotator + optionalem Hero-Banner
       document.querySelectorAll("main > section").forEach(sec => sec.classList.toggle("on", sec.id === "home"));
       document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === "home"));
       const items = getDashboardItems();
@@ -10600,6 +10760,18 @@ function applyAndroidPreviewSync(msg) {
         dashIdx = 0;
       }
       renderDashCard();
+    } else if (cat === "training_home") {
+      document.querySelectorAll("main > section").forEach(sec => sec.classList.toggle("on", sec.id === "training"));
+      document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === "training"));
+    } else if (cat === "community") {
+      document.querySelectorAll("main > section").forEach(sec => sec.classList.toggle("on", sec.id === "community"));
+      document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === "community"));
+    } else if (cat === "crownbot") {
+      document.querySelectorAll("main > section").forEach(sec => sec.classList.toggle("on", sec.id === "crownbot"));
+      document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === "crownbot"));
+    } else if (cat === "voucher") {
+      if (typeof renderVouchers === "function") renderVouchers();
+      openPage("p-vouch");
     } else if (cat === "courses" || cat === "challenges") {
       // Echter Kurse / Wettkämpfe Entdecken-Screen (alle Banner sofort sichtbar)
       wcSearchMode = cat === "challenges" ? "challenges" : "courses";
@@ -10635,6 +10807,7 @@ function applyAndroidPreviewSync(msg) {
     if (document.getElementById("p-join").classList.contains("on")) renderJoinMembershipBanners();
     if (document.getElementById("p-studios").classList.contains("on")) renderStudiosPage();
     if (document.getElementById("p-plans").classList.contains("on")) renderPlans();
+    if (document.getElementById("p-vouch").classList.contains("on") && typeof renderVouchers === "function") renderVouchers();
   }
 }
 
@@ -10682,62 +10855,92 @@ window.addEventListener("message", ev => {
         body.fk-preview-readonly #p-news-detail .bk {
           pointer-events: auto !important;
         }
+        body.fk-pick-mode #cardTopHotbarBanner,
+        body.fk-pick-mode #cardLoginBanner,
+        body.fk-pick-mode #startupBannerOverlay,
         body.fk-pick-mode #dashboardCard,
+        body.fk-pick-mode #cardHomeHeroBanner,
+        body.fk-pick-mode #cardTrainingBanner,
+        body.fk-pick-mode #cardCommunityNotice,
+        body.fk-pick-mode #cardVoucherPromo,
         body.fk-pick-mode #btnStudios,
         body.fk-pick-mode .member-badge,
         body.fk-pick-mode .since-box,
-        body.fk-pick-mode nav button[data-p="training"],
-        body.fk-pick-mode nav button[data-p="home"],
         body.fk-pick-mode #p-plans .tp-card,
         body.fk-pick-mode #p-courses-search .wc-card,
         body.fk-pick-mode #p-join .join-card,
         body.fk-pick-mode #p-studios .card-item {
           pointer-events: auto !important;
-          cursor: crosshair !important;
-          outline: 2px dashed #ef4444 !important;
-          outline-offset: 2px;
+          cursor: pointer !important;
+          transition: box-shadow 0.14s ease;
         }
+        body.fk-pick-mode #cardTopHotbarBanner:hover,
+        body.fk-pick-mode #cardLoginBanner:hover,
         body.fk-pick-mode #dashboardCard:hover,
+        body.fk-pick-mode #cardHomeHeroBanner:hover,
+        body.fk-pick-mode #cardTrainingBanner:hover,
+        body.fk-pick-mode #cardCommunityNotice:hover,
+        body.fk-pick-mode #cardVoucherPromo:hover,
         body.fk-pick-mode #btnStudios:hover,
         body.fk-pick-mode .member-badge:hover,
         body.fk-pick-mode .since-box:hover,
-        body.fk-pick-mode nav button[data-p="training"]:hover,
-        body.fk-pick-mode nav button[data-p="home"]:hover {
-          outline: 3px solid #dc2626 !important;
-          box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25) !important;
+        body.fk-pick-mode #p-plans .tp-card:hover,
+        body.fk-pick-mode #p-courses-search .wc-card:hover,
+        body.fk-pick-mode #p-join .join-card:hover,
+        body.fk-pick-mode #p-studios .card-item:hover {
+          outline: 2.5px solid #FF0000 !important;
+          outline-offset: 2px;
+          box-shadow: 0 0 0 4px rgba(255, 0, 0, 0.22) !important;
         }
       `;
       document.head.appendChild(roStyle);
 
-      // Strikt keine App-Emulation: im Klick-Tool-Modus Bereich ans WebTool melden, sonst nur Banner-Öffnen zulassen
+      // 2-Wege-Klick in der Vorschau: Klick auf Inhalte springt ins WebTool; Pfeile/Navigation bleiben bedienbar
       document.addEventListener("click", ev => {
         const t = ev.target;
         if (!t || !t.closest) return;
 
         if (document.body.classList.contains("fk-pick-mode")) {
-          ev.preventDefault();
-          ev.stopPropagation();
+          if (t.closest("#dashPrev, #dashNext")) return;
           let cat = "";
           let itemTitle = "";
-          if (t.closest("#dashboardCard")) {
+          let focusScreen = "";
+          let focusField = "";
+          if (t.closest("#cardTopHotbarBanner")) {
+            cat = "dashboard"; focusScreen = "home"; focusField = "acTopHotbarUrl";
+          } else if (t.closest("#cardLoginBanner")) {
+            cat = "dashboard"; focusScreen = "login"; focusField = "acLoginBanUrl";
+          } else if (t.closest("#startupBannerOverlay")) {
+            cat = "dashboard"; focusScreen = "startup"; focusField = "acStartupBanUrl";
+          } else if (t.closest("#cardHomeHeroBanner")) {
+            cat = "dashboard"; focusScreen = "home"; focusField = "acHomeHeroUrl";
+          } else if (t.closest("#cardTrainingBanner")) {
+            cat = "dashboard"; focusScreen = "training_home"; focusField = "acTrainBanTxt";
+          } else if (t.closest("#cardCommunityNotice")) {
+            cat = "dashboard"; focusScreen = "community"; focusField = "acCommTitle";
+          } else if (t.closest("#cardVoucherPromo")) {
+            cat = "dashboard"; focusScreen = "voucher"; focusField = "acVoucherTitle";
+          } else if (t.closest("#dashboardCard")) {
             const titleTxt = document.getElementById("dashTitle")?.textContent?.trim() || "";
             cat = /Tipp des Tages/i.test(titleTxt) ? "dashboard" : "news";
+            focusScreen = "home";
+            focusField = cat === "dashboard" ? "acTipTitle" : "acNewsTitle";
             itemTitle = titleTxt;
           } else if (t.closest("#btnStudios") || t.closest("#p-studios")) {
             cat = "studios";
           } else if (t.closest(".member-badge") || t.closest(".since-box") || t.closest("#p-join")) {
             cat = "memberships";
-          } else if (t.closest('nav button[data-p="training"]') || t.closest("#p-plans")) {
+          } else if (t.closest("#p-plans")) {
             cat = "plans";
           } else if (t.closest("#p-courses-search")) {
-            cat = "courses";
-          } else if (t.closest('nav button[data-p="home"]')) {
-            cat = "news";
+            cat = wcSearchMode === "challenges" ? "challenges" : "courses";
           }
           if (cat && window.parent) {
-            window.parent.postMessage({ type: "fk_preview_picked", category: cat, itemTitle }, "*");
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.parent.postMessage({ type: "fk_preview_picked", category: cat, itemTitle, focusScreen, focusField }, "*");
+            return;
           }
-          return;
         }
 
         const allowed =

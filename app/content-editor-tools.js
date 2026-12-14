@@ -16,64 +16,151 @@
   }
 
   // =========================================================================
-  // 1. BANNER ZUSCHNEIDEN & SKALIEREN (Interaktives Modal)
+  // 0. TYPISCHE SMARTPHONE-ZOLLGRÖSSEN & EXAKTE APP-BANNER-GEOMETRIEN (dp)
+  // =========================================================================
+  const PHONE_SIZES = [
+    { key: "5_4", inch: '5.4"', label: '5.4" Kompakt',  w: 360, h: 780, desc: '5.4" Kompakt · 360 × 780 dp (Mini / Kompakt)' },
+    { key: "6_1", inch: '6.1"', label: '6.1" Standard', w: 390, h: 844, desc: '6.1" Standard · 390 × 844 dp (Galaxy S24 / Pixel 8a)' },
+    { key: "6_4", inch: '6.4"', label: '6.4" Mittel',   w: 412, h: 915, desc: '6.4" Mittel · 412 × 915 dp (Pixel 8 / Galaxy A55)' },
+    { key: "6_7", inch: '6.7"', label: '6.7" Groß',     w: 430, h: 932, desc: '6.7" Groß · 430 × 932 dp (Galaxy S24+ / Pixel Pro)' },
+    { key: "6_9", inch: '6.9"', label: '6.9" Ultra',    w: 440, h: 956, desc: '6.9" Ultra · 440 × 956 dp (S24 Ultra / Max)' }
+  ];
+
+  // Exakte Maße pro Banner-Bereich aus FitnessKindV6 XML-Layouts
+  const SLOT_SCALING_SPECS = {
+    top_hotbar:   { key: "top_hotbar",   label: "Obere Taskleiste",  icon: "🔝", appOnly: true,  calc: p => ({ w: Math.max(180, p.w - 132), h: 44,  radius: 10, exportW: 1080, exportH: 200 }) },
+    login:        { key: "login",        label: "Login-Screen",      icon: "🔐", appOnly: true,  calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
+    startup:      { key: "startup",      label: "App-Neustart",      icon: "⚡", appOnly: true,  calc: p => ({ w: p.w,                      h: p.h, radius: 0,  exportW: 900,  exportH: 1950 }) },
+    home_hero:    { key: "home_hero",    label: "Home Hero-Banner",  icon: "🏠", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 150, radius: 16, exportW: 1080, exportH: 450 }) },
+    home_rotator: { key: "home_rotator", label: "Home-Rotator News", icon: "📰", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
+    training:     { key: "training",     label: "Training-Bereich",  icon: "🏋️", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
+    courses:      { key: "courses",      label: "Kurs-Banner",       icon: "🗓️", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
+    challenges:   { key: "challenges",   label: "Wettkampf-Banner",  icon: "🏆", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) }
+  };
+
+  function getPhoneSize(phoneKey) {
+    return PHONE_SIZES.find(p => p.key === phoneKey) || PHONE_SIZES[1];
+  }
+
+  function getSlotSpec(slotKey) {
+    if (!slotKey) return SLOT_SCALING_SPECS.home_rotator;
+    if (SLOT_SCALING_SPECS[slotKey]) return SLOT_SCALING_SPECS[slotKey];
+    if (String(slotKey).startsWith("course:")) return Object.assign({}, SLOT_SCALING_SPECS.courses, { key: slotKey });
+    if (String(slotKey).startsWith("challenge:")) return Object.assign({}, SLOT_SCALING_SPECS.challenges, { key: slotKey });
+    return SLOT_SCALING_SPECS.home_rotator;
+  }
+
+  function getSlotBoxForPhone(slotKey, phoneKey) {
+    const phone = getPhoneSize(phoneKey);
+    const spec = getSlotSpec(slotKey);
+    const dim = spec.calc(phone);
+    return Object.assign({ phone, spec }, dim);
+  }
+
+  function defaultCropState(existing) {
+    const e = existing && typeof existing === "object" ? existing : {};
+    return {
+      fit: e.fit === "contain" ? "contain" : "cover",
+      zoom: Number(e.zoom) >= 1 && Number(e.zoom) <= 3 ? Number(e.zoom) : 1,
+      posX: Number.isFinite(Number(e.posX)) ? Math.max(0, Math.min(100, Number(e.posX))) : 50,
+      posY: Number.isFinite(Number(e.posY)) ? Math.max(0, Math.min(100, Number(e.posY))) : 50,
+      bgColor: String(e.bgColor || "#14141c"),
+      customized: !!e.customized
+    };
+  }
+
+  // =========================================================================
+  // 1. EINZELBEREICH-BANNER-SKALIERER (Pro Bereich einzeln + Zollgrößen + App-Only-Sperre)
   // =========================================================================
   function openBannerCropperModal(opts) {
     const o = opts || {};
     const existing = document.getElementById("acCropModalOverlay");
     if (existing) existing.remove();
 
-    const PRESETS = {
-      android: { label: "Android Banner (16:8)", w: 960, h: 480, ratio: "16 / 8" },
-      webapp: { label: "WebApp Breit (21:9)", w: 1050, h: 450, ratio: "21 / 9" },
-      square: { label: "Quadrat / Kachel (1:1)", w: 720, h: 720, ratio: "1 / 1" }
-    };
+    const slotList = (Array.isArray(o.slots) && o.slots.length)
+      ? o.slots.map(s => {
+          const base = getSlotSpec(s.key);
+          return {
+            key: s.key,
+            label: s.label || base.label,
+            icon: s.icon || base.icon,
+            appOnly: typeof s.appOnly === "boolean" ? s.appOnly : !!base.appOnly
+          };
+        })
+      : [{
+          key: o.slotKey || (o.preset === "webapp" ? "home_hero" : "home_rotator"),
+          label: o.title || "Banner",
+          icon: "✂",
+          appOnly: typeof o.appOnly === "boolean" ? o.appOnly : (o.slotKey ? !!getSlotSpec(o.slotKey).appOnly : (o.preset === "android"))
+        }];
 
     let currentSrc = String(o.imageUrl || "").trim();
-    let presetKey = o.preset && PRESETS[o.preset] ? o.preset : "android";
-    let fit = "cover";
-    let zoom = 1;
-    let posX = 50;
-    let posY = 50;
-    let bgColor = "#14141c";
+    let activeSlotKey = (o.activeSlotKey && slotList.some(s => s.key === o.activeSlotKey))
+      ? o.activeSlotKey
+      : slotList[0].key;
+    let activePhoneKey = (o.phoneKey && PHONE_SIZES.some(p => p.key === o.phoneKey)) ? o.phoneKey : "6_1";
+    let viewMode = "phone"; // "phone" | "webapp_desktop" (gesperrt bei App-Only-Bannern!)
     let isGif = /^data:image\/gif/i.test(currentSrc) || /\.gif(\?|$)/i.test(currentSrc);
+
+    const cropMap = {};
+    slotList.forEach(s => {
+      const initForSlot = (o.initialCrops && o.initialCrops[s.key]) || (slotList.length === 1 ? o.initialCrop : null);
+      cropMap[s.key] = defaultCropState(initForSlot);
+    });
+
+    function getActiveSlot() {
+      return slotList.find(s => s.key === activeSlotKey) || slotList[0];
+    }
+    function isCurrentAppOnly() {
+      const s = getActiveSlot();
+      return !!(o.appOnly || (s && s.appOnly));
+    }
 
     const overlay = document.createElement("div");
     overlay.id = "acCropModalOverlay";
     overlay.className = "ac-enlarged-overlay";
     overlay.innerHTML = `
-      <div class="ac-crop-shell" role="dialog" aria-modal="true" aria-label="Banner zuschneiden & skalieren">
+      <div class="ac-crop-shell ac-crop-shell-pro" role="dialog" aria-modal="true" aria-label="Banner pro Bereich zuschneiden & skalieren">
         <div class="ac-enlarged-bar">
           <div class="ac-enlarged-title">
-            <strong>✂ Banner zuschneiden &amp; skalieren${o.title ? " · " + esc(o.title) : ""}</strong>
-          </div>
-          <div class="ac-crop-presets">
-            ${Object.keys(PRESETS).map(k => `
-              <button type="button" class="ac-exp-tab${k === presetKey ? " active" : ""}" data-cp="${k}">${esc(PRESETS[k].label)}</button>
-            `).join("")}
+            <strong>✂ Banner-Skalierer · Jeder Bereich einzeln</strong>
+            <span class="ac-crop-channel-pill" id="acCropChannelPill"></span>
           </div>
           <button type="button" class="wb-crop-close-x" id="acCropCloseBtn" aria-label="Schließen">×</button>
         </div>
 
+        <div class="ac-crop-slot-tabs" id="acCropSlotTabs" role="tablist" aria-label="Banner-Bereich wählen"></div>
+
+        <div class="ac-crop-inch-bar" id="acCropInchBar">
+          <span class="ac-crop-inch-lbl">📱 Bildschirmgröße prüfen:</span>
+          <div class="ac-crop-inch-pills" id="acCropInchPills"></div>
+          <span class="ac-crop-dim-readout" id="acCropDimReadout"></span>
+        </div>
+
         <div class="ac-crop-body">
           <div class="ac-crop-stage-col">
-            <div class="ac-crop-hint">💡 Bild direkt mit der Maus ziehen oder Regler nutzen, um den perfekten Ausschnitt festzulegen.</div>
-            <div class="ac-crop-frame-wrap">
-              <div class="ac-crop-frame" id="acCropFrame" style="aspect-ratio:${PRESETS[presetKey].ratio};background:${bgColor};">
+            <div class="ac-crop-hint" id="acCropHint">
+              💡 Ziehe das Bild direkt im Rahmen oder nutze Zoom/X/Y. Die gestrichelte <strong>Safe-Zone</strong> markiert den auf <strong>5.4"</strong> garantiert sichtbaren Bereich.
+            </div>
+            <div class="ac-crop-frame-wrap" id="acCropFrameWrap">
+              <div class="ac-crop-frame" id="acCropFrame">
                 <img id="acCropImg" alt="Banner Vorschau" style="${currentSrc ? "" : "display:none;"}">
                 <div class="ac-crop-empty" id="acCropEmpty" style="${currentSrc ? "display:none;" : ""}">
                   <span>🖼️ Noch kein Bild geladen</span>
                   <small>Lade rechts ein Bild oder GIF hoch oder füge eine URL ein.</small>
                 </div>
+                <div class="ac-crop-safezone" id="acCropSafezone" aria-hidden="true" title="Safe-Zone für 5.4&quot; Kompakt-Displays"></div>
                 <div class="ac-crop-grid-overlay" aria-hidden="true"></div>
               </div>
             </div>
             <div class="ac-crop-gif-note" id="acCropGifNote" style="display:${isGif ? "block" : "none"};">
-              🎞️ Animiertes GIF erkannt – die Animation bleibt beim Übernehmen vollständig erhalten!
+              🎞️ Animiertes GIF erkannt – Animation bleibt voll erhalten, individuelle Skalierung (Zoom/X/Y) wird pro Bereich in der Cloud gespeichert!
             </div>
           </div>
 
           <div class="ac-crop-ctrl-col">
+            <div class="ac-crop-active-box" id="acCropActiveBox"></div>
+
             <div class="wb-field">
               <label>Bild / GIF direkt wählen</label>
               <label class="ac-upload-drop">
@@ -87,12 +174,12 @@
             </div>
 
             <div class="ac-crop-mode-row">
-              <button type="button" class="ac-exp-tab active" data-cfit="cover">Ausfüllen</button>
+              <button type="button" class="ac-exp-tab active" data-cfit="cover">Ausfüllen (Cover)</button>
               <button type="button" class="ac-exp-tab" data-cfit="contain">Komplett einpassen</button>
             </div>
 
             <div class="wb-field">
-              <label>Zoom: <strong id="acCropZoomLbl">100 %</strong></label>
+              <label>Zoom für diesen Bereich: <strong id="acCropZoomLbl">100 %</strong></label>
               <input type="range" id="acCropZoom" min="100" max="300" step="2" value="100">
             </div>
             <div class="wb-field">
@@ -103,14 +190,14 @@
               <label>Vertikal (Y): <strong id="acCropYLbl">50 %</strong></label>
               <input type="range" id="acCropY" min="0" max="100" step="1" value="50">
             </div>
-            <div class="wb-field" id="acCropBgField" style="display:none;">
-              <label>Hintergrundfarbe (bei Einpassen)</label>
-              <input type="color" id="acCropBg" value="${bgColor}">
+            <div class="wb-field" id="acCropBgField">
+              <label>Hintergrundfarbe (Fallback / Einpassen)</label>
+              <input type="color" id="acCropBg" value="#14141c" style="height:36px;width:72px;">
             </div>
 
             <div class="ac-crop-actions">
-              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCropResetBtn">↺ Zurücksetzen</button>
-              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acCropApplyBtn">✓ Zuschneiden &amp; übernehmen</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCropResetBtn">↺ Bereich zurücksetzen</button>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acCropApplyBtn">✓ ${slotList.length > 1 ? "Alle " + slotList.length + " Bereiche " : ""}übernehmen</button>
             </div>
           </div>
         </div>
@@ -118,74 +205,202 @@
     `;
     document.body.appendChild(overlay);
 
-    const frameEl = document.getElementById("acCropFrame");
+    const frame = document.getElementById("acCropFrame");
     const imgEl = document.getElementById("acCropImg");
     const emptyEl = document.getElementById("acCropEmpty");
     const gifNote = document.getElementById("acCropGifNote");
+    const safeEl = document.getElementById("acCropSafezone");
+    const channelPill = document.getElementById("acCropChannelPill");
+    const dimReadout = document.getElementById("acCropDimReadout");
+    const activeBox = document.getElementById("acCropActiveBox");
 
-    function updatePreview() {
-      const p = PRESETS[presetKey];
-      frameEl.style.aspectRatio = p.ratio;
-      frameEl.style.background = bgColor;
-      document.getElementById("acCropZoomLbl").textContent = Math.round(zoom * 100) + " %";
-      document.getElementById("acCropXLbl").textContent = Math.round(posX) + " %";
-      document.getElementById("acCropYLbl").textContent = Math.round(posY) + " %";
-      document.getElementById("acCropBgField").style.display = fit === "contain" ? "block" : "none";
-      if (gifNote) gifNote.style.display = isGif ? "block" : "none";
-
-      if (currentSrc) {
-        if (imgEl.getAttribute("src") !== currentSrc) imgEl.src = currentSrc;
-        imgEl.style.display = "block";
-        emptyEl.style.display = "none";
-        imgEl.style.objectFit = fit;
-        imgEl.style.objectPosition = `${posX}% ${posY}%`;
-        imgEl.style.transformOrigin = `${posX}% ${posY}%`;
-        imgEl.style.transform = zoom !== 1 ? `scale(${zoom})` : "none";
-      } else {
-        imgEl.style.display = "none";
-        emptyEl.style.display = "flex";
-      }
+    function renderSlotTabs() {
+      const host = document.getElementById("acCropSlotTabs");
+      if (!host) return;
+      host.innerHTML = slotList.map(s => {
+        const st = cropMap[s.key];
+        const isAct = s.key === activeSlotKey;
+        return `
+          <button type="button" class="ac-crop-slot-tab${isAct ? " is-active" : ""}${st.customized ? " is-done" : ""}" data-crop-slot="${esc(s.key)}">
+            <span>${s.icon} ${esc(s.label)}</span>
+            ${s.appOnly ? `<span class="ac-crop-slot-tag is-app">Nur App</span>` : `<span class="ac-crop-slot-tag">App + Web</span>`}
+            <span class="ac-crop-slot-check">${st.customized ? "✓" : "○"}</span>
+          </button>
+        `;
+      }).join("");
+      host.querySelectorAll("[data-crop-slot]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeSlotKey = btn.getAttribute("data-crop-slot");
+          if (isCurrentAppOnly() && viewMode === "webapp_desktop") viewMode = "phone";
+          syncControlsToActiveSlot();
+          updatePreview();
+        });
+      });
     }
 
-    // Drag zum Verschieben im Vorschaubild
+    function renderInchPills() {
+      const host = document.getElementById("acCropInchPills");
+      if (!host) return;
+      const appOnly = isCurrentAppOnly();
+      if (appOnly && viewMode === "webapp_desktop") viewMode = "phone";
+
+      const phoneBtns = PHONE_SIZES.map(p => `
+        <button type="button" class="ac-crop-inch-btn${viewMode === "phone" && activePhoneKey === p.key ? " is-active" : ""}" data-inch-key="${p.key}" title="${esc(p.desc)}">
+          ${esc(p.inch)} <small>${p.w}dp</small>
+        </button>
+      `).join("");
+
+      const desktopBtn = appOnly
+        ? `<button type="button" class="ac-crop-inch-btn is-locked" disabled title="Reiner App-Banner – Desktop/Web-Skalierung nicht möglich">🚫 Desktop gesperrt (Nur App)</button>`
+        : `<button type="button" class="ac-crop-inch-btn${viewMode === "webapp_desktop" ? " is-active" : ""}" data-inch-key="__desktop__" title="WebApp Desktop Breitformat (21:9)">💻 Web Desktop</button>`;
+
+      host.innerHTML = phoneBtns + desktopBtn;
+
+      host.querySelectorAll("[data-inch-key]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.getAttribute("data-inch-key");
+          if (k === "__desktop__") {
+            if (isCurrentAppOnly()) return;
+            viewMode = "webapp_desktop";
+          } else {
+            viewMode = "phone";
+            activePhoneKey = k;
+          }
+          updatePreview();
+        });
+      });
+    }
+
+    function syncControlsToActiveSlot() {
+      const st = cropMap[activeSlotKey];
+      document.getElementById("acCropZoom").value = String(Math.round(st.zoom * 100));
+      document.getElementById("acCropX").value = String(Math.round(st.posX));
+      document.getElementById("acCropY").value = String(Math.round(st.posY));
+      document.getElementById("acCropBg").value = st.bgColor || "#14141c";
+      overlay.querySelectorAll("[data-cfit]").forEach(b => b.classList.toggle("active", b.getAttribute("data-cfit") === st.fit));
+    }
+
+    function updatePreview() {
+      const slot = getActiveSlot();
+      const st = cropMap[activeSlotKey];
+      const appOnly = isCurrentAppOnly();
+      const box = getSlotBoxForPhone(activeSlotKey, activePhoneKey);
+      const minBox = getSlotBoxForPhone(activeSlotKey, "5_4");
+
+      renderSlotTabs();
+      renderInchPills();
+
+      if (channelPill) {
+        channelPill.textContent = appOnly
+          ? "📱 Reiner App-Banner (nur Smartphone-Größen)"
+          : "📱 + 💻 App & WebApp";
+        channelPill.classList.toggle("is-app-only", appOnly);
+      }
+
+      let frameRatioW = box.w;
+      let frameRatioH = box.h;
+      let radiusPx = box.radius;
+      if (viewMode === "webapp_desktop" && !appOnly) {
+        frameRatioW = 1050;
+        frameRatioH = 450;
+        radiusPx = 16;
+      }
+
+      const isPortrait = frameRatioH > frameRatioW;
+      frame.style.aspectRatio = `${frameRatioW} / ${frameRatioH}`;
+      frame.style.width = isPortrait ? "auto" : "100%";
+      frame.style.maxWidth = isPortrait ? "240px" : "640px";
+      frame.style.height = isPortrait ? "380px" : "auto";
+      frame.style.maxHeight = "390px";
+      frame.style.borderRadius = radiusPx + "px";
+      frame.style.background = st.bgColor || "#14141c";
+
+      if (safeEl) {
+        if (viewMode === "phone" && !isPortrait && box.w > minBox.w) {
+          const insetPct = Math.max(0, ((box.w - minBox.w) / (2 * box.w)) * 100);
+          safeEl.style.display = "block";
+          safeEl.style.left = insetPct.toFixed(1) + "%";
+          safeEl.style.right = insetPct.toFixed(1) + "%";
+          safeEl.style.top = "0";
+          safeEl.style.bottom = "0";
+        } else {
+          safeEl.style.display = "none";
+        }
+      }
+
+      const ratioNum = (frameRatioW / Math.max(1, frameRatioH)).toFixed(2);
+      if (dimReadout) {
+        dimReadout.textContent = viewMode === "webapp_desktop"
+          ? `WebApp Desktop · 1050 × 450 px (${ratioNum}:1)`
+          : `${box.phone.label} (${box.phone.w}×${box.phone.h} dp) → ${box.w} × ${box.h} dp (${ratioNum}:1)`;
+      }
+
+      if (activeBox) {
+        activeBox.innerHTML = `
+          <strong>${slot.icon} Aktiver Bereich: ${esc(slot.label)}</strong>
+          <small>${appOnly
+            ? "Nur mobile App – Desktop/Web-Skalierung automatisch deaktiviert."
+            : "Smartphone-Zollgrößen (5.4\"–6.9\") & WebApp einzeln prüfbar."}</small>
+        `;
+      }
+
+      document.getElementById("acCropZoomLbl").textContent = Math.round(st.zoom * 100) + " %";
+      document.getElementById("acCropXLbl").textContent = Math.round(st.posX) + " %";
+      document.getElementById("acCropYLbl").textContent = Math.round(st.posY) + " %";
+      if (gifNote) gifNote.style.display = isGif ? "block" : "none";
+
+      if (!currentSrc) {
+        imgEl.style.display = "none";
+        emptyEl.style.display = "flex";
+        return;
+      }
+      emptyEl.style.display = "none";
+      imgEl.style.display = "block";
+      if (imgEl.getAttribute("src") !== currentSrc) imgEl.src = currentSrc;
+      imgEl.style.objectFit = st.fit;
+      imgEl.style.objectPosition = `${st.posX}% ${st.posY}%`;
+      imgEl.style.transformOrigin = `${st.posX}% ${st.posY}%`;
+      imgEl.style.transform = st.zoom !== 1 ? `scale(${st.zoom})` : "none";
+    }
+
     let dragStart = null;
-    frameEl.addEventListener("pointerdown", e => {
+    frame.addEventListener("pointerdown", e => {
       if (!currentSrc) return;
-      dragStart = { x: e.clientX, y: e.clientY, px: posX, py: posY };
-      frameEl.setPointerCapture?.(e.pointerId);
+      const st = cropMap[activeSlotKey];
+      dragStart = { x: e.clientX, y: e.clientY, px: st.posX, py: st.posY };
+      frame.setPointerCapture?.(e.pointerId);
     });
-    frameEl.addEventListener("pointermove", e => {
+    frame.addEventListener("pointermove", e => {
       if (!dragStart) return;
-      const r = frameEl.getBoundingClientRect();
+      const st = cropMap[activeSlotKey];
+      const r = frame.getBoundingClientRect();
       const dx = ((e.clientX - dragStart.x) / Math.max(80, r.width)) * 100;
-      const dy = ((e.clientY - dragStart.y) / Math.max(80, r.height)) * 100;
-      posX = Math.max(0, Math.min(100, dragStart.px - dx));
-      posY = Math.max(0, Math.min(100, dragStart.py - dy));
-      document.getElementById("acCropX").value = String(Math.round(posX));
-      document.getElementById("acCropY").value = String(Math.round(posY));
+      const dy = ((e.clientY - dragStart.y) / Math.max(40, r.height)) * 100;
+      st.posX = Math.max(0, Math.min(100, Math.round(dragStart.px - dx)));
+      st.posY = Math.max(0, Math.min(100, Math.round(dragStart.py - dy)));
+      st.customized = true;
+      document.getElementById("acCropX").value = String(st.posX);
+      document.getElementById("acCropY").value = String(st.posY);
       updatePreview();
     });
-    frameEl.addEventListener("pointerup", () => { dragStart = null; });
+    const endDrag = () => { dragStart = null; };
+    frame.addEventListener("pointerup", endDrag);
+    frame.addEventListener("pointercancel", endDrag);
 
-    overlay.querySelectorAll("[data-cp]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        presetKey = btn.getAttribute("data-cp");
-        overlay.querySelectorAll("[data-cp]").forEach(b => b.classList.toggle("active", b === btn));
-        updatePreview();
-      });
-    });
     overlay.querySelectorAll("[data-cfit]").forEach(btn => {
       btn.addEventListener("click", () => {
-        fit = btn.getAttribute("data-cfit");
+        const st = cropMap[activeSlotKey];
+        st.fit = btn.getAttribute("data-cfit") || "cover";
+        st.customized = true;
         overlay.querySelectorAll("[data-cfit]").forEach(b => b.classList.toggle("active", b === btn));
         updatePreview();
       });
     });
 
-    document.getElementById("acCropZoom").addEventListener("input", e => { zoom = Number(e.target.value) / 100; updatePreview(); });
-    document.getElementById("acCropX").addEventListener("input", e => { posX = Number(e.target.value); updatePreview(); });
-    document.getElementById("acCropY").addEventListener("input", e => { posY = Number(e.target.value); updatePreview(); });
-    document.getElementById("acCropBg").addEventListener("input", e => { bgColor = e.target.value; updatePreview(); });
+    document.getElementById("acCropZoom").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.zoom = Number(e.target.value) / 100; st.customized = true; updatePreview(); });
+    document.getElementById("acCropX").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.posX = Number(e.target.value); st.customized = true; updatePreview(); });
+    document.getElementById("acCropY").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.posY = Number(e.target.value); st.customized = true; updatePreview(); });
+    document.getElementById("acCropBg").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.bgColor = e.target.value; st.customized = true; updatePreview(); });
 
     document.getElementById("acCropUrlInput").addEventListener("input", e => {
       currentSrc = e.target.value.trim();
@@ -200,21 +415,14 @@
       const reader = new FileReader();
       reader.onload = () => {
         currentSrc = String(reader.result || "");
-        zoom = 1; posX = 50; posY = 50;
-        document.getElementById("acCropZoom").value = "100";
-        document.getElementById("acCropX").value = "50";
-        document.getElementById("acCropY").value = "50";
         updatePreview();
       };
       reader.readAsDataURL(f);
     });
 
     document.getElementById("acCropResetBtn").addEventListener("click", () => {
-      zoom = 1; posX = 50; posY = 50; fit = "cover";
-      document.getElementById("acCropZoom").value = "100";
-      document.getElementById("acCropX").value = "50";
-      document.getElementById("acCropY").value = "50";
-      overlay.querySelectorAll("[data-cfit]").forEach(b => b.classList.toggle("active", b.getAttribute("data-cfit") === "cover"));
+      cropMap[activeSlotKey] = defaultCropState(null);
+      syncControlsToActiveSlot();
       updatePreview();
     });
 
@@ -227,67 +435,96 @@
     document.getElementById("acCropCloseBtn").addEventListener("click", closeModal);
     overlay.addEventListener("click", e => { if (e.target === overlay) closeModal(); });
 
-    // Rendert den exakten Ausschnitt als Cloud-optimiertes Bild (oder lädt große GIFs direkt in die Cloud ohne Größenlimit!)
+    async function renderStaticCropForSlot(probe, slotKey, st) {
+      try {
+        const box = getSlotBoxForPhone(slotKey, activePhoneKey);
+        const cv = document.createElement("canvas");
+        cv.width = box.exportW || 1080;
+        cv.height = box.exportH || 450;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = st.bgColor || "#14141c";
+        ctx.fillRect(0, 0, cv.width, cv.height);
+
+        const iw = probe.naturalWidth || cv.width;
+        const ih = probe.naturalHeight || cv.height;
+        const baseScale = st.fit === "contain"
+          ? Math.min(cv.width / iw, cv.height / ih)
+          : Math.max(cv.width / iw, cv.height / ih);
+        const drawScale = baseScale * st.zoom;
+        const dw = iw * drawScale;
+        const dh = ih * drawScale;
+        const dx = (cv.width - dw) * (st.posX / 100);
+        const dy = (cv.height - dh) * (st.posY / 100);
+        ctx.drawImage(probe, dx, dy, dw, dh);
+
+        let out = cv.toDataURL("image/jpeg", 0.84);
+        if (out.length > 360000) out = cv.toDataURL("image/jpeg", 0.68);
+        return out;
+      } catch (_) {
+        return currentSrc;
+      }
+    }
+
     document.getElementById("acCropApplyBtn").addEventListener("click", async () => {
       if (!currentSrc) {
         closeModal();
         return;
       }
-      if (isGif) {
-        const applyBtn = document.getElementById("acCropApplyBtn");
-        let finalGifUrl = currentSrc;
-        if (currentSrc.startsWith("data:") && currentSrc.length > 620000 && global.FKCloud && typeof global.FKCloud.uploadBannerMedia === "function") {
-          if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = "GIF wird in Cloud geladen…"; }
-          try {
-            const up = await global.FKCloud.uploadBannerMedia(currentSrc, "app");
-            if (up && up.via === "firebase_storage" && up.url) finalGifUrl = up.url;
-            else if (up && up.previewUrl) finalGifUrl = up.previewUrl;
-          } catch (_) {}
-        }
-        if (typeof o.onApply === "function") o.onApply(finalGifUrl);
-        closeModal();
-        return;
-      }
-      const p = PRESETS[presetKey];
-      const probe = new Image();
-      probe.crossOrigin = "anonymous";
-      probe.onload = () => {
+      const applyBtn = document.getElementById("acCropApplyBtn");
+      if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = "Skalierung wird übernommen…"; }
+
+      let baseUrl = currentSrc;
+      if (isGif && currentSrc.startsWith("data:") && currentSrc.length > 620000 && global.FKCloud && typeof global.FKCloud.uploadBannerMedia === "function") {
         try {
-          const cv = document.createElement("canvas");
-          cv.width = p.w;
-          cv.height = p.h;
-          const ctx = cv.getContext("2d");
-          ctx.fillStyle = bgColor || "#14141c";
-          ctx.fillRect(0, 0, cv.width, cv.height);
+          const up = await global.FKCloud.uploadBannerMedia(currentSrc, "app");
+          if (up && up.via === "firebase_storage" && up.url) baseUrl = up.url;
+          else if (up && up.previewUrl) baseUrl = up.previewUrl;
+        } catch (_) {}
+      }
 
-          const iw = probe.naturalWidth || p.w;
-          const ih = probe.naturalHeight || p.h;
-          const baseScale = fit === "contain"
-            ? Math.min(cv.width / iw, cv.height / ih)
-            : Math.max(cv.width / iw, cv.height / ih);
-          const drawScale = baseScale * zoom;
-          const dw = iw * drawScale;
-          const dh = ih * drawScale;
-          const dx = (cv.width - dw) * (posX / 100);
-          const dy = (cv.height - dh) * (posY / 100);
-          ctx.drawImage(probe, dx, dy, dw, dh);
+      let loadedProbe = null;
+      if (!isGif) {
+        loadedProbe = await new Promise(resolve => {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = currentSrc;
+        });
+      }
 
-          let out = cv.toDataURL("image/jpeg", 0.84);
-          if (out.length > 360000) out = cv.toDataURL("image/jpeg", 0.68);
-          if (typeof o.onApply === "function") o.onApply(out);
-        } catch (_) {
-          // CORS-Fallback bei externen URLs
-          if (typeof o.onApply === "function") o.onApply(currentSrc);
-        }
-        closeModal();
-      };
-      probe.onerror = () => {
-        if (typeof o.onApply === "function") o.onApply(currentSrc);
-        closeModal();
-      };
-      probe.src = currentSrc;
+      const resultMap = {};
+      for (const s of slotList) {
+        const st = cropMap[s.key];
+        const box = getSlotBoxForPhone(s.key, activePhoneKey);
+        const croppedUrl = (!isGif && loadedProbe) ? await renderStaticCropForSlot(loadedProbe, s.key, st) : baseUrl;
+        resultMap[s.key] = {
+          url: croppedUrl,
+          rawUrl: baseUrl,
+          crop: {
+            fit: st.fit,
+            zoom: Number(st.zoom.toFixed(2)),
+            posX: Math.round(st.posX),
+            posY: Math.round(st.posY),
+            bgColor: st.bgColor,
+            phoneKey: activePhoneKey,
+            dpW: box.w,
+            dpH: box.h,
+            customized: true
+          }
+        };
+      }
+
+      if (typeof o.onApplyMulti === "function") {
+        o.onApplyMulti(resultMap, baseUrl);
+      } else if (typeof o.onApply === "function") {
+        const first = resultMap[activeSlotKey] || resultMap[slotList[0].key];
+        o.onApply(first ? first.url : baseUrl, first ? first.crop : null);
+      }
+      closeModal();
     });
 
+    syncControlsToActiveSlot();
     updatePreview();
   }
 
@@ -855,6 +1092,11 @@ ${rawText || "(Siehe hochgeladenes Bild)"}`;
   }
 
   global.FKContentEditorTools = {
+    PHONE_SIZES,
+    SLOT_SCALING_SPECS,
+    getPhoneSize,
+    getSlotSpec,
+    getSlotBoxForPhone,
     openBannerCropperModal,
     analyzeLocalSmart,
     analyzeWithOptionalGemini,

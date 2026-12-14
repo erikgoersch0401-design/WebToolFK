@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Automatischer Desktop-Layout- & Überlappungstest für WebToolFK (app/index.html).
     Stellt dauerhaft sicher, dass keine Ansicht über die roten Trennlinien (oben/unten)
@@ -244,11 +244,11 @@ try {
         @{ name = "Verträge verwalten"; js = 'showView("vertraege");' },
         @{ name = "Bankverbindung"; js = 'showView("bankverbindung");' },
         @{ name = "Webseite -> Daten"; js = 'selectPlatform("webseite"); showView("webseite-daten");' },
-        @{ name = "Webseite -> Inhalte (Builder)"; js = 'showView("webseite-inhalte");' },
         @{ name = "Webseite -> Vorschau"; js = 'showView("webseite-vorschau");' },
         @{ name = "Webseite -> Planer"; js = 'showView("webseite-planer");' },
         @{ name = "Inhalte -> Daten"; js = 'selectPlatform("inhalte"); showView("inhalte-daten");' },
-        @{ name = "Inhalte -> Editor Pro"; js = 'showView("inhalte-editor");' },
+        @{ name = "Inhalte -> App & WebApp Editor"; js = 'showView("inhalte-editor");' },
+        @{ name = "Inhalte -> Webseite Editor"; js = 'showView("inhalte-webseite");' },
         @{ name = "Inhalte -> Cloud"; js = 'showView("inhalte-cloud");' },
         @{ name = "Android -> Daten"; js = 'selectPlatform("android"); showView("android-daten");' },
         @{ name = "Android -> Build"; js = 'showView("android-build");' }

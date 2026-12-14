@@ -735,14 +735,14 @@ function updateRightMenuForPlatform(platform) {
     if (platform === 'webseite') {
         itemsHtml = `
             <div class="right-menu-item active" data-target="webseite-daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="webseite-inhalte">Inhalte bearbeiten</div>
             <div class="right-menu-item" data-target="webseite-vorschau">Seiten Vorschau</div>
             <div class="right-menu-item" data-target="webseite-planer">Änderungen übernehmen</div>
         `;
     } else if (platform === 'inhalte') {
         itemsHtml = `
             <div class="right-menu-item active" data-target="inhalte-daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="inhalte-editor">Inhalt-Editor</div>
+            <div class="right-menu-item" data-target="inhalte-editor">App &amp; WebApp Inhalte</div>
+            <div class="right-menu-item" data-target="inhalte-webseite">Webseite Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
         `;
     } else if (platform === 'android') {
@@ -782,7 +782,7 @@ function updateRightMenuForPlatform(platform) {
     });
 }
 
-window.selectPlatform = function(platform) {
+window.selectPlatform = function(platform, initialTarget) {
     activePlatform = platform;
     updateRightMenuForPlatform(platform);
     if (platform === 'webseite') {
@@ -792,13 +792,13 @@ window.selectPlatform = function(platform) {
                 if (activeTarget === 'webseite-daten') renderWebseiteDataSummary();
             }
         });
-        showView('webseite-daten');
+        showView(initialTarget || 'webseite-daten');
     } else if (platform === 'inhalte') {
-        showView('inhalte-daten');
+        showView(initialTarget || 'inhalte-daten');
     } else if (platform === 'android') {
-        showView('android-daten');
+        showView(initialTarget || 'android-daten');
     } else {
-        showView('dashboard');
+        showView(initialTarget || 'dashboard');
     }
 };
 
@@ -852,7 +852,7 @@ function renderHomeStartScreen() {
                     </span>
                     <span class="home-platform-wide-text">
                         <span class="home-platform-name">Inhalte</span>
-                        <span class="home-platform-sub">Banner, News, Kurse, Wettkämpfe, Preise, Studios &amp; Trainingspläne zentral für alle Apps</span>
+                        <span class="home-platform-sub">App, WebApp &amp; Webseite – Banner, News, Kurse, Wettkämpfe, Preise, Studios, Pläne &amp; Baukasten</span>
                     </span>
                 </button>
             </div>
@@ -946,7 +946,7 @@ function renderWebseiteDataSummary() {
                 <span>Letzte Aktualisierung: <strong>${escapeHtmlSafe(updatedLabel)}</strong></span>
                 <div class="webseite-quick-actions">
                     <button type="button" class="onboarding-btn-secondary" onclick="showView('webseite-vorschau')">Seiten Vorschau</button>
-                    <button type="button" class="onboarding-btn-primary" onclick="showView('webseite-inhalte')">Inhalte bearbeiten</button>
+                    <button type="button" class="onboarding-btn-primary" onclick="selectPlatform('inhalte', 'inhalte-webseite')">→ Webseite Inhalte bearbeiten (Bereich Inhalte)</button>
                 </div>
             </div>
         </div>
@@ -1560,9 +1560,9 @@ window.showView = function(target) {
         document.body.classList.remove('has-sub-nav');
         renderWebseiteDataSummary();
     } else if (target === 'webseite-inhalte') {
-        studioSubNav.style.display = 'none';
-        document.body.classList.remove('has-sub-nav');
-        renderWebseiteContentEditor();
+        // Webseite-Inhalt-Editor lebt jetzt zentral im Bereich "Inhalte"
+        selectPlatform('inhalte', 'inhalte-webseite');
+        return;
     } else if (target === 'webseite-vorschau') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -1590,6 +1590,17 @@ window.showView = function(target) {
             window._pendingAndroidCat = null;
             window.FKAndroidContentEditor.openAndroidContentEditor(placeholderText, cat);
         }
+    } else if (target === 'inhalte-webseite') {
+        if (activePlatform !== 'inhalte') {
+            activePlatform = 'inhalte';
+            updateRightMenuForPlatform('inhalte');
+            document.querySelectorAll('.right-menu-item').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-target') === 'inhalte-webseite');
+            });
+        }
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebseiteContentEditor();
     } else if (target === 'inhalte-cloud') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
