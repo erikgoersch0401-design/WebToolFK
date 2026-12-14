@@ -282,6 +282,7 @@
       iban: data.iban || "",
       bic: data.bic || "",
       profilePicUrl: data.profilePicUrl || "default",
+      internalPhotoUrl: data.internalPhotoUrl || "",
       bio: data.bio || "",
       instagram: data.instagram || "",
       tiktok: data.tiktok || "",
@@ -2413,6 +2414,23 @@
         return await ref.getDownloadURL();
       } catch (err) {
         console.warn("Contract PDF upload warning:", err);
+        return null;
+      }
+    },
+
+    // Studiofoto (intern): nur Mitarbeiter, nur WebTool, getrennt vom
+    // Community-Profilbild. Eigener Storage-Ordner internal_photos/.
+    async uploadInternalPhoto(uid, fileOrBlob) {
+      if (!init() || !storage || !fileOrBlob || !uid) return null;
+      try {
+        const ref = storage.ref().child("internal_photos/" + uid + ".jpg");
+        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        const url = await ref.getDownloadURL();
+        await db.collection("users").doc(String(uid)).set(
+          { internalPhotoUrl: url, internalPhotoUpdatedAt: Date.now() }, { merge: true });
+        return url;
+      } catch (err) {
+        console.warn("Internal photo upload warning:", err);
         return null;
       }
     },
