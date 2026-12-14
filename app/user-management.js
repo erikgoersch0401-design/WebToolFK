@@ -172,7 +172,14 @@
   }
 
   function isCloudReady() {
-    return !!(global.FKCloud && typeof global.FKCloud.isReady === "function" && global.FKCloud.isReady());
+    if (!global.FKCloud) return false;
+    // Cloud lazy initialisieren: isReady() ist sonst beim ersten Öffnen
+    // false (db noch null), der Live-Listener wuerde nie starten und die
+    // Liste sich erst nach manuellem Aktualisieren selbst updaten.
+    if (typeof global.FKCloud.init === "function") {
+      try { global.FKCloud.init(); } catch (_) {}
+    }
+    return typeof global.FKCloud.isReady === "function" && global.FKCloud.isReady();
   }
 
   function ensureCurrentAdminSeeded(ctx) {
@@ -316,6 +323,7 @@
           saveLocalCache();
         }
       }
+      startRealtimeSubscriptions();
       rerenderCurrent();
       if (!silent || (summary && summary.migrated > 0)) {
         showToast(
