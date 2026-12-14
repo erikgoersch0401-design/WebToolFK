@@ -1124,12 +1124,12 @@
               ${avatarHtml(c, 56)}
               <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#2563eb;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
             </div>
-            <div style="text-align:center;">
+            ${curStatus === "member" ? `<div style="text-align:center;">
               <span id="umInternalPhotoHead">${c.internalPhotoUrl
                 ? `<img data-um-avatar="${esc(c.internalPhotoUrl)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
                 : `<span class="um-avatar is-cust" style="width:56px;height:56px;opacity:.45;">${esc(getInitials(c))}</span>`}</span>
               <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#b45309;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">STUDIO INTERN</div>
-            </div>` : ""}
+            </div>` : ""}` : ""}
             <div style="flex:1;text-align:center;">
             <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
@@ -1210,7 +1210,7 @@
             <div class="wb-field"><label>Ort</label><input type="text" id="umCustCity" value="${esc(c.city || "")}"></div>
             <div class="wb-field"><label>Festnetz</label><input type="text" id="umCustLandline" value="${esc(c.phoneLandline || "")}"></div>
           </div>
-          ${isEdit ? `
+          ${isEdit && curStatus === "member" ? `
           <div class="um-form-section">Studiofoto (intern, nur Mitarbeiter)</div>
           <div style="display:flex;align-items:center;gap:16px;">
             <span id="umInternalPhotoPreview">${c.internalPhotoUrl
