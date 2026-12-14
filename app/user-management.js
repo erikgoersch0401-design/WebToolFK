@@ -1119,9 +1119,18 @@
     backdrop.innerHTML = `
       <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Kunde bearbeiten" : "Neuen Kunden anlegen"}" style="width:min(920px,94vw);height:min(88vh,940px);max-height:88vh;overflow-y:auto;">
         <div class="um-modal-head">
-          <div style="display:flex;align-items:center;gap:14px;">
-            ${isEdit ? avatarHtml(c, 56) : ""}
-            <div>
+          <div style="display:flex;align-items:center;gap:14px;flex:1;">
+            ${isEdit ? `<div style="text-align:center;">
+              ${avatarHtml(c, 56)}
+              <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#2563eb;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
+            </div>
+            ${curStatus === "member" ? `<div style="text-align:center;">
+              <span id="umInternalPhotoHead">${c.internalPhotoUrl
+                ? `<img data-um-avatar="${esc(c.internalPhotoUrl)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
+                : `<span class="um-avatar is-cust" style="width:56px;height:56px;opacity:.45;">${esc(getInitials(c))}</span>`}</span>
+              <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#b45309;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">STUDIO INTERN</div>
+            </div>` : ""}` : ""}
+            <div style="flex:1;text-align:center;">
             <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
             </div>
@@ -1201,6 +1210,26 @@
             <div class="wb-field"><label>Ort</label><input type="text" id="umCustCity" value="${esc(c.city || "")}"></div>
             <div class="wb-field"><label>Festnetz</label><input type="text" id="umCustLandline" value="${esc(c.phoneLandline || "")}"></div>
           </div>
+          ${isEdit && curStatus === "member" ? `
+          <div class="um-form-section">Studiofoto (intern, nur Mitarbeiter)</div>
+          <div style="display:flex;align-items:center;gap:16px;">
+            <span id="umInternalPhotoPreview">${c.internalPhotoUrl
+              ? `<img data-um-avatar="${esc(c.internalPhotoUrl)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
+              : `<span class="um-avatar is-cust" style="width:72px;height:72px;opacity:.45;">${esc(getInitials(c))}</span>`}</span>
+            <div>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umInternalCamBtn">📷 Bild jetzt aufnehmen</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umInternalUploadBtn">Bild hochladen</button>
+              <input type="file" id="umInternalFile" accept="image/*" style="display:none;">
+              <div id="umInternalCamWrap" style="display:none;margin-top:10px;">
+                <video id="umInternalVideo" autoplay playsinline style="width:320px;max-width:100%;border-radius:10px;background:#111;"></video>
+                <div style="margin-top:8px;">
+                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umInternalSnapBtn">Foto machen</button>
+                  <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umInternalCamCancelBtn">Abbrechen</button>
+                </div>
+              </div>
+              <small style="display:block;opacity:.75;margin-top:6px;">Internes Erkennungsfoto für Check-in. Der Nutzer kann es nicht selbst ändern.</small>
+            </div>
+          </div>` : ""}
 
           <div class="um-form-section">Vertrag &amp; Zahlungen</div>
           <div class="um-grid-3">
@@ -1285,6 +1314,57 @@
         });
       });
     });
+
+    // Studiofoto: Kamera oder Datei, Upload in internal_photos/
+    if (isEdit) {
+      const saveInternalPhoto = async (blob) => {
+        if (!blob || !global.FKCloud || typeof global.FKCloud.uploadInternalPhoto !== "function") return;
+        const url = await global.FKCloud.uploadInternalPhoto(c.docId || c.uid, blob);
+        if (!url) { showToast("Studiofoto konnte nicht gespeichert werden (Storage-Regeln prüfen).", true); return; }
+        c.internalPhotoUrl = url;
+        const img = `<img src="${esc(url)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`;
+        const prev = document.getElementById("umInternalPhotoPreview");
+        if (prev) prev.innerHTML = img;
+        const head = document.getElementById("umInternalPhotoHead");
+        if (head) head.innerHTML = `<img src="${esc(url)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`;
+        showToast("✓ Studiofoto gespeichert.");
+      };
+      let camStream = null;
+      const stopCam = () => {
+        if (camStream) camStream.getTracks().forEach(tr => tr.stop());
+        camStream = null;
+        const wrap = document.getElementById("umInternalCamWrap");
+        if (wrap) wrap.style.display = "none";
+      };
+      document.getElementById("umInternalCamBtn")?.addEventListener("click", async () => {
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const wrap = document.getElementById("umInternalCamWrap");
+          const video = document.getElementById("umInternalVideo");
+          if (wrap) wrap.style.display = "";
+          if (video) video.srcObject = camStream;
+        } catch (err) {
+          showToast("Kamera nicht verfügbar: " + (err.message || err), true);
+        }
+      });
+      document.getElementById("umInternalCamCancelBtn")?.addEventListener("click", stopCam);
+      document.getElementById("umInternalSnapBtn")?.addEventListener("click", () => {
+        const video = document.getElementById("umInternalVideo");
+        if (!video || !video.videoWidth) return;
+        const canvas = document.createElement("canvas");
+        const side = Math.min(video.videoWidth, video.videoHeight);
+        canvas.width = 600; canvas.height = 600;
+        canvas.getContext("2d").drawImage(video,
+          (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 600, 600);
+        canvas.toBlob(blob => { stopCam(); saveInternalPhoto(blob); }, "image/jpeg", 0.9);
+      });
+      document.getElementById("umInternalUploadBtn")?.addEventListener("click", () =>
+        document.getElementById("umInternalFile")?.click());
+      document.getElementById("umInternalFile")?.addEventListener("change", e => {
+        const file = e.target.files && e.target.files[0];
+        if (file) saveInternalPhoto(file);
+      });
+    }
 
     // Tarif-Auswahl übernimmt Standardpreis automatisch
     document.getElementById("umCustTier")?.addEventListener("change", e => {
