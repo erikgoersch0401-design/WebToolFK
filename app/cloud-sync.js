@@ -2231,8 +2231,11 @@
       return trackUnsub(unsub);
     },
 
-    subscribeAllUsers(onUpdate) {
-      if (!init()) return () => {};
+    subscribeAllUsers(onUpdate, onError) {
+      if (!init()) {
+        if (typeof onError === "function") onError(new Error(lastError || "Cloud nicht verfügbar"));
+        return () => {};
+      }
       const unsub = db.collection("users").onSnapshot(
         snap => {
           const list = [];
@@ -2242,7 +2245,10 @@
           });
           onUpdate(list);
         },
-        err => console.warn("all users listener:", err)
+        err => {
+          console.warn("all users listener:", err);
+          if (typeof onError === "function") onError(err);
+        }
       );
       return trackUnsub(unsub);
     },
