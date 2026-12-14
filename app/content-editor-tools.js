@@ -28,14 +28,14 @@
 
   // Exakte Maße pro Banner-Bereich aus FitnessKindV6 XML-Layouts
   const SLOT_SCALING_SPECS = {
-    top_hotbar:   { key: "top_hotbar",   label: "Obere Taskleiste",  icon: "🔝", appOnly: true,  calc: p => ({ w: Math.max(180, p.w - 132), h: 44,  radius: 10, exportW: 1080, exportH: 200 }) },
-    login:        { key: "login",        label: "Login-Screen",      icon: "🔐", appOnly: true,  calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
-    startup:      { key: "startup",      label: "App-Neustart",      icon: "⚡", appOnly: true,  calc: p => ({ w: p.w,                      h: p.h, radius: 0,  exportW: 900,  exportH: 1950 }) },
-    home_hero:    { key: "home_hero",    label: "Home Hero-Banner",  icon: "🏠", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 150, radius: 16, exportW: 1080, exportH: 450 }) },
-    home_rotator: { key: "home_rotator", label: "Home-Rotator News", icon: "📰", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
-    training:     { key: "training",     label: "Training-Bereich",  icon: "🏋️", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
-    courses:      { key: "courses",      label: "Kurs-Banner",       icon: "🗓️", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
-    challenges:   { key: "challenges",   label: "Wettkampf-Banner",  icon: "🏆", appOnly: false, calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) }
+    top_hotbar:   { key: "top_hotbar",   label: "Obere Taskleiste",  icon: "🔝", appOnly: true,  defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(180, p.w - 132), h: 44,  radius: 10, exportW: 1080, exportH: 200 }) },
+    login:        { key: "login",        label: "Login-Screen",      icon: "🔐", appOnly: true,  defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
+    startup:      { key: "startup",      label: "App-Neustart",      icon: "⚡", appOnly: true,  defaultFit: "contain", defaultBgColor: "#000000", calc: p => ({ w: p.w,                      h: p.h, radius: 0,  exportW: 1080, exportH: 2400 }) },
+    home_hero:    { key: "home_hero",    label: "Home Hero-Banner",  icon: "🏠", appOnly: false, defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 150, radius: 16, exportW: 1080, exportH: 450 }) },
+    home_rotator: { key: "home_rotator", label: "Home-Rotator News", icon: "📰", appOnly: false, defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
+    training:     { key: "training",     label: "Training-Bereich",  icon: "🏋️", appOnly: false, defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 140, radius: 16, exportW: 1080, exportH: 420 }) },
+    courses:      { key: "courses",      label: "Kurs-Banner",       icon: "🗓️", appOnly: false, defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) },
+    challenges:   { key: "challenges",   label: "Wettkampf-Banner",  icon: "🏆", appOnly: false, defaultFit: "cover",   defaultBgColor: "#14141c", calc: p => ({ w: Math.max(240, p.w - 32),  h: 160, radius: 16, exportW: 1080, exportH: 480 }) }
   };
 
   function getPhoneSize(phoneKey) {
@@ -57,16 +57,107 @@
     return Object.assign({ phone, spec }, dim);
   }
 
-  function defaultCropState(existing) {
+  function isGifUrlOrData(url) {
+    const s = String(url || "").trim();
+    return /^data:image\/gif/i.test(s) || /\.gif(\?|$|#)/i.test(s);
+  }
+
+  function defaultCropState(existing, slotKey) {
+    const spec = getSlotSpec(slotKey);
+    const defFit = spec.defaultFit === "contain" ? "contain" : "cover";
+    const defBg = spec.defaultBgColor || "#14141c";
     const e = existing && typeof existing === "object" ? existing : {};
+    const fit = (e.fit === "contain" || e.fit === "cover") ? e.fit : defFit;
     return {
-      fit: e.fit === "contain" ? "contain" : "cover",
+      fit,
       zoom: Number(e.zoom) >= 0.25 && Number(e.zoom) <= 3 ? Number(e.zoom) : 1,
       posX: Number.isFinite(Number(e.posX)) ? Math.max(0, Math.min(100, Number(e.posX))) : 50,
       posY: Number.isFinite(Number(e.posY)) ? Math.max(0, Math.min(100, Number(e.posY))) : 50,
-      bgColor: String(e.bgColor || "#14141c"),
+      bgColor: String(e.bgColor || defBg),
       customized: !!e.customized
     };
+  }
+
+  // Prüft, ob ein Bild im Füllen-Modus (Crop) stark abgeschnitten wird
+  function checkAspectRatioWarning(imgW, imgH, slotKey, fit, phoneKey) {
+    const w = Number(imgW || 0);
+    const h = Number(imgH || 0);
+    if (!w || !h) return null;
+    const spec = getSlotSpec(slotKey);
+    const effectiveFit = (fit === "contain" || fit === "cover") ? fit : (spec.defaultFit || "cover");
+    if (effectiveFit !== "cover") return null;
+
+    const box = getSlotBoxForPhone(slotKey, phoneKey || "6_1");
+    const imgRatio = w / h;
+    const slotRatio = box.w / Math.max(1, box.h);
+    const ratioDiff = imgRatio / slotRatio;
+    const THRESHOLD = 1.45;
+
+    if (ratioDiff > THRESHOLD) {
+      const cutPct = Math.round((1 - (slotRatio / imgRatio)) * 100);
+      return {
+        warn: true,
+        slotKey,
+        slotLabel: spec.label,
+        direction: "sides",
+        cutPct,
+        message: `Bild (${w}×${h}) ist deutlich breiter als „${spec.label}“ – wird im Füllen-Modus seitlich ca. ${cutPct} % beschnitten!`
+      };
+    }
+    if (ratioDiff < (1 / THRESHOLD)) {
+      const cutPct = Math.round((1 - (imgRatio / slotRatio)) * 100);
+      return {
+        warn: true,
+        slotKey,
+        slotLabel: spec.label,
+        direction: "topbottom",
+        cutPct,
+        message: `Bild (${w}×${h}) ist deutlich höher als „${spec.label}“ – wird im Füllen-Modus oben/unten ca. ${cutPct} % beschnitten!`
+      };
+    }
+    return null;
+  }
+
+  // Bettet statische Bilder (NICHT GIFs!) in die exakte Ziel-Canvas ein (z. B. 1080×2400 für App-Neustart im Fit-Modus)
+  async function composeStaticFitCanvas(srcUrl, slotKey, crop, phoneKey) {
+    const raw = String(srcUrl || "").trim();
+    if (!raw || isGifUrlOrData(raw)) return raw;
+    const st = defaultCropState(crop, slotKey);
+    const box = getSlotBoxForPhone(slotKey, phoneKey || "6_1");
+    const probe = await new Promise(resolve => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = raw;
+    });
+    if (!probe) return raw;
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = box.exportW || 1080;
+      cv.height = box.exportH || 450;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = st.bgColor || (slotKey === "startup" ? "#000000" : "#14141c");
+      ctx.fillRect(0, 0, cv.width, cv.height);
+
+      const iw = probe.naturalWidth || cv.width;
+      const ih = probe.naturalHeight || cv.height;
+      const baseScale = st.fit === "contain"
+        ? Math.min(cv.width / iw, cv.height / ih)
+        : Math.max(cv.width / iw, cv.height / ih);
+      const drawScale = baseScale * st.zoom;
+      const dw = iw * drawScale;
+      const dh = ih * drawScale;
+      const dx = (cv.width - dw) * (st.posX / 100);
+      const dy = (cv.height - dh) * (st.posY / 100);
+      ctx.drawImage(probe, dx, dy, dw, dh);
+
+      let out = cv.toDataURL("image/jpeg", 0.86);
+      if (out.length > 420000) out = cv.toDataURL("image/jpeg", 0.72);
+      return out;
+    } catch (_) {
+      return raw;
+    }
   }
 
   // =========================================================================
@@ -105,7 +196,7 @@
     const cropMap = {};
     slotList.forEach(s => {
       const initForSlot = (o.initialCrops && o.initialCrops[s.key]) || (slotList.length === 1 ? o.initialCrop : null);
-      cropMap[s.key] = defaultCropState(initForSlot);
+      cropMap[s.key] = defaultCropState(initForSlot, s.key);
     });
 
     function getActiveSlot() {
@@ -173,9 +264,11 @@
               <input type="text" id="acCropUrlInput" placeholder="https://..." value="${currentSrc.startsWith("data:") ? "" : esc(currentSrc)}">
             </div>
 
+            <div class="ac-crop-aspect-warn" id="acCropAspectWarn" style="display:none;"></div>
+
             <div class="ac-crop-mode-row">
-              <button type="button" class="ac-exp-tab active" data-cfit="cover">Ausfüllen (Cover)</button>
-              <button type="button" class="ac-exp-tab" data-cfit="contain">Komplett einpassen</button>
+              <button type="button" class="ac-exp-tab" data-cfit="contain">Ganz zeigen (Fit)</button>
+              <button type="button" class="ac-exp-tab" data-cfit="cover">Füllen (Crop)</button>
             </div>
 
             <div class="wb-field">
@@ -195,8 +288,8 @@
               <input type="range" id="acCropY" min="0" max="100" step="1" value="50">
             </div>
             <div class="wb-field" id="acCropBgField">
-              <label>Hintergrundfarbe (Fallback / Einpassen)</label>
-              <input type="color" id="acCropBg" value="#14141c" style="height:36px;width:72px;">
+              <label>Hintergrundfarbe (bei Fit / Minus-Zoom)</label>
+              <input type="color" id="acCropBg" value="#000000" style="height:36px;width:72px;">
             </div>
 
             <div class="ac-crop-actions">
@@ -320,13 +413,22 @@
       frame.style.background = st.bgColor || "#14141c";
 
       if (safeEl) {
-        if (viewMode === "phone" && !isPortrait && box.w > minBox.w) {
+        if (viewMode === "phone" && isPortrait) {
+          // Handy-Vollbild Safe-Zone (Statusbar/Notch oben, System-Nav unten, leichte Seiten-Safe-Zone für 19.5:9–20:9)
+          safeEl.style.display = "block";
+          safeEl.style.left = "5%";
+          safeEl.style.right = "5%";
+          safeEl.style.top = "7%";
+          safeEl.style.bottom = "6%";
+          safeEl.title = "Handy-Vollbild Safe-Zone (garantiert sichtbar auf 5.4\"–6.9\" Displays)";
+        } else if (viewMode === "phone" && !isPortrait && box.w > minBox.w) {
           const insetPct = Math.max(0, ((box.w - minBox.w) / (2 * box.w)) * 100);
           safeEl.style.display = "block";
           safeEl.style.left = insetPct.toFixed(1) + "%";
           safeEl.style.right = insetPct.toFixed(1) + "%";
           safeEl.style.top = "0";
           safeEl.style.bottom = "0";
+          safeEl.title = "Safe-Zone für 5.4\" Kompakt-Displays";
         } else {
           safeEl.style.display = "none";
         }
@@ -336,31 +438,64 @@
       if (dimReadout) {
         dimReadout.textContent = viewMode === "webapp_desktop"
           ? `WebApp Desktop · 1050 × 450 px (${ratioNum}:1)`
-          : `${box.phone.label} (${box.phone.w}×${box.phone.h} dp) → ${box.w} × ${box.h} dp (${ratioNum}:1)`;
+          : `${box.phone.label} (${box.phone.w}×${box.phone.h} dp) → ${box.w} × ${box.h} dp${slot.key === "startup" ? " (ca. 9:19.5 · Export 1080×2400)" : ` (${ratioNum}:1)`}`;
       }
 
       if (activeBox) {
         activeBox.innerHTML = `
           <strong>${slot.icon} Aktiver Bereich: ${esc(slot.label)}</strong>
-          <small>${appOnly
-            ? "Nur mobile App – Desktop/Web-Skalierung automatisch deaktiviert."
-            : "Smartphone-Zollgrößen (5.4\"–6.9\") & WebApp einzeln prüfbar."}</small>
+          <small>${slot.key === "startup"
+            ? (st.fit === "contain"
+                ? "Modus: Ganz zeigen (Fit) – statische Bilder werden auf 1080×2400 eingebettet; GIFs bleiben animiert!"
+                : "Modus: Füllen (Crop) – Vollbild-Zuschnitt auf Handy-Verhältnis (~9:19.5).")
+            : (appOnly
+                ? "Nur mobile App – Desktop/Web-Skalierung automatisch deaktiviert."
+                : "Smartphone-Zollgrößen (5.4\"–6.9\") & WebApp einzeln prüfbar.")}</small>
         `;
       }
 
       document.getElementById("acCropZoomLbl").textContent = Math.round(st.zoom * 100) + " %";
       document.getElementById("acCropXLbl").textContent = Math.round(st.posX) + " %";
       document.getElementById("acCropYLbl").textContent = Math.round(st.posY) + " %";
-      if (gifNote) gifNote.style.display = isGif ? "block" : "none";
+      if (gifNote) {
+        gifNote.style.display = isGif ? "block" : "none";
+        gifNote.textContent = isGif
+          ? "🎞️ Animiertes GIF erkannt – wird NICHT auf eine statische Canvas eingebettet, damit die Animation voll erhalten bleibt! Der Fit/Crop-Modus wird direkt an die App übergeben."
+          : "";
+      }
+
+      const warnEl = document.getElementById("acCropAspectWarn");
+      function updateAspectWarn() {
+        if (!warnEl) return;
+        const nw = imgEl.naturalWidth || 0;
+        const nh = imgEl.naturalHeight || 0;
+        const w = checkAspectRatioWarning(nw, nh, activeSlotKey, st.fit, activePhoneKey);
+        if (w && w.warn) {
+          warnEl.style.display = "flex";
+          warnEl.innerHTML = `<span>⚠️ ${esc(w.message)}</span><button type="button" class="ac-warn-fix-btn" id="acCropSwitchFitBtn">→ Ganz zeigen (Fit)</button>`;
+          document.getElementById("acCropSwitchFitBtn")?.addEventListener("click", () => {
+            st.fit = "contain";
+            st.customized = true;
+            syncControlsToActiveSlot();
+            updatePreview();
+          });
+        } else {
+          warnEl.style.display = "none";
+          warnEl.innerHTML = "";
+        }
+      }
 
       if (!currentSrc) {
         imgEl.style.display = "none";
         emptyEl.style.display = "flex";
+        if (warnEl) warnEl.style.display = "none";
         return;
       }
       emptyEl.style.display = "none";
       imgEl.style.display = "block";
+      imgEl.onload = updateAspectWarn;
       if (imgEl.getAttribute("src") !== currentSrc) imgEl.src = currentSrc;
+      else updateAspectWarn();
       imgEl.style.objectFit = st.fit;
       imgEl.style.objectPosition = `${st.posX}% ${st.posY}%`;
       imgEl.style.transformOrigin = `${st.posX}% ${st.posY}%`;
@@ -454,7 +589,7 @@
     });
 
     document.getElementById("acCropResetBtn").addEventListener("click", () => {
-      cropMap[activeSlotKey] = defaultCropState(null);
+      cropMap[activeSlotKey] = defaultCropState(null, activeSlotKey);
       syncControlsToActiveSlot();
       updatePreview();
     });
@@ -1130,6 +1265,10 @@ ${rawText || "(Siehe hochgeladenes Bild)"}`;
     getPhoneSize,
     getSlotSpec,
     getSlotBoxForPhone,
+    defaultCropState,
+    isGifUrlOrData,
+    checkAspectRatioWarning,
+    composeStaticFitCanvas,
     openBannerCropperModal,
     analyzeLocalSmart,
     analyzeWithOptionalGemini,

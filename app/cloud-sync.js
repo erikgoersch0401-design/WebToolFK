@@ -286,8 +286,47 @@
       lastCheckIn: Number(data.lastCheckIn || 0),
       webtoolBookings: Array.isArray(data.webtoolBookings) ? data.webtoolBookings : null,
       webtoolPayments: Array.isArray(data.webtoolPayments) ? data.webtoolPayments : null,
+      isBlocked: !!data.isBlocked,
+      adminNotes: data.adminNotes || "",
+      userCategory: data.userCategory || "kunde",
       isStayLoggedIn: true,
       isCloud: true
+    };
+  }
+
+  function mapWebToolAdminDoc(docId, d) {
+    if (!d) return null;
+    const role = d.role === "staff" ? "staff" : "studio_admin";
+    const isAdmin = role === "studio_admin" || !!d.isAdmin;
+    const defaultPerms = isAdmin
+      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
+      : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+    const perms = (d.permissions && typeof d.permissions === "object")
+      ? Object.assign({}, defaultPerms, d.permissions)
+      : defaultPerms;
+    return {
+      docId: docId,
+      uid: d.uid || docId,
+      view_username: d.view_username || d.profileName || d.email || "Nutzer",
+      profileName: d.profileName || d.view_username || d.email || "Nutzer",
+      save_username: String(d.save_username || "").trim().toLowerCase(),
+      firstName: d.firstName || "",
+      lastName: d.lastName || "",
+      email: d.email || "",
+      phone: d.phone || "",
+      role: role,
+      staffTitle: d.staffTitle || (role === "studio_admin" ? "Administrator" : "Mitarbeiter"),
+      studio: d.studio || "Alle Studios",
+      isAdmin: isAdmin,
+      isWebToolAdmin: true,
+      verified: !!d.verified,
+      isBlocked: !!d.isBlocked,
+      permissions: perms,
+      notes: d.notes || "",
+      profilePicUrl: d.profilePicUrl || "default",
+      createdAt: Number(d.createdAt || 0),
+      lastLoginAt: Number(d.lastLoginAt || 0),
+      updatedAt: Number(d.updatedAt || d.createdAt || 0)
     };
   }
 
@@ -817,8 +856,10 @@
         }
       }
       if (!matchedDoc) return { ok: false, reason: "wrong_password" };
+      const matchedData = matchedDoc.data() || {};
+      if (matchedData.isBlocked) return { ok: false, reason: "blocked" };
 
-      const mapped = mapFirestoreUser(matchedDoc.id, matchedDoc.data());
+      const mapped = mapFirestoreUser(matchedDoc.id, matchedData);
       try {
         await db.collection("users").doc(matchedDoc.id).update({ isOnline: true });
       } catch (_) {}
@@ -929,28 +970,131 @@
       if (!matchedDoc) return { ok: false, reason: "wrong_password" };
 
       const d = matchedDoc.data() || {};
+      if (d.isBlocked) return { ok: false, reason: "blocked" };
+
       try {
         await db.collection("webtool_admins").doc(matchedDoc.id).update({ lastLoginAt: Date.now() });
       } catch (_) {}
 
       return {
         ok: true,
-        user: {
-          docId: matchedDoc.id,
-          uid: d.uid || matchedDoc.id,
-          view_username: d.view_username || d.email || "Admin",
-          save_username: d.save_username || "",
-          firstName: d.firstName || "",
-          lastName: d.lastName || "",
-          email: d.email || "",
-          phone: d.phone || "",
-          role: d.role || "studio_admin",
-          isAdmin: true,
-          isWebToolAdmin: true,
-          verified: !!d.verified,
-          profilePicUrl: d.profilePicUrl || "default"
-        }
+        user: mapWebToolAdminDoc(matchedDoc.id, Object.assign({}, d, { lastLoginAt: Date.now() }))
       };
+    },
+
+    async getAllWebToolAdmins() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("webtool_admins").get();
+        return snap.docs
+          .map(doc => mapWebToolAdminDoc(doc.id, doc.data()))
+          .filter(Boolean)
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } catch (_) {
+        return [];
+      }
+    },
+
+    subscribeWebToolAdmins(onUpdate) {
+      if (!init()) return () => {};
+      return db.collection("webtool_admins").onSnapshot(snap => {
+        const list = snap.docs
+          .map(doc => mapWebToolAdminDoc(doc.id, doc.data()))
+          .filter(Boolean)
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        onUpdate(list);
+      }, () => {});
+    },
+
+    async saveWebToolAdmin(payload) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const p = payload || {};
+      const docId = String(p.docId || "").trim();
+      const firstName = String(p.firstName || "").trim();
+      const lastName = String(p.lastName || "").trim();
+      const email = String(p.email || "").trim();
+      const phone = String(p.phone || "").trim();
+      const rawLoginId = String(p.loginId || p.save_username || p.username || p.view_username || "").trim();
+      const profileName = String(p.profileName || p.view_username || rawLoginId).trim();
+      const rawPassword = String(p.password == null ? "" : p.password);
+      const role = p.role === "staff" ? "staff" : "studio_admin";
+      const isAdmin = role === "studio_admin";
+      const staffTitle = String(p.staffTitle || "").trim() || (isAdmin ? "Administrator" : "Mitarbeiter");
+      const studio = String(p.studio || "").trim() || "Alle Studios";
+      const notes = String(p.notes || "").trim();
+      const verified = p.verified !== undefined ? !!p.verified : true;
+      const isBlocked = !!p.isBlocked;
+      const defaultPerms = isAdmin
+        ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
+        : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+      const permissions = (p.permissions && typeof p.permissions === "object")
+        ? Object.assign({}, defaultPerms, p.permissions)
+        : defaultPerms;
+
+      if (!rawLoginId) return { ok: false, reason: "missing_username" };
+      if (!docId && rawPassword.length < 6) return { ok: false, reason: "password_too_short" };
+      if (docId && rawPassword.length > 0 && rawPassword.length < 6) return { ok: false, reason: "password_too_short" };
+
+      const saveUsername = rawLoginId.replace(/\s+/g, "").toLowerCase();
+      const dupSnap = await db.collection("webtool_admins").where("save_username", "==", saveUsername).limit(5).get();
+      const hasConflict = dupSnap.docs.some(d => d.id !== docId);
+      if (hasConflict) return { ok: false, reason: "username_taken" };
+
+      const now = Date.now();
+      const baseData = {
+        view_username: profileName || saveUsername,
+        profileName: profileName || saveUsername,
+        save_username: saveUsername,
+        firstName,
+        lastName,
+        email,
+        phone,
+        role,
+        staffTitle,
+        studio,
+        isAdmin,
+        isWebToolAdmin: true,
+        verified,
+        isBlocked,
+        permissions,
+        notes,
+        updatedAt: now
+      };
+
+      if (rawPassword) {
+        baseData.password = (await hashPassword(rawPassword)).toLowerCase();
+      }
+
+      if (docId) {
+        await db.collection("webtool_admins").doc(docId).set(baseData, { merge: true });
+        const fresh = await db.collection("webtool_admins").doc(docId).get();
+        return { ok: true, admin: mapWebToolAdminDoc(docId, fresh.exists ? fresh.data() : baseData) };
+      } else {
+        const uid = (isAdmin ? "WT-ADMIN-" : "WT-STAFF-") + now;
+        const newDoc = Object.assign({
+          uid,
+          profilePicUrl: "default",
+          createdAt: now,
+          lastLoginAt: 0
+        }, baseData);
+        const ref = await db.collection("webtool_admins").add(newDoc);
+        return { ok: true, admin: mapWebToolAdminDoc(ref.id, newDoc) };
+      }
+    },
+
+    async setWebToolAdminBlocked(docId, blocked) {
+      if (!init() || !docId) throw new Error("Cloud nicht verfügbar");
+      await db.collection("webtool_admins").doc(String(docId)).set({
+        isBlocked: !!blocked,
+        updatedAt: Date.now()
+      }, { merge: true });
+      return true;
+    },
+
+    async deleteWebToolAdmin(docId) {
+      if (!init() || !docId) throw new Error("Cloud nicht verfügbar");
+      await db.collection("webtool_admins").doc(String(docId)).delete();
+      return true;
     },
 
     // ---- WEBSEITE KONFIGURATION (gesteuert über WebTool FK) ----
@@ -1526,6 +1670,27 @@
         this.ensureCompactMediaUrl(cfg.startupBannerUrl || "", "dashboard")
       ]);
       const startupDur = Math.max(800, Math.min(5000, Math.round(Number(cfg.startupDurationMs || 1500))));
+      const pickFit = (explicitFit, cropObj, defFit) => {
+        if (explicitFit === "contain" || explicitFit === "cover") return explicitFit;
+        if (cropObj && (cropObj.fit === "contain" || cropObj.fit === "cover")) return cropObj.fit;
+        return defFit;
+      };
+      const pickBg = (explicitBg, cropObj, defBg) => {
+        if (typeof explicitBg === "string" && explicitBg.trim()) return explicitBg.trim();
+        if (cropObj && typeof cropObj.bgColor === "string" && cropObj.bgColor.trim()) return cropObj.bgColor.trim();
+        return defBg;
+      };
+      const homeHeroFit = pickFit(cfg.homeHeroBannerFit, cfg.homeHeroBannerCrop, "cover");
+      const homeHeroBg = pickBg(cfg.homeHeroBannerBgColor, cfg.homeHeroBannerCrop, "#14141c");
+      const trainingFit = pickFit(cfg.trainingBannerFit, cfg.trainingBannerCrop, "cover");
+      const trainingBg = pickBg(cfg.trainingBannerBgColor, cfg.trainingBannerCrop, "#14141c");
+      const topHotbarFit = pickFit(cfg.topHotbarBannerFit, cfg.topHotbarBannerCrop, "cover");
+      const topHotbarBg = pickBg(cfg.topHotbarBannerBgColor, cfg.topHotbarBannerCrop, "#14141c");
+      const loginFit = pickFit(cfg.loginBannerFit, cfg.loginBannerCrop, "cover");
+      const loginBg = pickBg(cfg.loginBannerBgColor, cfg.loginBannerCrop, "#14141c");
+      const startupFit = pickFit(cfg.startupBannerFit, cfg.startupBannerCrop, "contain");
+      const startupBg = pickBg(cfg.startupBannerBgColor, cfg.startupBannerCrop, "#000000");
+
       const dashPayload = {
         tipOfTheDayTitle: String(cfg.tipOfTheDayTitle || "🔥 Tipp des Tages"),
         tipOfTheDayContent: String(cfg.tipOfTheDayContent || ""),
@@ -1534,19 +1699,29 @@
         welcomeSubtext: String(cfg.welcomeSubtext || ""),
         homeHeroBannerUrl: storedHero,
         homeHeroBannerCrop: cfg.homeHeroBannerCrop || null,
+        homeHeroBannerFit: homeHeroFit,
+        homeHeroBannerBgColor: homeHeroBg,
         homeHeroBannerActive: !!cfg.homeHeroBannerActive,
         trainingBannerUrl: storedTr,
         trainingBannerCrop: cfg.trainingBannerCrop || null,
+        trainingBannerFit: trainingFit,
+        trainingBannerBgColor: trainingBg,
         trainingBannerText: String(cfg.trainingBannerText || ""),
         trainingBannerActive: !!cfg.trainingBannerActive,
         topHotbarBannerUrl: storedTopHotbar,
         topHotbarBannerCrop: cfg.topHotbarBannerCrop || null,
+        topHotbarBannerFit: topHotbarFit,
+        topHotbarBannerBgColor: topHotbarBg,
         topHotbarBannerActive: !!cfg.topHotbarBannerActive,
         loginBannerUrl: storedLogin,
         loginBannerCrop: cfg.loginBannerCrop || null,
+        loginBannerFit: loginFit,
+        loginBannerBgColor: loginBg,
         loginBannerActive: !!cfg.loginBannerActive,
         startupBannerUrl: storedStartup,
         startupBannerCrop: cfg.startupBannerCrop || null,
+        startupBannerFit: startupFit,
+        startupBannerBgColor: startupBg,
         startupBannerActive: !!cfg.startupBannerActive,
         startupDurationMs: startupDur,
         communityNoticeTitle: String(cfg.communityNoticeTitle || ""),
@@ -2394,12 +2569,172 @@
       try { await db.collection("users").doc(uid).update({ isOnline: false }); } catch (_) {}
     },
 
-    async deleteUserAccount(uid) {
-      if (!init() || !uid) return false;
+    async getAllUsersAdmin() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("users").get();
+        return snap.docs
+          .map(d => mapFirestoreUser(d.id, d.data()))
+          .filter(Boolean)
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async createCustomerUser(payload) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const p = payload || {};
+      const rawLoginId = String(p.loginId || p.save_username || p.username || "").trim();
+      const profileName = String(p.profileName || p.view_username || rawLoginId).trim();
+      const rawPassword = String(p.password == null ? "" : p.password);
+      if (!rawLoginId) return { ok: false, reason: "missing_username" };
+      if (rawPassword.length < 4) return { ok: false, reason: "password_too_short" };
+
+      const saveUsername = rawLoginId.replace(/\s+/g, "").toLowerCase();
+      const dupSnap = await db.collection("users").where("save_username", "==", saveUsername).limit(1).get();
+      if (!dupSnap.empty) return { ok: false, reason: "username_taken" };
+
+      const now = Date.now();
+      const statusType = p.customerStatus === "guest" ? "guest" : (p.customerStatus === "member" ? "member" : "prospect");
+      const uidPrefix = statusType === "member" ? "FS-UID-" : (statusType === "guest" ? "T-Uid-" : "I-Uid-");
+      const uid = uidPrefix + now;
+      const hashedPassword = (await hashPassword(rawPassword)).toLowerCase();
+      const favStudio = String(p.favoriteStudio || p.studio || "Bergheim").trim() || "Bergheim";
+      const tier = statusType === "member" ? String(p.membershipTier || p.contract || "FitnessKind Mitgliedschaft").trim() : "";
+
+      const profile = {
+        uid,
+        view_username: profileName || saveUsername,
+        save_username: saveUsername,
+        profileName: profileName || saveUsername,
+        password: hashedPassword,
+        firstName: String(p.firstName || "").trim(),
+        lastName: String(p.lastName || "").trim(),
+        birthDate: String(p.birthDate || "").trim(),
+        gender: String(p.gender || "keine Angabe"),
+        email: String(p.email || "").trim(),
+        phoneMobile: String(p.phoneMobile || "").trim(),
+        phoneLandline: String(p.phoneLandline || "").trim(),
+        street: String(p.street || "").trim(),
+        houseNumber: String(p.houseNumber || "").trim(),
+        zipCode: String(p.zipCode || "").trim(),
+        city: String(p.city || "").trim(),
+        favoriteStudio: favStudio,
+        studios: [favStudio],
+        isMember: statusType === "member",
+        isGuest: statusType === "guest",
+        isAdmin: false,
+        isBlocked: !!p.isBlocked,
+        userCategory: "kunde",
+        userLabel: statusType === "member" ? "First_Level User" : (statusType === "guest" ? "Gast" : ""),
+        membershipTier: tier,
+        contract: tier || (statusType === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)"),
+        membershipPrice: Number(p.membershipPrice || 0),
+        contractDurationMonths: Number(p.contractDurationMonths || 0) || null,
+        openPayments: Number(p.openPayments || 0),
+        adminNotes: String(p.adminNotes || "").trim(),
+        contractAcceptedAt: statusType === "member" ? now : 0,
+        createdAt: now,
+        account_since_date: now,
+        profilePicUrl: "default",
+        isDiscoverable: true,
+        showStatus: true,
+        isOnline: false
+      };
+
+      await db.collection("users").doc(uid).set(profile);
+      return { ok: true, user: mapFirestoreUser(uid, profile) };
+    },
+
+    async updateCustomerUserAdmin(userOrUid, payload) {
+      if (!init() || !userOrUid) throw new Error(lastError || "Cloud nicht verfügbar");
+      const p = payload || {};
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      let targetDocId = isObj ? String(userOrUid.docId || userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      if (!targetDocId) throw new Error("Ungültige Nutzer-ID");
+
+      try {
+        const direct = await db.collection("users").doc(targetDocId).get();
+        if (!direct.exists && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
+          if (!q.empty) targetDocId = q.docs[0].id;
+        }
+      } catch (_) {}
+
+      const updates = { updatedAt: Date.now() };
+      const rawLoginId = p.loginId !== undefined ? p.loginId : (p.save_username !== undefined ? p.save_username : p.username);
+      if (rawLoginId !== undefined) {
+        const su = String(rawLoginId || "").trim().replace(/\s+/g, "").toLowerCase();
+        if (su) {
+          const dupSnap = await db.collection("users").where("save_username", "==", su).limit(5).get();
+          if (dupSnap.docs.some(d => d.id !== targetDocId)) {
+            return { ok: false, reason: "username_taken" };
+          }
+          updates.save_username = su;
+        }
+      }
+      const rawProfile = p.profileName !== undefined ? p.profileName : p.view_username;
+      if (rawProfile !== undefined) {
+        const pn = String(rawProfile || "").trim() || updates.save_username || "";
+        if (pn) {
+          updates.profileName = pn;
+          updates.view_username = pn;
+        }
+      }
+      ["firstName", "lastName", "birthDate", "gender", "email", "phoneMobile", "phoneLandline", "street", "houseNumber", "zipCode", "city", "adminNotes"].forEach(k => {
+        if (p[k] !== undefined) updates[k] = String(p[k] || "").trim();
+      });
+      if (p.favoriteStudio !== undefined) {
+        const fs = String(p.favoriteStudio || "").trim();
+        updates.favoriteStudio = fs;
+        if (fs) updates.studios = [fs];
+      }
+      if (p.customerStatus !== undefined) {
+        const st = p.customerStatus;
+        updates.isMember = st === "member";
+        updates.isGuest = st === "guest";
+        updates.userLabel = st === "member" ? "First_Level User" : (st === "guest" ? "Gast" : "");
+        if (st === "member" && !Number(p.contractAcceptedAt || 0)) {
+          updates.contractAcceptedAt = Date.now();
+        }
+      }
+      if (p.membershipTier !== undefined) {
+        const t = String(p.membershipTier || "").trim();
+        updates.membershipTier = t;
+        updates.contract = t || (updates.isMember ? "Mitgliedschaft aktiv" : (updates.isGuest ? "Gastzugang" : "Kein Vertrag (Interessent)"));
+      }
+      if (p.membershipPrice !== undefined) updates.membershipPrice = Number(p.membershipPrice || 0);
+      if (p.contractDurationMonths !== undefined) updates.contractDurationMonths = Number(p.contractDurationMonths || 0) || null;
+      if (p.openPayments !== undefined) updates.openPayments = Number(p.openPayments || 0);
+      if (p.isBlocked !== undefined) updates.isBlocked = !!p.isBlocked;
+      if (p.newPassword && String(p.newPassword).length >= 4) {
+        updates.password = (await hashPassword(String(p.newPassword))).toLowerCase();
+      }
+
+      await db.collection("users").doc(targetDocId).set(updates, { merge: true });
+      const fresh = await db.collection("users").doc(targetDocId).get();
+      return { ok: true, user: fresh.exists ? mapFirestoreUser(targetDocId, fresh.data()) : null };
+    },
+
+    async deleteUserAccount(uidOrUser) {
+      if (!init() || !uidOrUser) return false;
+      const isObj = typeof uidOrUser === "object" && uidOrUser !== null;
+      let targetDocId = isObj ? String(uidOrUser.docId || uidOrUser.uid || "").trim() : String(uidOrUser).trim();
+      const uid = isObj ? String(uidOrUser.uid || targetDocId).trim() : String(uidOrUser).trim();
+      if (!targetDocId) return false;
+      try {
+        const direct = await db.collection("users").doc(targetDocId).get();
+        if (!direct.exists && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
+          if (!q.empty) targetDocId = q.docs[0].id;
+        }
+      } catch (_) {}
       const fsSnap = await db.collection("friendships").where("uids", "array-contains", uid).get();
       const batch = db.batch();
       fsSnap.forEach(d => batch.delete(d.ref));
-      batch.delete(db.collection("users").doc(uid));
+      batch.delete(db.collection("users").doc(targetDocId));
       await batch.commit();
       return true;
     },

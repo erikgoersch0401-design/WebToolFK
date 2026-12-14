@@ -1,0 +1,1478 @@
+// =========================================================================
+// FitnessKind WebTool — Nutzer verwalten (Kunden & Intern getrennt)
+//   - Kunden: Mitglieder, Interessenten & Gäste (Firestore: users)
+//   - Intern: Mitarbeiter & Admins (Firestore: webtool_admins)
+// =========================================================================
+(function (global) {
+  "use strict";
+
+  const LOCAL_CACHE_KEY = "fk_webtool_user_mgmt_cache_v1";
+
+  const PERMISSION_DEFS = [
+    { key: "webapp",   short: "WebApp",   label: "Web App & Studios",          desc: "Dashboard, Studios, Check-Ins, Kurse & Service" },
+    { key: "inhalte",  short: "Inhalte",  label: "Inhalte verwalten",          desc: "Banner-Studio, News, Kurse, Pläne & Vorschau" },
+    { key: "webseite", short: "Webseite", label: "Webseite & Baukasten",       desc: "Öffentliche Webseite, Baukasten & Zeitplaner" },
+    { key: "kunden",   short: "Kunden",   label: "Nutzer: Kunden verwalten",   desc: "Mitglieder, Interessenten & Gäste bearbeiten" },
+    { key: "intern",   short: "Intern",   label: "Nutzer: Intern & Admins",    desc: "Mitarbeiter & Admin-Zugänge verwalten" },
+    { key: "finanzen", short: "Finanzen", label: "Verträge & Bankverbindung",  desc: "Tarife, Preise & SEPA-Bankdaten pflegen" }
+  ];
+
+  const STAFF_PRESETS = [
+    {
+      label: "Studioleitung",
+      perms: { webapp: true, inhalte: true, webseite: true, kunden: true, intern: false, finanzen: true }
+    },
+    {
+      label: "Trainer",
+      perms: { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false }
+    },
+    {
+      label: "Redakteur / Marketing",
+      perms: { webapp: false, inhalte: true, webseite: true, kunden: false, intern: false, finanzen: false }
+    },
+    {
+      label: "Empfang & Service",
+      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, finanzen: false }
+    }
+  ];
+
+  const state = {
+    customers: [],
+    internals: [],
+    loaded: false,
+    loading: false,
+    lastSyncAt: 0,
+    unsubCustomers: null,
+    unsubInternals: null,
+    custFilter: "all",       // all | member | prospect | guest | blocked
+    custStudio: "all",
+    custSearch: "",
+    intFilter: "all",        // all | admin | staff | verified | blocked
+    intSearch: "",
+    activeView: "uebersicht", // uebersicht | kunden | intern
+    activeContainer: null,
+    activeCtx: null,
+    toastTimer: null
+  };
+
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatTs(ts) {
+    const n = Number(ts || 0);
+    if (!n) return "—";
+    try {
+      return new Date(n).toLocaleString("de-DE", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    } catch (_) {
+      return "—";
+    }
+  }
+
+  function formatEuro(num) {
+    const n = Number(num || 0);
+    if (!Number.isFinite(n)) return "0,00 €";
+    return n.toFixed(2).replace(".", ",") + " €";
+  }
+
+  function getCustomerStatusKey(u) {
+    if (!u) return "prospect";
+    if (u.isGuest || String(u.uid || "").startsWith("T-Uid")) return "guest";
+    if (u.isMember) return "member";
+    return "prospect";
+  }
+
+  function getCustomerStatusLabel(key) {
+    if (key === "member") return "Mitglied";
+    if (key === "guest") return "Gast";
+    return "Interessent";
+  }
+
+  function getInitials(u) {
+    const fn = String((u && u.firstName) || "").trim();
+    const ln = String((u && u.lastName) || "").trim();
+    if (fn || ln) return ((fn[0] || "") + (ln[0] || "")).toUpperCase() || "U";
+    const vn = String((u && (u.view_username || u.username)) || "U").trim();
+    return vn.slice(0, 2).toUpperCase();
+  }
+
+  function getFullName(u) {
+    const full = [u && u.firstName, u && u.lastName].filter(Boolean).join(" ").trim();
+    return full || (u && (u.view_username || u.username)) || "Unbekannt";
+  }
+
+  function saveLocalCache() {
+    try {
+      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
+        customers: state.customers,
+        internals: state.internals,
+        lastSyncAt: state.lastSyncAt
+      }));
+    } catch (_) {}
+  }
+
+  function loadLocalCache() {
+    try {
+      const raw = localStorage.getItem(LOCAL_CACHE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.customers)) state.customers = d.customers;
+      if (d && Array.isArray(d.internals)) state.internals = d.internals;
+      if (d && d.lastSyncAt) state.lastSyncAt = Number(d.lastSyncAt);
+    } catch (_) {}
+  }
+  loadLocalCache();
+
+  function getKnownStudios(ctx) {
+    const set = new Set(["Bergheim", "Pulheim", "Kerpen", "Frechen"]);
+    if (ctx && Array.isArray(ctx.studios)) {
+      ctx.studios.forEach(s => {
+        const name = typeof s === "string" ? s : (s && s.name);
+        if (name) set.add(String(name).trim());
+      });
+    }
+    state.customers.forEach(c => {
+      if (c && c.favStudio) set.add(String(c.favStudio).trim());
+      if (c && c.favoriteStudio) set.add(String(c.favoriteStudio).trim());
+    });
+    return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
+  }
+
+  function getKnownContracts(ctx) {
+    if (ctx && Array.isArray(ctx.contracts) && ctx.contracts.length) {
+      return ctx.contracts.map(c => ({
+        name: String(c.name || c.title || "").trim(),
+        price: Number(c.price || c.monthlyPrice || 0),
+        duration: Number(c.minDuration || c.durationMonths || 12)
+      })).filter(x => x.name);
+    }
+    return [
+      { name: "FitnessKind Basis", price: 29.90, duration: 12 },
+      { name: "FitnessKind Premium", price: 39.90, duration: 12 },
+      { name: "FitnessKind Flex (monatlich)", price: 49.90, duration: 1 }
+    ];
+  }
+
+  function isCloudReady() {
+    return !!(global.FKCloud && typeof global.FKCloud.isReady === "function" && global.FKCloud.isReady());
+  }
+
+  function ensureCurrentAdminSeeded(ctx) {
+    const cu = ctx && ctx.currentUser;
+    if (!cu || state.internals.length > 0) return;
+    if (cu.isWebToolAdmin || cu.isAdmin) {
+      state.internals = [{
+        docId: cu.docId || cu.uid || "local_admin_1",
+        uid: cu.uid || "WT-ADMIN-LOCAL",
+        view_username: cu.view_username || "Admin",
+        save_username: (cu.save_username || cu.view_username || "admin").toLowerCase(),
+        firstName: cu.firstName || "",
+        lastName: cu.lastName || "",
+        email: cu.email || "",
+        phone: cu.phone || "",
+        role: cu.role === "staff" ? "staff" : "studio_admin",
+        staffTitle: cu.staffTitle || "Administrator",
+        studio: cu.studio || "Alle Studios",
+        isAdmin: cu.role !== "staff",
+        isWebToolAdmin: true,
+        verified: cu.verified !== false,
+        isBlocked: false,
+        permissions: cu.permissions || { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true },
+        notes: cu.notes || "",
+        createdAt: cu.createdAt || Date.now(),
+        lastLoginAt: Date.now()
+      }];
+    }
+  }
+
+  function showToast(msg, isError) {
+    const existing = document.getElementById("umFloatingToast");
+    if (existing) existing.remove();
+    const el = document.createElement("div");
+    el.id = "umFloatingToast";
+    el.className = "um-toast" + (isError ? " is-error" : "");
+    el.textContent = msg;
+    document.body.appendChild(el);
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      if (el.isConnected) el.remove();
+    }, 3600);
+  }
+
+  function startRealtimeSubscriptions() {
+    if (!isCloudReady()) return;
+    if (!state.unsubCustomers && typeof global.FKCloud.subscribeAllUsers === "function") {
+      state.unsubCustomers = global.FKCloud.subscribeAllUsers(users => {
+        if (Array.isArray(users)) {
+          state.customers = users.filter(u => !u.isWebToolAdmin);
+          state.lastSyncAt = Date.now();
+          state.loaded = true;
+          saveLocalCache();
+          rerenderCurrent();
+        }
+      });
+    }
+    if (!state.unsubInternals && typeof global.FKCloud.subscribeWebToolAdmins === "function") {
+      state.unsubInternals = global.FKCloud.subscribeWebToolAdmins(admins => {
+        if (Array.isArray(admins)) {
+          state.internals = admins;
+          state.lastSyncAt = Date.now();
+          state.loaded = true;
+          saveLocalCache();
+          rerenderCurrent();
+        }
+      });
+    }
+  }
+
+  async function refreshFromCloud(ctx, silent) {
+    state.loading = true;
+    const cloud = global.FKCloud;
+    if (ctx && Array.isArray(ctx.members) && ctx.members.length && !state.customers.length) {
+      state.customers = ctx.members.slice();
+    }
+    ensureCurrentAdminSeeded(ctx);
+
+    if (cloud && isCloudReady()) {
+      try {
+        const [users, admins] = await Promise.all([
+          typeof cloud.getAllUsersAdmin === "function" ? cloud.getAllUsersAdmin() : Promise.resolve(null),
+          typeof cloud.getAllWebToolAdmins === "function" ? cloud.getAllWebToolAdmins() : Promise.resolve(null)
+        ]);
+        if (Array.isArray(users)) state.customers = users.filter(u => !u.isWebToolAdmin);
+        if (Array.isArray(admins) && (admins.length > 0 || !state.internals.length)) {
+          state.internals = admins;
+          ensureCurrentAdminSeeded(ctx);
+        }
+        state.lastSyncAt = Date.now();
+        state.loaded = true;
+        saveLocalCache();
+        startRealtimeSubscriptions();
+        if (!silent) showToast("✓ Nutzerdaten aus der Cloud aktualisiert.");
+      } catch (err) {
+        if (!silent) showToast("Cloud-Abruf fehlgeschlagen: " + (err.message || err), true);
+      }
+    } else if (!silent) {
+      showToast("Offline-Modus: Lokaler Cache wird angezeigt.");
+    }
+    state.loading = false;
+    rerenderCurrent();
+  }
+
+  function rerenderCurrent() {
+    if (!state.activeContainer || !state.activeContainer.isConnected) return;
+    if (state.activeView === "kunden") {
+      drawCustomers(state.activeContainer, state.activeCtx);
+    } else if (state.activeView === "intern") {
+      drawInternal(state.activeContainer, state.activeCtx);
+    } else {
+      drawOverview(state.activeContainer, state.activeCtx);
+    }
+  }
+
+  function getStats() {
+    let members = 0, prospects = 0, guests = 0, custBlocked = 0;
+    state.customers.forEach(c => {
+      const st = getCustomerStatusKey(c);
+      if (st === "member") members++;
+      else if (st === "guest") guests++;
+      else prospects++;
+      if (c.isBlocked) custBlocked++;
+    });
+
+    let admins = 0, staff = 0, verified = 0, intBlocked = 0;
+    state.internals.forEach(a => {
+      if (a.role === "staff" && !a.isAdmin) staff++;
+      else admins++;
+      if (a.verified) verified++;
+      if (a.isBlocked) intBlocked++;
+    });
+
+    return {
+      customersTotal: state.customers.length,
+      members, prospects, guests, custBlocked,
+      internalsTotal: state.internals.length,
+      admins, staff, verified, intBlocked
+    };
+  }
+
+  // =========================================================================
+  // 1. ÜBERSICHT (Saubere Trennung zwischen Kunden & Intern)
+  // =========================================================================
+  function drawOverview(container, ctx) {
+    const s = getStats();
+    const online = isCloudReady();
+    const recentCustomers = state.customers.slice(0, 5);
+    const recentInternals = state.internals.slice(0, 5);
+
+    container.innerHTML = `
+      <div class="webseite-view um-view">
+        <div class="ac-hero-head">
+          <div>
+            <h2>Nutzer verwalten</h2>
+            <p class="webseite-subtitle">Alle Konten zentral in der Cloud gespeichert – intern klar getrennt zwischen <strong>Kunden</strong> (Mitglieder, Interessenten &amp; Gäste) und <strong>Intern</strong> (Mitarbeiter &amp; Admins).</p>
+          </div>
+          <div class="ac-head-actions">
+            <span class="ac-cloud-pill ${online ? "is-online" : "is-offline"}">
+              ${online ? "● Cloud verbunden" : "○ Offline (lokaler Cache)"}
+            </span>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umRefreshOverviewBtn">↻ Aktualisieren</button>
+          </div>
+        </div>
+
+        <div class="um-split-cards">
+          <div class="um-group-card is-kunden">
+            <div class="um-group-card-top">
+              <span class="um-group-badge is-blue">Kunden · App &amp; WebApp (users)</span>
+              <strong class="um-group-total">${s.customersTotal}</strong>
+            </div>
+            <h3>Kunden verwalten</h3>
+            <p>Alle Studio-Mitglieder, Interessenten und temporären Gäste – Verträge, Studios, Status, Kontaktdaten und Sperrungen verwalten.</p>
+            <div class="um-kpi-pills">
+              <span class="um-kpi-pill is-green">Mitglieder: <b>${s.members}</b></span>
+              <span class="um-kpi-pill is-blue">Interessenten: <b>${s.prospects}</b></span>
+              <span class="um-kpi-pill is-amber">Gäste: <b>${s.guests}</b></span>
+              ${s.custBlocked > 0 ? `<span class="um-kpi-pill is-red">Gesperrt: <b>${s.custBlocked}</b></span>` : ""}
+            </div>
+            <div class="um-group-actions">
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umGoKundenBtn">Kunden öffnen →</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umQuickNewKundeBtn">+ Neuer Kunde</button>
+            </div>
+          </div>
+
+          <div class="um-group-card is-intern">
+            <div class="um-group-card-top">
+              <span class="um-group-badge is-red">Intern · WebTool (webtool_admins)</span>
+              <strong class="um-group-total">${s.internalsTotal}</strong>
+            </div>
+            <h3>Intern (Mitarbeiter &amp; Admins)</h3>
+            <p>WebTool-Zugänge für Geschäftsführung, Studioleitung, Trainer und Empfang – inkl. Rollen, Bereichs-Rechten und Verifizierung.</p>
+            <div class="um-kpi-pills">
+              <span class="um-kpi-pill is-red">Admins: <b>${s.admins}</b></span>
+              <span class="um-kpi-pill is-purple">Mitarbeiter: <b>${s.staff}</b></span>
+              <span class="um-kpi-pill is-green">Verifiziert: <b>${s.verified}</b></span>
+              ${s.intBlocked > 0 ? `<span class="um-kpi-pill is-gray">Gesperrt: <b>${s.intBlocked}</b></span>` : ""}
+            </div>
+            <div class="um-group-actions">
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umGoInternBtn">Intern öffnen →</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umQuickNewInternBtn">+ Interner Nutzer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="um-overview-lists">
+          <div class="webseite-editor-card um-mini-panel">
+            <div class="um-mini-head">
+              <h4>Zuletzt gespeicherte Kunden</h4>
+              <button type="button" class="bs-chip-btn" id="umJumpKundenLink">Alle (${s.customersTotal}) →</button>
+            </div>
+            ${recentCustomers.length ? `
+              <div class="um-mini-list">
+                ${recentCustomers.map(c => {
+                  const st = getCustomerStatusKey(c);
+                  return `
+                    <div class="um-mini-row" data-um-edit-cust="${esc(c.docId || c.uid)}">
+                      <span class="um-avatar is-cust">${esc(getInitials(c))}</span>
+                      <div class="um-mini-info">
+                        <strong>${esc(getFullName(c))}</strong>
+                        <small>@${esc(c.view_username || c.save_username)} · ${esc(c.favStudio || "Bergheim")}</small>
+                      </div>
+                      <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : `<p class="ac-empty-hint">Noch keine Kunden geladen. Klicke auf „+ Neuer Kunde“ oder aktualisiere die Cloud.</p>`}
+          </div>
+
+          <div class="webseite-editor-card um-mini-panel">
+            <div class="um-mini-head">
+              <h4>Interne Konten (Mitarbeiter &amp; Admins)</h4>
+              <button type="button" class="bs-chip-btn" id="umJumpInternLink">Alle (${s.internalsTotal}) →</button>
+            </div>
+            ${recentInternals.length ? `
+              <div class="um-mini-list">
+                ${recentInternals.map(a => {
+                  const isAdm = a.role !== "staff";
+                  return `
+                    <div class="um-mini-row" data-um-edit-int="${esc(a.docId || a.uid)}">
+                      <span class="um-avatar is-int">${esc(getInitials(a))}</span>
+                      <div class="um-mini-info">
+                        <strong>${esc(getFullName(a))}</strong>
+                        <small>@${esc(a.view_username)} · ${esc(a.staffTitle || (isAdm ? "Administrator" : "Mitarbeiter"))}</small>
+                      </div>
+                      <span class="um-status-pill ${isAdm ? "is-admin" : "is-staff"}">${isAdm ? "Admin" : "Mitarbeiter"}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : `<p class="ac-empty-hint">Noch keine internen Konten geladen.</p>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const navigate = target => {
+      if (ctx && typeof ctx.onNavigate === "function") ctx.onNavigate(target);
+      else if (target === "nutzer-kunden") renderCustomers(container, ctx);
+      else if (target === "nutzer-intern") renderInternal(container, ctx);
+    };
+
+    document.getElementById("umRefreshOverviewBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    document.getElementById("umGoKundenBtn")?.addEventListener("click", () => navigate("nutzer-kunden"));
+    document.getElementById("umJumpKundenLink")?.addEventListener("click", () => navigate("nutzer-kunden"));
+    document.getElementById("umGoInternBtn")?.addEventListener("click", () => navigate("nutzer-intern"));
+    document.getElementById("umJumpInternLink")?.addEventListener("click", () => navigate("nutzer-intern"));
+
+    document.getElementById("umQuickNewKundeBtn")?.addEventListener("click", () => openCustomerModal(null, ctx));
+    document.getElementById("umQuickNewInternBtn")?.addEventListener("click", () => openInternalModal(null, ctx));
+
+    container.querySelectorAll("[data-um-edit-cust]").forEach(row => {
+      row.addEventListener("click", () => {
+        const id = row.getAttribute("data-um-edit-cust");
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (found) openCustomerModal(found, ctx);
+      });
+    });
+    container.querySelectorAll("[data-um-edit-int]").forEach(row => {
+      row.addEventListener("click", () => {
+        const id = row.getAttribute("data-um-edit-int");
+        const found = state.internals.find(x => (x.docId || x.uid) === id);
+        if (found) openInternalModal(found, ctx);
+      });
+    });
+  }
+
+  // =========================================================================
+  // 2. KUNDEN VERWALTEN (Mitglieder, Interessenten & Gäste)
+  // =========================================================================
+  function drawCustomers(container, ctx) {
+    const s = getStats();
+    const studios = getKnownStudios(ctx);
+    const q = state.custSearch.trim().toLowerCase();
+
+    const filtered = state.customers.filter(c => {
+      const st = getCustomerStatusKey(c);
+      if (state.custFilter === "member" && st !== "member") return false;
+      if (state.custFilter === "prospect" && st !== "prospect") return false;
+      if (state.custFilter === "guest" && st !== "guest") return false;
+      if (state.custFilter === "blocked" && !c.isBlocked) return false;
+      if (state.custStudio !== "all") {
+        const cStudio = String(c.favStudio || c.favoriteStudio || "").trim();
+        if (cStudio !== state.custStudio) return false;
+      }
+      if (q) {
+        const hay = [
+          c.profileName, c.view_username, c.save_username, c.firstName, c.lastName,
+          c.email, c.phoneMobile, c.uid, c.contract, c.membershipTier, c.favStudio
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    container.innerHTML = `
+      <div class="webseite-view um-view">
+        <div class="ac-hero-head">
+          <div>
+            <h2>Kunden verwalten</h2>
+            <p class="webseite-subtitle">Mitglieder, Interessenten und Gäste (Firestore-Collection: <code>users</code>). Änderungen werden live für WebApp &amp; Android-App gespeichert.</p>
+          </div>
+          <div class="ac-head-actions">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umCustRefreshBtn">↻ Aktualisieren</button>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umNewCustomerBtn">+ Neuen Kunden anlegen</button>
+          </div>
+        </div>
+
+        <div class="um-toolbar">
+          <div class="um-filter-pills" role="tablist" aria-label="Kunden-Filter">
+            <button type="button" class="um-filter-pill${state.custFilter === "all" ? " active" : ""}" data-um-cfilter="all">Alle (${s.customersTotal})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "member" ? " active" : ""}" data-um-cfilter="member">Mitglieder (${s.members})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "prospect" ? " active" : ""}" data-um-cfilter="prospect">Interessenten (${s.prospects})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "guest" ? " active" : ""}" data-um-cfilter="guest">Gäste (${s.guests})</button>
+            <button type="button" class="um-filter-pill${state.custFilter === "blocked" ? " active" : ""}" data-um-cfilter="blocked">Gesperrt (${s.custBlocked})</button>
+          </div>
+          <div class="um-search-group">
+            <select id="umCustStudioSel" class="um-select" aria-label="Nach Studio filtern">
+              <option value="all">Alle Studios</option>
+              ${studios.map(st => `<option value="${esc(st)}" ${state.custStudio === st ? "selected" : ""}>${esc(st)}</option>`).join("")}
+            </select>
+            <input type="search" id="umCustSearchInput" class="um-search-input" placeholder="Suchen: Name, @User, E-Mail, Vertrag, UID…" value="${esc(state.custSearch)}">
+          </div>
+        </div>
+
+        <div class="um-table-wrap">
+          ${filtered.length ? `
+            <table class="um-table">
+              <thead>
+                <tr>
+                  <th>Kunde</th>
+                  <th>Status</th>
+                  <th>Studio &amp; Vertrag</th>
+                  <th>Kontakt</th>
+                  <th>Dabei seit</th>
+                  <th class="um-col-actions">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(c => {
+                  const id = c.docId || c.uid;
+                  const st = getCustomerStatusKey(c);
+                  const openPay = Number(c.openPayments || 0);
+                  return `
+                    <tr class="${c.isBlocked ? "is-blocked-row" : ""}">
+                      <td>
+                        <div class="um-user-cell">
+                          <span class="um-avatar is-cust">${esc(getInitials(c))}</span>
+                          <div>
+                            <div class="um-user-name">${esc(getFullName(c))}</div>
+                            <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="um-badge-stack">
+                          <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                          ${c.isBlocked ? `<span class="um-status-pill is-blocked">Gesperrt</span>` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="um-cell-strong">${esc(c.favStudio || c.favoriteStudio || "—")}</div>
+                        <div class="um-cell-sub">${esc(c.membershipTier || c.contract || "Kein Vertrag")}${openPay > 0 ? ` · <span class="um-open-pay">Offen: ${formatEuro(openPay)}</span>` : ""}</div>
+                      </td>
+                      <td>
+                        <div class="um-cell-strong">${esc(c.email || "—")}</div>
+                        <div class="um-cell-sub">${esc(c.phoneMobile || c.phoneLandline || "Kein Telefon")}</div>
+                      </td>
+                      <td>
+                        <div class="um-cell-sub">${esc(c.memberSince || "—")}</div>
+                      </td>
+                      <td class="um-col-actions">
+                        <div class="um-row-actions">
+                          <button type="button" class="um-act-btn" data-um-cedit="${esc(id)}" title="Bearbeiten">✎ Bearbeiten</button>
+                          <button type="button" class="um-act-btn ${c.isBlocked ? "is-ok" : "is-warn"}" data-um-cblock="${esc(id)}" title="${c.isBlocked ? "Entsperren" : "Sperren"}">${c.isBlocked ? "🔓" : "🔒"}</button>
+                          <button type="button" class="um-act-btn is-danger" data-um-cdel="${esc(id)}" title="Kunde löschen">🗑</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          ` : `
+            <div class="um-empty-state">
+              <p><strong>Keine Kunden gefunden</strong></p>
+              <p>Passe Filter oder Suchbegriff an oder lege einen neuen Kunden an.</p>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("umCustRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    document.getElementById("umNewCustomerBtn")?.addEventListener("click", () => openCustomerModal(null, ctx));
+
+    container.querySelectorAll("[data-um-cfilter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.custFilter = btn.getAttribute("data-um-cfilter") || "all";
+        drawCustomers(container, ctx);
+      });
+    });
+
+    document.getElementById("umCustStudioSel")?.addEventListener("change", e => {
+      state.custStudio = e.target.value || "all";
+      drawCustomers(container, ctx);
+    });
+
+    const searchInp = document.getElementById("umCustSearchInput");
+    if (searchInp) {
+      searchInp.addEventListener("input", e => {
+        state.custSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        drawCustomers(container, ctx);
+        const re = document.getElementById("umCustSearchInput");
+        if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (_) {} }
+      });
+    }
+
+    container.querySelectorAll("[data-um-cedit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-um-cedit");
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (found) openCustomerModal(found, ctx);
+      });
+    });
+
+    container.querySelectorAll("[data-um-cblock]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-um-cblock");
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (!found) return;
+        const nextBlocked = !found.isBlocked;
+        try {
+          if (isCloudReady() && typeof global.FKCloud.updateCustomerUserAdmin === "function") {
+            const res = await global.FKCloud.updateCustomerUserAdmin(found, { isBlocked: nextBlocked });
+            if (res && res.user) {
+              const idx = state.customers.findIndex(x => (x.docId || x.uid) === id);
+              if (idx >= 0) state.customers[idx] = res.user;
+            }
+          } else {
+            found.isBlocked = nextBlocked;
+          }
+          saveLocalCache();
+          drawCustomers(container, ctx);
+          showToast(nextBlocked ? `🔒 Kunde „${found.view_username}“ gesperrt.` : `🔓 Kunde „${found.view_username}“ wieder entsperrt.`);
+        } catch (err) {
+          showToast("Fehler beim Sperren: " + (err.message || err), true);
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-um-cdel]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-um-cdel");
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (!found) return;
+        if (!confirm(`Kundenkonto „${getFullName(found)} (@${found.view_username})“ wirklich dauerhaft aus der Cloud löschen?`)) return;
+        try {
+          if (isCloudReady() && typeof global.FKCloud.deleteUserAccount === "function") {
+            await global.FKCloud.deleteUserAccount(found);
+          }
+          state.customers = state.customers.filter(x => (x.docId || x.uid) !== id);
+          saveLocalCache();
+          drawCustomers(container, ctx);
+          showToast(`✓ Kunde „${found.view_username}“ dauerhaft gelöscht.`);
+        } catch (err) {
+          showToast("Fehler beim Löschen: " + (err.message || err), true);
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // 3. INTERN VERWALTEN (Mitarbeiter & Admins im WebTool)
+  // =========================================================================
+  function drawInternal(container, ctx) {
+    const s = getStats();
+    const q = state.intSearch.trim().toLowerCase();
+    const cu = ctx && ctx.currentUser;
+    const myId = cu ? (cu.docId || cu.uid) : "";
+
+    const filtered = state.internals.filter(a => {
+      const isAdm = a.role !== "staff";
+      if (state.intFilter === "admin" && !isAdm) return false;
+      if (state.intFilter === "staff" && isAdm) return false;
+      if (state.intFilter === "verified" && !a.verified) return false;
+      if (state.intFilter === "blocked" && !a.isBlocked) return false;
+      if (q) {
+        const hay = [
+          a.view_username, a.save_username, a.firstName, a.lastName,
+          a.email, a.phone, a.staffTitle, a.studio, a.uid
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const activeAdminCount = state.internals.filter(a => a.role !== "staff" && !a.isBlocked).length;
+
+    container.innerHTML = `
+      <div class="webseite-view um-view">
+        <div class="ac-hero-head">
+          <div>
+            <h2>Intern verwalten (Mitarbeiter &amp; Admins)</h2>
+            <p class="webseite-subtitle">WebTool-Zugänge &amp; Rollen (Firestore-Collection: <code>webtool_admins</code>). Sauber getrennt von Kunden-Konten (WebApp / Android).</p>
+          </div>
+          <div class="ac-head-actions">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umIntRefreshBtn">↻ Aktualisieren</button>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umNewInternalBtn">+ Internen Nutzer anlegen</button>
+          </div>
+        </div>
+
+        <div class="um-toolbar">
+          <div class="um-filter-pills" role="tablist" aria-label="Intern-Filter">
+            <button type="button" class="um-filter-pill${state.intFilter === "all" ? " active" : ""}" data-um-ifilter="all">Alle Intern (${s.internalsTotal})</button>
+            <button type="button" class="um-filter-pill${state.intFilter === "admin" ? " active" : ""}" data-um-ifilter="admin">Admins (${s.admins})</button>
+            <button type="button" class="um-filter-pill${state.intFilter === "staff" ? " active" : ""}" data-um-ifilter="staff">Mitarbeiter (${s.staff})</button>
+            <button type="button" class="um-filter-pill${state.intFilter === "verified" ? " active" : ""}" data-um-ifilter="verified">Verifiziert (${s.verified})</button>
+            <button type="button" class="um-filter-pill${state.intFilter === "blocked" ? " active" : ""}" data-um-ifilter="blocked">Gesperrt (${s.intBlocked})</button>
+          </div>
+          <div class="um-search-group">
+            <input type="search" id="umIntSearchInput" class="um-search-input" placeholder="Suchen: Name, @User, Position, E-Mail, Studio…" value="${esc(state.intSearch)}">
+          </div>
+        </div>
+
+        <div class="um-table-wrap">
+          ${filtered.length ? `
+            <table class="um-table">
+              <thead>
+                <tr>
+                  <th>Mitarbeiter / Admin</th>
+                  <th>Rolle &amp; Status</th>
+                  <th>Berechtigungen &amp; Studio</th>
+                  <th>Kontakt</th>
+                  <th>Letzter Login</th>
+                  <th class="um-col-actions">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(a => {
+                  const id = a.docId || a.uid;
+                  const isAdm = a.role !== "staff";
+                  const isSelf = !!(myId && (id === myId || a.uid === myId));
+                  const isProtected = isSelf || (isAdm && !a.isBlocked && activeAdminCount <= 1);
+                  const perms = a.permissions || {};
+                  const activePermLabels = PERMISSION_DEFS.filter(p => isAdm || perms[p.key]).map(p => p.short || p.label);
+                  return `
+                    <tr class="${a.isBlocked ? "is-blocked-row" : ""}">
+                      <td>
+                        <div class="um-user-cell">
+                          <span class="um-avatar is-int">${esc(getInitials(a))}</span>
+                          <div>
+                            <div class="um-user-name">${esc(getFullName(a))}${isSelf ? ` <span class="um-self-pill">Du</span>` : ""}</div>
+                            <div class="um-user-sub">${esc(a.profileName || a.view_username)} · Login-ID: <code>${esc(a.save_username || a.view_username)}</code> · ${esc(a.staffTitle || (isAdm ? "Administrator" : "Mitarbeiter"))}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="um-badge-stack">
+                          <span class="um-status-pill ${isAdm ? "is-admin" : "is-staff"}">${isAdm ? "Admin" : "Mitarbeiter"}</span>
+                          <span class="um-status-pill ${a.verified ? "is-member" : "is-guest"}">${a.verified ? "Verifiziert ✓" : "Prüfung offen"}</span>
+                          ${a.isBlocked ? `<span class="um-status-pill is-blocked">Gesperrt</span>` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="um-cell-strong">${esc(a.studio || "Alle Studios")}</div>
+                        <div class="um-perm-chips">
+                          ${isAdm
+                            ? `<span class="um-perm-chip is-all">Vollzugriff (Alle Bereiche)</span>`
+                            : (activePermLabels.length
+                                ? activePermLabels.map(l => `<span class="um-perm-chip">${esc(l)}</span>`).join("")
+                                : `<span class="um-perm-chip">Keine Bereiche</span>`)}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="um-cell-strong">${esc(a.email || "—")}</div>
+                        <div class="um-cell-sub">${esc(a.phone || "Kein Telefon")}</div>
+                      </td>
+                      <td>
+                        <div class="um-cell-sub">${formatTs(a.lastLoginAt || a.createdAt)}</div>
+                      </td>
+                      <td class="um-col-actions">
+                        <div class="um-row-actions">
+                          <button type="button" class="um-act-btn" data-um-iedit="${esc(id)}" title="Bearbeiten">✎ Bearbeiten</button>
+                          <button type="button" class="um-act-btn ${a.isBlocked ? "is-ok" : "is-warn"}" data-um-iblock="${esc(id)}" ${isProtected && !a.isBlocked ? "disabled title='Eigenes Konto oder letzter aktiver Admin geschützt'" : `title="${a.isBlocked ? "Entsperren" : "Sperren"}"`}>${a.isBlocked ? "🔓" : "🔒"}</button>
+                          <button type="button" class="um-act-btn is-danger" data-um-idel="${esc(id)}" ${isProtected ? "disabled title='Eigenes Konto oder letzter aktiver Admin kann nicht gelöscht werden'" : "title='Internes Konto löschen'"}>🗑</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          ` : `
+            <div class="um-empty-state">
+              <p><strong>Keine internen Konten gefunden</strong></p>
+              <p>Lege einen Mitarbeiter oder Admin für das WebTool an.</p>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    document.getElementById("umNewInternalBtn")?.addEventListener("click", () => openInternalModal(null, ctx));
+
+    container.querySelectorAll("[data-um-ifilter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.intFilter = btn.getAttribute("data-um-ifilter") || "all";
+        drawInternal(container, ctx);
+      });
+    });
+
+    const searchInp = document.getElementById("umIntSearchInput");
+    if (searchInp) {
+      searchInp.addEventListener("input", e => {
+        state.intSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        drawInternal(container, ctx);
+        const re = document.getElementById("umIntSearchInput");
+        if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (_) {} }
+      });
+    }
+
+    container.querySelectorAll("[data-um-iedit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-um-iedit");
+        const found = state.internals.find(x => (x.docId || x.uid) === id);
+        if (found) openInternalModal(found, ctx);
+      });
+    });
+
+    container.querySelectorAll("[data-um-iblock]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        const id = btn.getAttribute("data-um-iblock");
+        const found = state.internals.find(x => (x.docId || x.uid) === id);
+        if (!found) return;
+        const nextBlocked = !found.isBlocked;
+        try {
+          if (isCloudReady() && typeof global.FKCloud.setWebToolAdminBlocked === "function" && found.docId) {
+            await global.FKCloud.setWebToolAdminBlocked(found.docId, nextBlocked);
+          }
+          found.isBlocked = nextBlocked;
+          saveLocalCache();
+          drawInternal(container, ctx);
+          showToast(nextBlocked ? `🔒 Zugang „${found.view_username}“ gesperrt.` : `🔓 Zugang „${found.view_username}“ entsperrt.`);
+        } catch (err) {
+          showToast("Fehler beim Sperren: " + (err.message || err), true);
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-um-idel]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        const id = btn.getAttribute("data-um-idel");
+        const found = state.internals.find(x => (x.docId || x.uid) === id);
+        if (!found) return;
+        if (!confirm(`Internes Konto „${getFullName(found)} (@${found.view_username})“ wirklich dauerhaft löschen?`)) return;
+        try {
+          if (isCloudReady() && typeof global.FKCloud.deleteWebToolAdmin === "function" && found.docId) {
+            await global.FKCloud.deleteWebToolAdmin(found.docId);
+          }
+          state.internals = state.internals.filter(x => (x.docId || x.uid) !== id);
+          saveLocalCache();
+          drawInternal(container, ctx);
+          showToast(`✓ Internes Konto „${found.view_username}“ gelöscht.`);
+        } catch (err) {
+          showToast("Fehler beim Löschen: " + (err.message || err), true);
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // 4. MODAL: KUNDE ANLEGEN / BEARBEITEN
+  // =========================================================================
+  function openCustomerModal(existing, ctx) {
+    document.getElementById("umModalBackdrop")?.remove();
+    const isEdit = !!existing;
+    const c = existing || {};
+    const curStatus = isEdit ? getCustomerStatusKey(c) : "member";
+    const studios = getKnownStudios(ctx);
+    const contracts = getKnownContracts(ctx);
+    const curStudio = c.favStudio || c.favoriteStudio || studios[0] || "Bergheim";
+    const curTier = c.membershipTier || (curStatus === "member" ? (c.contract || "") : "");
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "umModalBackdrop";
+    backdrop.className = "um-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Kunde bearbeiten" : "Neuen Kunden anlegen"}">
+        <div class="um-modal-head">
+          <div>
+            <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
+            <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
+          </div>
+          <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
+        </div>
+
+        <form class="um-modal-form" id="umCustomerForm">
+          <div class="um-form-section">Status &amp; Zugangsdaten</div>
+          <div class="um-grid-2">
+            <div class="wb-field">
+              <label>Kundenstatus *</label>
+              <select id="umCustStatus">
+                <option value="member" ${curStatus === "member" ? "selected" : ""}>Mitglied (FS)</option>
+                <option value="prospect" ${curStatus === "prospect" ? "selected" : ""}>Interessent</option>
+                <option value="guest" ${curStatus === "guest" ? "selected" : ""}>Gast (temporär)</option>
+              </select>
+            </div>
+            <div class="wb-field">
+              <label>Stammstudio</label>
+              <select id="umCustStudio">
+                ${studios.map(st => `<option value="${esc(st)}" ${curStudio === st ? "selected" : ""}>${esc(st)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="um-grid-2">
+            <div class="wb-field">
+              <label>Nutzername (Login-ID) *</label>
+              <input type="text" id="umCustUsername" required placeholder="z. B. max.muster" value="${esc(c.save_username || c.view_username || "")}">
+            </div>
+            <div class="wb-field">
+              <label>Profilname (Anzeigename)</label>
+              <input type="text" id="umCustProfileName" placeholder="z. B. Max Fitness" value="${esc(c.profileName || c.view_username || "")}">
+            </div>
+          </div>
+
+          <div class="wb-field">
+            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort * (mind. 4 Zeichen)"}</label>
+            <div class="um-pw-wrap">
+              <input type="password" id="umCustPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Passwort eingeben…"}" autocomplete="new-password">
+              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword" title="Passwort anzeigen">👁</button>
+            </div>
+          </div>
+
+          <div class="um-form-section">Persönliche Daten &amp; Kontakt</div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>Vorname</label><input type="text" id="umCustFirst" value="${esc(c.firstName || "")}"></div>
+            <div class="wb-field"><label>Nachname</label><input type="text" id="umCustLast" value="${esc(c.lastName || "")}"></div>
+          </div>
+          <div class="um-grid-3">
+            <div class="wb-field"><label>E-Mail</label><input type="email" id="umCustEmail" value="${esc(c.email || "")}"></div>
+            <div class="wb-field"><label>Mobiltelefon</label><input type="text" id="umCustMobile" value="${esc(c.phoneMobile || "")}"></div>
+            <div class="wb-field"><label>Geburtsdatum</label><input type="text" id="umCustBirth" placeholder="TT.MM.JJJJ" value="${esc(c.birthDate || "")}"></div>
+          </div>
+          <div class="um-grid-4">
+            <div class="wb-field" style="grid-column:span 2;"><label>Straße</label><input type="text" id="umCustStreet" value="${esc(c.street || "")}"></div>
+            <div class="wb-field"><label>Hausnr.</label><input type="text" id="umCustHouse" value="${esc(c.houseNumber || "")}"></div>
+            <div class="wb-field"><label>PLZ</label><input type="text" id="umCustZip" value="${esc(c.zipCode || "")}"></div>
+          </div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>Ort</label><input type="text" id="umCustCity" value="${esc(c.city || "")}"></div>
+            <div class="wb-field"><label>Festnetz</label><input type="text" id="umCustLandline" value="${esc(c.phoneLandline || "")}"></div>
+          </div>
+
+          <div class="um-form-section">Vertrag &amp; Zahlungen</div>
+          <div class="um-grid-3">
+            <div class="wb-field">
+              <label>Vertrag / Tarif</label>
+              <input type="text" id="umCustTier" list="umContractsDatalist" placeholder="z. B. FitnessKind Premium" value="${esc(curTier)}">
+              <datalist id="umContractsDatalist">
+                ${contracts.map(ct => `<option value="${esc(ct.name)}"></option>`).join("")}
+              </datalist>
+            </div>
+            <div class="wb-field"><label>Monatsbeitrag (€)</label><input type="number" step="0.01" min="0" id="umCustPrice" value="${Number(c.membershipPrice || 0)}"></div>
+            <div class="wb-field"><label>Offene Zahlungen (€)</label><input type="number" step="0.01" min="0" id="umCustOpenPay" value="${Number(c.openPayments || 0)}"></div>
+          </div>
+
+          <div class="wb-field">
+            <label>Interne Notiz</label>
+            <textarea id="umCustNotes" rows="2" placeholder="Optionaler Vermerk für Mitarbeiter…">${esc(c.adminNotes || "")}</textarea>
+          </div>
+
+          <label class="wb-check-row">
+            <input type="checkbox" id="umCustBlocked" ${c.isBlocked ? "checked" : ""}> Konto sperren (Login in WebApp / Android-App blockieren)
+          </label>
+
+          <div class="um-form-error" id="umCustError" style="display:none;"></div>
+
+          <div class="um-modal-foot">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umCustCancelBtn">Abbrechen</button>
+            <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="umCustSaveBtn">☁ ${isEdit ? "Änderungen speichern" : "Kunden anlegen"}</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(backdrop);
+
+    const close = () => backdrop.remove();
+    backdrop.addEventListener("click", ev => { if (ev.target === backdrop) close(); });
+    document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
+    document.getElementById("umCustCancelBtn")?.addEventListener("click", close);
+    bindModalEyeButtons(backdrop);
+
+    // Tarif-Auswahl übernimmt Standardpreis automatisch
+    document.getElementById("umCustTier")?.addEventListener("change", e => {
+      const m = contracts.find(ct => ct.name === e.target.value);
+      const priceEl = document.getElementById("umCustPrice");
+      if (m && priceEl && (!Number(priceEl.value) || !isEdit)) {
+        priceEl.value = m.price;
+      }
+    });
+
+    document.getElementById("umCustomerForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const errEl = document.getElementById("umCustError");
+      const saveBtn = document.getElementById("umCustSaveBtn");
+      const showErr = msg => {
+        if (!errEl) return;
+        errEl.textContent = msg;
+        errEl.style.display = msg ? "block" : "none";
+      };
+      showErr("");
+
+      const loginIdVal = document.getElementById("umCustUsername").value.trim();
+      const profileNameVal = document.getElementById("umCustProfileName").value.trim() || loginIdVal;
+      const payload = {
+        customerStatus: document.getElementById("umCustStatus").value,
+        loginId: loginIdVal,
+        save_username: loginIdVal.replace(/\s+/g, "").toLowerCase(),
+        username: loginIdVal,
+        profileName: profileNameVal,
+        view_username: profileNameVal,
+        password: document.getElementById("umCustPassword").value,
+        newPassword: document.getElementById("umCustPassword").value,
+        favoriteStudio: document.getElementById("umCustStudio").value,
+        firstName: document.getElementById("umCustFirst").value.trim(),
+        lastName: document.getElementById("umCustLast").value.trim(),
+        email: document.getElementById("umCustEmail").value.trim(),
+        phoneMobile: document.getElementById("umCustMobile").value.trim(),
+        phoneLandline: document.getElementById("umCustLandline").value.trim(),
+        birthDate: document.getElementById("umCustBirth").value.trim(),
+        street: document.getElementById("umCustStreet").value.trim(),
+        houseNumber: document.getElementById("umCustHouse").value.trim(),
+        zipCode: document.getElementById("umCustZip").value.trim(),
+        city: document.getElementById("umCustCity").value.trim(),
+        membershipTier: document.getElementById("umCustTier").value.trim(),
+        membershipPrice: Number(document.getElementById("umCustPrice").value || 0),
+        openPayments: Number(document.getElementById("umCustOpenPay").value || 0),
+        adminNotes: document.getElementById("umCustNotes").value.trim(),
+        isBlocked: document.getElementById("umCustBlocked").checked,
+        contractAcceptedAt: c.contractAcceptedAt || 0
+      };
+
+      if (!payload.loginId) { showErr("Bitte einen Nutzernamen (Login-ID) eingeben."); return; }
+      if (!isEdit && payload.password.length < 4) { showErr("Das Passwort muss mindestens 4 Zeichen lang sein."); return; }
+      if (isEdit && payload.newPassword && payload.newPassword.length < 4) { showErr("Das neue Passwort muss mindestens 4 Zeichen lang sein."); return; }
+
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Wird gespeichert…"; }
+
+      try {
+        if (isEdit) {
+          if (isCloudReady() && typeof global.FKCloud.updateCustomerUserAdmin === "function") {
+            const res = await global.FKCloud.updateCustomerUserAdmin(c, payload);
+            if (!res.ok) {
+              showErr(res.reason === "username_taken" ? "Dieser Nutzername (Login-ID) ist bereits vergeben." : "Speichern fehlgeschlagen.");
+              if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "☁ Änderungen speichern"; }
+              return;
+            }
+            if (res.user) {
+              const idx = state.customers.findIndex(x => (x.docId || x.uid) === (c.docId || c.uid));
+              if (idx >= 0) state.customers[idx] = res.user;
+            }
+          } else {
+            Object.assign(c, {
+              profileName: payload.profileName,
+              view_username: payload.profileName,
+              save_username: payload.save_username,
+              firstName: payload.firstName,
+              lastName: payload.lastName,
+              email: payload.email,
+              phoneMobile: payload.phoneMobile,
+              phoneLandline: payload.phoneLandline,
+              birthDate: payload.birthDate,
+              street: payload.street,
+              houseNumber: payload.houseNumber,
+              zipCode: payload.zipCode,
+              city: payload.city,
+              favStudio: payload.favoriteStudio,
+              favoriteStudio: payload.favoriteStudio,
+              isMember: payload.customerStatus === "member",
+              isGuest: payload.customerStatus === "guest",
+              membershipTier: payload.membershipTier,
+              contract: payload.membershipTier || (payload.customerStatus === "member" ? "Mitgliedschaft aktiv" : (payload.customerStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
+              membershipPrice: payload.membershipPrice,
+              openPayments: payload.openPayments,
+              adminNotes: payload.adminNotes,
+              isBlocked: payload.isBlocked
+            });
+          }
+          saveLocalCache();
+          close();
+          rerenderCurrent();
+          showToast(`✓ Kundendaten für „${payload.profileName}“ gespeichert.`);
+        } else {
+          if (isCloudReady() && typeof global.FKCloud.createCustomerUser === "function") {
+            const res = await global.FKCloud.createCustomerUser(payload);
+            if (!res.ok) {
+              showErr(res.reason === "username_taken" ? "Dieser Nutzername (Login-ID) ist bereits vergeben." : "Anlegen fehlgeschlagen.");
+              if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "☁ Kunden anlegen"; }
+              return;
+            }
+            if (res.user) state.customers.unshift(res.user);
+          } else {
+            const now = Date.now();
+            const uid = (payload.customerStatus === "member" ? "FS-UID-" : (payload.customerStatus === "guest" ? "T-Uid-" : "I-Uid-")) + now;
+            state.customers.unshift({
+              uid, docId: uid,
+              profileName: payload.profileName,
+              view_username: payload.profileName,
+              save_username: payload.save_username,
+              firstName: payload.firstName,
+              lastName: payload.lastName,
+              email: payload.email,
+              phoneMobile: payload.phoneMobile,
+              phoneLandline: payload.phoneLandline,
+              birthDate: payload.birthDate,
+              street: payload.street,
+              houseNumber: payload.houseNumber,
+              zipCode: payload.zipCode,
+              city: payload.city,
+              favStudio: payload.favoriteStudio,
+              favoriteStudio: payload.favoriteStudio,
+              isMember: payload.customerStatus === "member",
+              isGuest: payload.customerStatus === "guest",
+              membershipTier: payload.membershipTier,
+              contract: payload.membershipTier || (payload.customerStatus === "member" ? "Mitgliedschaft aktiv" : (payload.customerStatus === "guest" ? "Gastzugang" : "Kein Vertrag (Interessent)")),
+              membershipPrice: payload.membershipPrice,
+              openPayments: payload.openPayments,
+              adminNotes: payload.adminNotes,
+              isBlocked: payload.isBlocked,
+              memberSince: "Heute",
+              createdAt: now
+            });
+          }
+          saveLocalCache();
+          close();
+          rerenderCurrent();
+          showToast(`✓ Neuer Kunde „${payload.profileName}“ erfolgreich angelegt.`);
+        }
+      } catch (err) {
+        showErr("Cloud-Fehler: " + (err.message || err));
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Kunden anlegen"; }
+      }
+    });
+  }
+
+  // =========================================================================
+  // 5. MODAL: INTERNEN NUTZER (MITARBEITER / ADMIN) ANLEGEN / BEARBEITEN
+  // =========================================================================
+  function openInternalModal(existing, ctx) {
+    document.getElementById("umModalBackdrop")?.remove();
+    const isEdit = !!existing;
+    const a = existing || {};
+    const curRole = isEdit ? (a.role === "staff" ? "staff" : "studio_admin") : "staff";
+    const studios = ["Alle Studios"].concat(getKnownStudios(ctx));
+    const curStudio = a.studio || "Alle Studios";
+    const defaultPerms = curRole === "studio_admin"
+      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
+      : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+    const perms = Object.assign({}, defaultPerms, a.permissions || {});
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "umModalBackdrop";
+    backdrop.className = "um-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Internen Nutzer bearbeiten" : "Internen Nutzer anlegen"}">
+        <div class="um-modal-head">
+          <div>
+            <h3>${isEdit ? `Internes Konto bearbeiten · ${esc(getFullName(a))}` : "Neuen internen Nutzer anlegen"}</h3>
+            <small>WebTool-Zugang (Firestore: webtool_admins) · getrennt von Kundenkonten</small>
+          </div>
+          <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
+        </div>
+
+        <form class="um-modal-form" id="umInternalForm">
+          <div class="um-form-section">Kontotyp &amp; Rolle</div>
+          <div class="um-role-switch" role="radiogroup" aria-label="Interne Rolle">
+            <label class="um-role-option${curRole === "staff" ? " active" : ""}">
+              <input type="radio" name="umIntRole" value="staff" ${curRole === "staff" ? "checked" : ""}>
+              <div>
+                <strong>Mitarbeiter</strong>
+                <small>Gezielte Bereichs-Rechte (Trainer, Studioleitung, Empfang, Redaktion)</small>
+              </div>
+            </label>
+            <label class="um-role-option${curRole === "studio_admin" ? " active" : ""}">
+              <input type="radio" name="umIntRole" value="studio_admin" ${curRole === "studio_admin" ? "checked" : ""}>
+              <div>
+                <strong>Admin (Vollzugriff)</strong>
+                <small>Volle Kontrolle über alle Bereiche, Verträge und interne Zugänge</small>
+              </div>
+            </label>
+          </div>
+
+          <div class="um-preset-bar" id="umStaffPresetBar" style="${curRole === "studio_admin" ? "display:none;" : ""}">
+            <span class="um-preset-lbl">Schnell-Vorlage:</span>
+            ${STAFF_PRESETS.map((pr, idx) => `<button type="button" class="bs-chip-btn" data-um-preset="${idx}">${esc(pr.label)}</button>`).join("")}
+          </div>
+
+          <div class="um-grid-2">
+            <div class="wb-field">
+              <label>Funktionsbezeichnung / Position</label>
+              <input type="text" id="umIntTitle" placeholder="z. B. Studioleitung, Trainer, Administrator" value="${esc(a.staffTitle || (curRole === "studio_admin" ? "Administrator" : "Mitarbeiter"))}">
+            </div>
+            <div class="wb-field">
+              <label>Zuständiges Studio</label>
+              <select id="umIntStudio">
+                ${studios.map(st => `<option value="${esc(st)}" ${curStudio === st ? "selected" : ""}>${esc(st)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="um-form-section">Bereichs-Berechtigungen im WebTool</div>
+          <div class="um-perms-grid" id="umPermsGrid">
+            ${PERMISSION_DEFS.map(p => `
+              <label class="um-perm-item">
+                <input type="checkbox" data-um-perm="${p.key}" ${curRole === "studio_admin" || perms[p.key] ? "checked" : ""} ${curRole === "studio_admin" ? "disabled" : ""}>
+                <span>
+                  <strong>${esc(p.label)}</strong>
+                  <small>${esc(p.desc)}</small>
+                </span>
+              </label>
+            `).join("")}
+          </div>
+
+          <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>Vorname *</label><input type="text" id="umIntFirst" required value="${esc(a.firstName || "")}"></div>
+            <div class="wb-field"><label>Nachname *</label><input type="text" id="umIntLast" required value="${esc(a.lastName || "")}"></div>
+          </div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>Nutzername (Login-ID) *</label><input type="text" id="umIntUsername" required placeholder="z. B. l.schmidt" value="${esc(a.save_username || a.view_username || "")}"></div>
+            <div class="wb-field"><label>Profilname (Anzeigename)</label><input type="text" id="umIntProfileName" placeholder="z. B. Lisa (Trainerin)" value="${esc(a.profileName || a.view_username || "")}"></div>
+          </div>
+          <div class="wb-field">
+            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort * (mind. 6 Zeichen)"}</label>
+            <div class="um-pw-wrap">
+              <input type="password" id="umIntPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Mind. 6 Zeichen…"}" autocomplete="new-password">
+              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword" title="Passwort anzeigen">👁</button>
+            </div>
+          </div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>E-Mail *</label><input type="email" id="umIntEmail" required value="${esc(a.email || "")}"></div>
+            <div class="wb-field"><label>Telefon</label><input type="text" id="umIntPhone" value="${esc(a.phone || "")}"></div>
+          </div>
+          <div class="wb-field">
+            <label>Interne Notiz</label>
+            <textarea id="umIntNotes" rows="2" placeholder="Optionaler Vermerk…">${esc(a.notes || "")}</textarea>
+          </div>
+
+          <div class="um-checks-row">
+            <label class="wb-check-row" style="margin:0;">
+              <input type="checkbox" id="umIntVerified" ${isEdit ? (a.verified ? "checked" : "") : "checked"}> Verifiziert (von Verwaltung bestätigt)
+            </label>
+            <label class="wb-check-row" style="margin:0;">
+              <input type="checkbox" id="umIntBlocked" ${a.isBlocked ? "checked" : ""}> Zugang gesperrt (WebTool-Login blockieren)
+            </label>
+          </div>
+
+          <div class="um-form-error" id="umIntError" style="display:none;"></div>
+
+          <div class="um-modal-foot">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umIntCancelBtn">Abbrechen</button>
+            <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="umIntSaveBtn">☁ ${isEdit ? "Änderungen speichern" : "Internen Nutzer anlegen"}</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(backdrop);
+
+    const close = () => backdrop.remove();
+    backdrop.addEventListener("click", ev => { if (ev.target === backdrop) close(); });
+    document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
+    document.getElementById("umIntCancelBtn")?.addEventListener("click", close);
+    bindModalEyeButtons(backdrop);
+
+    const syncRoleUI = roleVal => {
+      const isAdm = roleVal === "studio_admin";
+      backdrop.querySelectorAll(".um-role-option").forEach(lbl => {
+        const rad = lbl.querySelector("input[type='radio']");
+        lbl.classList.toggle("active", !!(rad && rad.checked));
+      });
+      const presetBar = document.getElementById("umStaffPresetBar");
+      if (presetBar) presetBar.style.display = isAdm ? "none" : "";
+      const titleInp = document.getElementById("umIntTitle");
+      if (titleInp && (!titleInp.value.trim() || titleInp.value === "Administrator" || titleInp.value === "Mitarbeiter")) {
+        titleInp.value = isAdm ? "Administrator" : "Mitarbeiter";
+      }
+      backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+        if (isAdm) {
+          cb.checked = true;
+          cb.disabled = true;
+        } else {
+          cb.disabled = false;
+        }
+      });
+    };
+
+    backdrop.querySelectorAll("input[name='umIntRole']").forEach(rad => {
+      rad.addEventListener("change", () => syncRoleUI(rad.value));
+    });
+
+    backdrop.querySelectorAll("[data-um-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pr = STAFF_PRESETS[Number(btn.getAttribute("data-um-preset"))];
+        if (!pr) return;
+        const titleInp = document.getElementById("umIntTitle");
+        if (titleInp) titleInp.value = pr.label;
+        backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+          const k = cb.getAttribute("data-um-perm");
+          cb.checked = !!pr.perms[k];
+        });
+      });
+    });
+
+    document.getElementById("umInternalForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const errEl = document.getElementById("umIntError");
+      const saveBtn = document.getElementById("umIntSaveBtn");
+      const showErr = msg => {
+        if (!errEl) return;
+        errEl.textContent = msg;
+        errEl.style.display = msg ? "block" : "none";
+      };
+      showErr("");
+
+      const roleVal = (backdrop.querySelector("input[name='umIntRole']:checked")?.value === "studio_admin") ? "studio_admin" : "staff";
+      const collectedPerms = {};
+      backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+        collectedPerms[cb.getAttribute("data-um-perm")] = roleVal === "studio_admin" ? true : !!cb.checked;
+      });
+
+      const intLoginId = document.getElementById("umIntUsername").value.trim();
+      const intProfileName = document.getElementById("umIntProfileName").value.trim() || intLoginId;
+      const payload = {
+        docId: isEdit ? (a.docId || "") : "",
+        role: roleVal,
+        staffTitle: document.getElementById("umIntTitle").value.trim() || (roleVal === "studio_admin" ? "Administrator" : "Mitarbeiter"),
+        studio: document.getElementById("umIntStudio").value || "Alle Studios",
+        permissions: collectedPerms,
+        firstName: document.getElementById("umIntFirst").value.trim(),
+        lastName: document.getElementById("umIntLast").value.trim(),
+        loginId: intLoginId,
+        save_username: intLoginId.replace(/\s+/g, "").toLowerCase(),
+        username: intLoginId,
+        profileName: intProfileName,
+        view_username: intProfileName,
+        password: document.getElementById("umIntPassword").value,
+        email: document.getElementById("umIntEmail").value.trim(),
+        phone: document.getElementById("umIntPhone").value.trim(),
+        notes: document.getElementById("umIntNotes").value.trim(),
+        verified: document.getElementById("umIntVerified").checked,
+        isBlocked: document.getElementById("umIntBlocked").checked
+      };
+
+      if (!payload.firstName || !payload.lastName || !payload.loginId || !payload.email) {
+        showErr("Bitte Vorname, Nachname, Nutzername (Login-ID) und E-Mail ausfüllen.");
+        return;
+      }
+      if (!isEdit && payload.password.length < 6) {
+        showErr("Das Passwort muss mindestens 6 Zeichen lang sein.");
+        return;
+      }
+      if (isEdit && payload.password && payload.password.length < 6) {
+        showErr("Das neue Passwort muss mindestens 6 Zeichen lang sein.");
+        return;
+      }
+
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Wird gespeichert…"; }
+
+      try {
+        if (isCloudReady() && typeof global.FKCloud.saveWebToolAdmin === "function") {
+          const res = await global.FKCloud.saveWebToolAdmin(payload);
+          if (!res.ok) {
+            const msg = res.reason === "username_taken"
+              ? "Dieser Nutzername (Login-ID) ist bereits vergeben."
+              : (res.reason === "password_too_short" ? "Passwort muss mindestens 6 Zeichen lang sein." : "Speichern fehlgeschlagen.");
+            showErr(msg);
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
+            return;
+          }
+          if (res.admin) {
+            const idx = state.internals.findIndex(x => (x.docId || x.uid) === (res.admin.docId || res.admin.uid));
+            if (idx >= 0) state.internals[idx] = res.admin;
+            else state.internals.unshift(res.admin);
+          }
+        } else {
+          const now = Date.now();
+          const saved = {
+            docId: isEdit ? (a.docId || a.uid) : ("local_int_" + now),
+            uid: isEdit ? a.uid : ((roleVal === "studio_admin" ? "WT-ADMIN-" : "WT-STAFF-") + now),
+            profileName: payload.profileName,
+            view_username: payload.profileName,
+            save_username: payload.save_username,
+            firstName: payload.firstName,
+            lastName: payload.lastName,
+            email: payload.email,
+            phone: payload.phone,
+            role: roleVal,
+            staffTitle: payload.staffTitle,
+            studio: payload.studio,
+            isAdmin: roleVal === "studio_admin",
+            isWebToolAdmin: true,
+            verified: payload.verified,
+            isBlocked: payload.isBlocked,
+            permissions: collectedPerms,
+            notes: payload.notes,
+            createdAt: isEdit ? (a.createdAt || now) : now,
+            lastLoginAt: isEdit ? (a.lastLoginAt || 0) : 0
+          };
+          if (isEdit) {
+            const idx = state.internals.findIndex(x => (x.docId || x.uid) === (a.docId || a.uid));
+            if (idx >= 0) state.internals[idx] = saved;
+          } else {
+            state.internals.unshift(saved);
+          }
+        }
+        saveLocalCache();
+        close();
+        rerenderCurrent();
+        showToast(isEdit
+          ? `✓ Internes Konto „${payload.profileName}“ aktualisiert.`
+          : `✓ Neuer interner Zugang „${payload.profileName}“ (${roleVal === "studio_admin" ? "Admin" : payload.staffTitle}) angelegt.`);
+      } catch (err) {
+        showErr("Cloud-Fehler: " + (err.message || err));
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
+      }
+    });
+  }
+
+  function bindModalEyeButtons(root) {
+    root.querySelectorAll("[data-um-eye]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.getAttribute("data-um-eye"));
+        if (!inp) return;
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        btn.textContent = show ? "🙈" : "👁";
+      });
+    });
+  }
+
+  // =========================================================================
+  // PUBLIC API
+  // =========================================================================
+  function renderOverview(container, ctx) {
+    state.activeView = "uebersicht";
+    state.activeContainer = container;
+    state.activeCtx = ctx || {};
+    ensureCurrentAdminSeeded(ctx);
+    drawOverview(container, ctx || {});
+    if (!state.loaded) refreshFromCloud(ctx || {}, true);
+    else startRealtimeSubscriptions();
+  }
+
+  function renderCustomers(container, ctx) {
+    state.activeView = "kunden";
+    state.activeContainer = container;
+    state.activeCtx = ctx || {};
+    drawCustomers(container, ctx || {});
+    if (!state.loaded) refreshFromCloud(ctx || {}, true);
+    else startRealtimeSubscriptions();
+  }
+
+  function renderInternal(container, ctx) {
+    state.activeView = "intern";
+    state.activeContainer = container;
+    state.activeCtx = ctx || {};
+    ensureCurrentAdminSeeded(ctx);
+    drawInternal(container, ctx || {});
+    if (!state.loaded) refreshFromCloud(ctx || {}, true);
+    else startRealtimeSubscriptions();
+  }
+
+  global.FKUserManagement = {
+    renderOverview,
+    renderCustomers,
+    renderInternal,
+    refreshFromCloud,
+    openCustomerModal,
+    openInternalModal,
+    PERMISSION_DEFS,
+    STAFF_PRESETS
+  };
+})(window);

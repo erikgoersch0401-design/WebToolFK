@@ -391,10 +391,12 @@ async function performLogin() {
             const adminResult = await window.FKCloud.loginWebToolAdmin(user, pw);
             if (adminResult.ok) {
                 enterWebToolDashboard(adminResult.user, user);
+            } else if (adminResult.reason === 'blocked') {
+                alert("Login nicht möglich: Dieses WebTool-Konto wurde gesperrt. Bitte wenden Sie sich an einen Administrator.");
             } else if (adminResult.reason === 'wrong_password') {
-                alert("Login fehlgeschlagen: Falsches Admin-Passwort.");
+                alert("Login fehlgeschlagen: Falsches Passwort.");
             } else {
-                alert("Login nicht möglich: Für dieses WebTool wurde bereits ein Admin-Konto eingerichtet. Bitte melden Sie sich ausschließlich mit Ihren Admin-Zugangsdaten an.");
+                alert("Login nicht möglich: Für dieses WebTool wurde bereits ein Admin-Konto eingerichtet. Bitte melden Sie sich ausschließlich mit Ihren WebTool-Zugangsdaten an.");
             }
             return;
         }
@@ -430,7 +432,7 @@ async function performLogin() {
                 alert("Zugriff verweigert: Dieser Nutzer ist kein Administrator.");
             }
         } else {
-            alert("Login fehlgeschlagen: " + (result.reason === 'not_found' ? "Nutzer nicht gefunden" : "Falsches Passwort"));
+            alert("Login fehlgeschlagen: " + (result.reason === 'blocked' ? "Dieses Konto wurde gesperrt." : (result.reason === 'not_found' ? "Nutzer nicht gefunden" : "Falsches Passwort")));
         }
     } catch (e) {
         alert("Cloud-Fehler: " + e.message);
@@ -704,14 +706,15 @@ const studioSubNav = document.getElementById('studioSubNav');
 const rightMenuEl = document.getElementById('rightMenu');
 const brandLogoHome = document.getElementById('brandLogoHome');
 
-let activePlatform = null; // null = Home Startscreen | 'webapp' | 'android' | 'ios' | 'webseite' | 'inhalte'
+let activePlatform = null; // null = Home Startscreen | 'webapp' | 'android' | 'ios' | 'webseite' | 'inhalte' | 'nutzer'
 
 const PLATFORM_LABELS = {
     webapp: 'Web App',
     android: 'Android App',
     ios: 'iOS App',
     webseite: 'Webseite',
-    inhalte: 'Inhalte'
+    inhalte: 'Inhalte',
+    nutzer: 'Nutzer verwalten'
 };
 
 if (brandLogoHome) {
@@ -744,6 +747,12 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item" data-target="inhalte-editor">App &amp; WebApp Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-webseite">Webseite Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
+        `;
+    } else if (platform === 'nutzer') {
+        itemsHtml = `
+            <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
+            <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
+            <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
         `;
     } else if (platform === 'android') {
         itemsHtml = `
@@ -795,6 +804,8 @@ window.selectPlatform = function(platform, initialTarget) {
         showView(initialTarget || 'webseite-daten');
     } else if (platform === 'inhalte') {
         showView(initialTarget || 'inhalte-daten');
+    } else if (platform === 'nutzer') {
+        showView(initialTarget || 'nutzer-uebersicht');
     } else if (platform === 'android') {
         showView(initialTarget || 'android-daten');
     } else {
@@ -844,16 +855,24 @@ function renderHomeStartScreen() {
                     <span class="home-platform-name">Webseite</span>
                 </button>
 
-                <button type="button" class="home-platform-card home-platform-card-wide" data-platform="inhalte">
+                <button type="button" class="home-platform-card" data-platform="inhalte">
                     <span class="home-platform-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24">
                             <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
                         </svg>
                     </span>
-                    <span class="home-platform-wide-text">
-                        <span class="home-platform-name">Inhalte</span>
-                        <span class="home-platform-sub">App, WebApp &amp; Webseite – Banner, News, Kurse, Wettkämpfe, Preise, Studios, Pläne &amp; Baukasten</span>
+                    <span class="home-platform-name">Inhalte</span>
+                    <span class="home-platform-sub">Banner, News, Kurse, Preise &amp; Webseite</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-platform="nutzer">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                        </svg>
                     </span>
+                    <span class="home-platform-name">Nutzer verwalten</span>
+                    <span class="home-platform-sub">Kunden (Mitglieder, Gäste) &amp; Intern (Team, Admins)</span>
                 </button>
             </div>
         </div>
@@ -1606,6 +1625,21 @@ window.showView = function(target) {
         document.body.classList.remove('has-sub-nav');
         if (window.FKAndroidContentEditor) {
             window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
+        }
+    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKUserManagement) {
+            const umCtx = {
+                currentUser,
+                members: ALL_MEMBERS,
+                studios: STUDIOS,
+                contracts: ALL_CONTRACTS,
+                onNavigate: nextTarget => showView(nextTarget)
+            };
+            if (target === 'nutzer-kunden') window.FKUserManagement.renderCustomers(placeholderText, umCtx);
+            else if (target === 'nutzer-intern') window.FKUserManagement.renderInternal(placeholderText, umCtx);
+            else window.FKUserManagement.renderOverview(placeholderText, umCtx);
         }
     } else if (target === 'android-daten') {
         studioSubNav.style.display = 'none';

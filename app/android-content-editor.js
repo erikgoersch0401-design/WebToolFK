@@ -139,15 +139,25 @@
       welcomeSubtext: "Willkommen zurück im Studio!",
       homeHeroBannerUrl: "",
       homeHeroBannerActive: false,
+      homeHeroBannerFit: "cover",
+      homeHeroBannerBgColor: "#14141c",
       trainingBannerUrl: "",
       trainingBannerText: "",
       trainingBannerActive: false,
+      trainingBannerFit: "cover",
+      trainingBannerBgColor: "#14141c",
       topHotbarBannerUrl: "",
       topHotbarBannerActive: false,
+      topHotbarBannerFit: "cover",
+      topHotbarBannerBgColor: "#14141c",
       loginBannerUrl: "",
       loginBannerActive: false,
+      loginBannerFit: "cover",
+      loginBannerBgColor: "#14141c",
       startupBannerUrl: "",
       startupBannerActive: false,
+      startupBannerFit: "contain",
+      startupBannerBgColor: "#000000",
       startupDurationMs: 1500,
       communityNoticeTitle: "",
       communityNoticeText: "",
@@ -555,13 +565,35 @@
       return true;
     }
 
-    function cropImgStyle(crop) {
-      if (!crop || typeof crop !== "object") return "";
-      const fit = crop.fit === "contain" ? "contain" : "cover";
-      const posX = Number.isFinite(Number(crop.posX)) ? Number(crop.posX) : 50;
-      const posY = Number.isFinite(Number(crop.posY)) ? Number(crop.posY) : 50;
-      const zoom = Number(crop.zoom) >= 0.25 && Number(crop.zoom) <= 3 ? Number(crop.zoom) : 1;
-      const bg = (fit === "contain" || zoom < 1) && crop.bgColor ? `background:${crop.bgColor};` : "";
+    function getEffectiveSlotCrop(slotKey, rawCrop, explicitFit, explicitBg) {
+      const merged = Object.assign({}, rawCrop && typeof rawCrop === "object" ? rawCrop : {});
+      if (!merged.fit && (explicitFit === "contain" || explicitFit === "cover")) {
+        merged.fit = explicitFit;
+      }
+      if (!merged.bgColor && explicitBg) {
+        merged.bgColor = explicitBg;
+      }
+      if (global.FKContentEditorTools && typeof global.FKContentEditorTools.defaultCropState === "function") {
+        return global.FKContentEditorTools.defaultCropState(merged, slotKey);
+      }
+      const isStartup = slotKey === "startup";
+      return {
+        fit: merged.fit === "contain" ? "contain" : (merged.fit === "cover" ? "cover" : (isStartup ? "contain" : "cover")),
+        zoom: Number(merged.zoom) >= 0.25 && Number(merged.zoom) <= 3 ? Number(merged.zoom) : 1,
+        posX: Number.isFinite(Number(merged.posX)) ? Number(merged.posX) : 50,
+        posY: Number.isFinite(Number(merged.posY)) ? Number(merged.posY) : 50,
+        bgColor: merged.bgColor || (isStartup ? "#000000" : "#14141c")
+      };
+    }
+
+    function cropImgStyle(crop, slotKey) {
+      const eff = slotKey ? getEffectiveSlotCrop(slotKey, crop) : (crop && typeof crop === "object" ? crop : null);
+      if (!eff) return "";
+      const fit = eff.fit === "contain" ? "contain" : "cover";
+      const posX = Number.isFinite(Number(eff.posX)) ? Number(eff.posX) : 50;
+      const posY = Number.isFinite(Number(eff.posY)) ? Number(eff.posY) : 50;
+      const zoom = Number(eff.zoom) >= 0.25 && Number(eff.zoom) <= 3 ? Number(eff.zoom) : 1;
+      const bg = (fit === "contain" || zoom < 1) && eff.bgColor ? `background:${eff.bgColor};` : "";
       return `${bg}object-fit:${fit};object-position:${posX}% ${posY}%;transform-origin:${posX}% ${posY}%;transform:${zoom !== 1 ? `scale(${zoom})` : "none"};`;
     }
 
@@ -704,25 +736,25 @@
       if (slotKey === "top_hotbar") {
         bannerDraft.imageUrl = d.topHotbarBannerUrl || "";
         bannerDraft.isActive = d.topHotbarBannerActive !== false;
-        if (d.topHotbarBannerCrop) bannerDraft.perSlotCrops.top_hotbar = Object.assign({}, d.topHotbarBannerCrop);
+        bannerDraft.perSlotCrops.top_hotbar = getEffectiveSlotCrop("top_hotbar", d.topHotbarBannerCrop, d.topHotbarBannerFit, d.topHotbarBannerBgColor);
       } else if (slotKey === "login") {
         bannerDraft.imageUrl = d.loginBannerUrl || "";
         bannerDraft.isActive = d.loginBannerActive !== false;
-        if (d.loginBannerCrop) bannerDraft.perSlotCrops.login = Object.assign({}, d.loginBannerCrop);
+        bannerDraft.perSlotCrops.login = getEffectiveSlotCrop("login", d.loginBannerCrop, d.loginBannerFit, d.loginBannerBgColor);
       } else if (slotKey === "startup") {
         bannerDraft.imageUrl = d.startupBannerUrl || "";
         bannerDraft.startupDurationMs = Number(d.startupDurationMs || 1500);
         bannerDraft.isActive = d.startupBannerActive !== false;
-        if (d.startupBannerCrop) bannerDraft.perSlotCrops.startup = Object.assign({}, d.startupBannerCrop);
+        bannerDraft.perSlotCrops.startup = getEffectiveSlotCrop("startup", d.startupBannerCrop, d.startupBannerFit, d.startupBannerBgColor);
       } else if (slotKey === "home_hero") {
         bannerDraft.imageUrl = d.homeHeroBannerUrl || "";
         bannerDraft.isActive = d.homeHeroBannerActive !== false;
-        if (d.homeHeroBannerCrop) bannerDraft.perSlotCrops.home_hero = Object.assign({}, d.homeHeroBannerCrop);
+        bannerDraft.perSlotCrops.home_hero = getEffectiveSlotCrop("home_hero", d.homeHeroBannerCrop, d.homeHeroBannerFit, d.homeHeroBannerBgColor);
       } else if (slotKey === "training") {
         bannerDraft.imageUrl = d.trainingBannerUrl || "";
         bannerDraft.trainingText = d.trainingBannerText || "";
         bannerDraft.isActive = d.trainingBannerActive !== false;
-        if (d.trainingBannerCrop) bannerDraft.perSlotCrops.training = Object.assign({}, d.trainingBannerCrop);
+        bannerDraft.perSlotCrops.training = getEffectiveSlotCrop("training", d.trainingBannerCrop, d.trainingBannerFit, d.trainingBannerBgColor);
       } else if (slotKey === "home_rotator") {
         const firstNews = state.news[0] || null;
         if (firstNews) {
@@ -838,18 +870,35 @@
       if (btn) { btn.disabled = true; btn.textContent = "☁ Veröffentlicht auf " + totalTargets + " Plätzen…"; }
 
       try {
-        // Basis-Medium einmalig hochladen; falls ein Bereich einen eigenen statischen Zuschnitt hat, diesen gezielt hochladen
+        const tools = global.FKContentEditorTools;
+        const isGifSrc = !!(tools && typeof tools.isGifUrlOrData === "function" && tools.isGifUrlOrData(rawUrl));
+
+        // Basis-Medium einmalig hochladen; falls ein Bereich einen eigenen statischen Zuschnitt
+        // oder Fit-Canvas (z. B. Startup 1080×2400) nutzt, diesen gezielt hochladen.
+        // WICHTIG: GIFs werden NIEMALS auf eine statische Canvas eingebettet (Animation bliebe stehen).
         let sharedUrl = rawUrl;
         if (rawUrl && typeof cloud.ensureCompactMediaUrl === "function") {
           sharedUrl = await cloud.ensureCompactMediaUrl(rawUrl, "banners");
         }
-        const resolveSlotUrl = async slotKey => {
+        const resolveSlotUrl = async (slotKey, slotCrop) => {
           const custom = bannerDraft.perSlotUrls && bannerDraft.perSlotUrls[slotKey];
-          if (!custom || custom === rawUrl) return sharedUrl;
-          if (typeof cloud.ensureCompactMediaUrl === "function") {
-            return await cloud.ensureCompactMediaUrl(custom, "banners");
+          if (custom && custom !== rawUrl) {
+            if (typeof cloud.ensureCompactMediaUrl === "function") {
+              return await cloud.ensureCompactMediaUrl(custom, "banners");
+            }
+            return custom;
           }
-          return custom;
+          // Statisches Bild im Fit-Modus (insb. App-Neustart -> 1080×2400 Canvas mit Hintergrundfarbe einbetten!)
+          if (rawUrl && !isGifSrc && slotCrop && slotCrop.fit === "contain" && slotKey === "startup" && tools && typeof tools.composeStaticFitCanvas === "function") {
+            const embedded = await tools.composeStaticFitCanvas(rawUrl, slotKey, slotCrop, previewPhoneKey);
+            if (embedded && embedded !== rawUrl) {
+              if (typeof cloud.ensureCompactMediaUrl === "function") {
+                return await cloud.ensureCompactMediaUrl(embedded, "banners");
+              }
+              return embedded;
+            }
+          }
+          return sharedUrl;
         };
 
         const publishedLabels = [];
@@ -859,33 +908,48 @@
         if (dashSlotKeys.length > 0) {
           const cfg = Object.assign({}, state.dashboard);
           if (bannerDraft.selectedSlots.has("top_hotbar")) {
-            cfg.topHotbarBannerUrl = await resolveSlotUrl("top_hotbar");
-            cfg.topHotbarBannerCrop = bannerDraft.perSlotCrops.top_hotbar || null;
+            const crop = getEffectiveSlotCrop("top_hotbar", bannerDraft.perSlotCrops.top_hotbar);
+            cfg.topHotbarBannerUrl = await resolveSlotUrl("top_hotbar", crop);
+            cfg.topHotbarBannerCrop = crop;
+            cfg.topHotbarBannerFit = crop.fit;
+            cfg.topHotbarBannerBgColor = crop.bgColor;
             cfg.topHotbarBannerActive = bannerDraft.isActive !== false;
             publishedLabels.push("Obere Taskleiste");
           }
           if (bannerDraft.selectedSlots.has("login")) {
-            cfg.loginBannerUrl = await resolveSlotUrl("login");
-            cfg.loginBannerCrop = bannerDraft.perSlotCrops.login || null;
+            const crop = getEffectiveSlotCrop("login", bannerDraft.perSlotCrops.login);
+            cfg.loginBannerUrl = await resolveSlotUrl("login", crop);
+            cfg.loginBannerCrop = crop;
+            cfg.loginBannerFit = crop.fit;
+            cfg.loginBannerBgColor = crop.bgColor;
             cfg.loginBannerActive = bannerDraft.isActive !== false;
             publishedLabels.push("Login-Screen");
           }
           if (bannerDraft.selectedSlots.has("startup")) {
-            cfg.startupBannerUrl = await resolveSlotUrl("startup");
-            cfg.startupBannerCrop = bannerDraft.perSlotCrops.startup || null;
+            const crop = getEffectiveSlotCrop("startup", bannerDraft.perSlotCrops.startup);
+            cfg.startupBannerUrl = await resolveSlotUrl("startup", crop);
+            cfg.startupBannerCrop = crop;
+            cfg.startupBannerFit = crop.fit;
+            cfg.startupBannerBgColor = crop.bgColor;
             cfg.startupBannerActive = bannerDraft.isActive !== false;
             cfg.startupDurationMs = Math.max(800, Math.min(5000, Math.round(Number(bannerDraft.startupDurationMs || 1500))));
-            publishedLabels.push("App-Neustart");
+            publishedLabels.push(`App-Neustart (${crop.fit === "contain" ? "Fit" : "Crop"})`);
           }
           if (bannerDraft.selectedSlots.has("home_hero")) {
-            cfg.homeHeroBannerUrl = await resolveSlotUrl("home_hero");
-            cfg.homeHeroBannerCrop = bannerDraft.perSlotCrops.home_hero || null;
+            const crop = getEffectiveSlotCrop("home_hero", bannerDraft.perSlotCrops.home_hero);
+            cfg.homeHeroBannerUrl = await resolveSlotUrl("home_hero", crop);
+            cfg.homeHeroBannerCrop = crop;
+            cfg.homeHeroBannerFit = crop.fit;
+            cfg.homeHeroBannerBgColor = crop.bgColor;
             cfg.homeHeroBannerActive = bannerDraft.isActive !== false;
             publishedLabels.push("Home Hero-Banner");
           }
           if (bannerDraft.selectedSlots.has("training")) {
-            cfg.trainingBannerUrl = await resolveSlotUrl("training");
-            cfg.trainingBannerCrop = bannerDraft.perSlotCrops.training || null;
+            const crop = getEffectiveSlotCrop("training", bannerDraft.perSlotCrops.training);
+            cfg.trainingBannerUrl = await resolveSlotUrl("training", crop);
+            cfg.trainingBannerCrop = crop;
+            cfg.trainingBannerFit = crop.fit;
+            cfg.trainingBannerBgColor = crop.bgColor;
             cfg.trainingBannerText = String(bannerDraft.trainingText || bannerDraft.title || "").trim();
             cfg.trainingBannerActive = bannerDraft.isActive !== false;
             publishedLabels.push("Training-Bereich");
@@ -1036,6 +1100,8 @@
           loginBannerUrl: readVal("acLoginBanUrl") || base.loginBannerUrl || "",
           startupBannerActive: readChecked("acStartupBanOn", base.startupBannerActive),
           startupBannerUrl: readVal("acStartupBanUrl") || base.startupBannerUrl || "",
+          startupBannerFit: readVal("acStartupFit") || base.startupBannerFit || "contain",
+          startupBannerBgColor: readVal("acStartupBg") || base.startupBannerBgColor || "#000000",
           startupDurationMs: Math.max(800, Math.min(5000, Math.round(Number(readVal("acStartupDurMs") || base.startupDurationMs || 1500)))),
           communityNoticeActive: readChecked("acCommOn", base.communityNoticeActive),
           communityNoticeTitle: readVal("acCommTitle") || base.communityNoticeTitle || "",
@@ -1046,34 +1112,49 @@
           voucherPromoDesc: readVal("acVoucherDesc") || base.voucherPromoDesc || ""
         });
       }
-      // Im Banner-Studio Live-Entwurf inkl. individueller Einzelbereich-Skalierung sofort spiegeln!
+      // Im Banner-Studio Live-Entwurf inkl. individueller Einzelbereich-Skalierung & Fit-Modus sofort spiegeln!
       if (isBannerStudioActive() && bannerDraft.isActive !== false) {
         const draftImg = String(bannerDraft.imageUrl || "").trim();
         const urlFor = k => (bannerDraft.perSlotUrls && bannerDraft.perSlotUrls[k]) || draftImg;
         if (bannerDraft.selectedSlots.has("top_hotbar") && urlFor("top_hotbar")) {
+          const c = getEffectiveSlotCrop("top_hotbar", bannerDraft.perSlotCrops.top_hotbar || out.topHotbarBannerCrop, out.topHotbarBannerFit, out.topHotbarBannerBgColor);
           out.topHotbarBannerUrl = urlFor("top_hotbar");
-          out.topHotbarBannerCrop = bannerDraft.perSlotCrops.top_hotbar || out.topHotbarBannerCrop || null;
+          out.topHotbarBannerCrop = c;
+          out.topHotbarBannerFit = c.fit;
+          out.topHotbarBannerBgColor = c.bgColor;
           out.topHotbarBannerActive = true;
         }
         if (bannerDraft.selectedSlots.has("login") && urlFor("login")) {
+          const c = getEffectiveSlotCrop("login", bannerDraft.perSlotCrops.login || out.loginBannerCrop, out.loginBannerFit, out.loginBannerBgColor);
           out.loginBannerUrl = urlFor("login");
-          out.loginBannerCrop = bannerDraft.perSlotCrops.login || out.loginBannerCrop || null;
+          out.loginBannerCrop = c;
+          out.loginBannerFit = c.fit;
+          out.loginBannerBgColor = c.bgColor;
           out.loginBannerActive = true;
         }
         if (bannerDraft.selectedSlots.has("startup") && urlFor("startup")) {
+          const c = getEffectiveSlotCrop("startup", bannerDraft.perSlotCrops.startup || out.startupBannerCrop, out.startupBannerFit, out.startupBannerBgColor);
           out.startupBannerUrl = urlFor("startup");
-          out.startupBannerCrop = bannerDraft.perSlotCrops.startup || out.startupBannerCrop || null;
+          out.startupBannerCrop = c;
+          out.startupBannerFit = c.fit;
+          out.startupBannerBgColor = c.bgColor;
           out.startupBannerActive = true;
           out.startupDurationMs = Math.max(800, Math.min(5000, Math.round(Number(bannerDraft.startupDurationMs || 1500))));
         }
         if (bannerDraft.selectedSlots.has("home_hero") && urlFor("home_hero")) {
+          const c = getEffectiveSlotCrop("home_hero", bannerDraft.perSlotCrops.home_hero || out.homeHeroBannerCrop, out.homeHeroBannerFit, out.homeHeroBannerBgColor);
           out.homeHeroBannerUrl = urlFor("home_hero");
-          out.homeHeroBannerCrop = bannerDraft.perSlotCrops.home_hero || out.homeHeroBannerCrop || null;
+          out.homeHeroBannerCrop = c;
+          out.homeHeroBannerFit = c.fit;
+          out.homeHeroBannerBgColor = c.bgColor;
           out.homeHeroBannerActive = true;
         }
         if (bannerDraft.selectedSlots.has("training") && (urlFor("training") || bannerDraft.trainingText)) {
+          const c = getEffectiveSlotCrop("training", bannerDraft.perSlotCrops.training || out.trainingBannerCrop, out.trainingBannerFit, out.trainingBannerBgColor);
           if (urlFor("training")) out.trainingBannerUrl = urlFor("training");
-          out.trainingBannerCrop = bannerDraft.perSlotCrops.training || out.trainingBannerCrop || null;
+          out.trainingBannerCrop = c;
+          out.trainingBannerFit = c.fit;
+          out.trainingBannerBgColor = c.bgColor;
           if (bannerDraft.trainingText) out.trainingBannerText = bannerDraft.trainingText;
           out.trainingBannerActive = true;
         }
@@ -1923,21 +2004,25 @@
       }
 
       // ============================================================
-      // 0b) APP-NEUSTART / STARTUP-EFFEKT (1:1 activity_main.xml #startupRoot)
+      // 0b) APP-NEUSTART / STARTUP-EFFEKT (1:1 activity_main.xml #startupRoot · ~9:19.5 Handy-Vollbild)
       // ============================================================
       if (activeScreen === "startup") {
         const stActive = !!(d.startupBannerActive && d.startupBannerUrl);
         const stImgSrc = stActive ? getDisplayMediaSrc(d.startupBannerUrl) : "";
         const durMs = Math.max(800, Math.min(5000, Math.round(Number(d.startupDurationMs || 1500))));
+        const effStartupCrop = getEffectiveSlotCrop("startup", d.startupBannerCrop, d.startupBannerFit, d.startupBannerBgColor);
+        const stBg = effStartupCrop.bgColor || "#000000";
+        const stModeLabel = effStartupCrop.fit === "contain" ? "Ganz zeigen (Fit)" : "Füllen (Crop)";
         canvasEl.innerHTML = `
           ${statusBarHtml}
-          <div class="ac-and-startup-root${bsSlotClass("startup")}" id="acAndStartupRoot" ${bsMode ? `data-bs-toggle-slot="startup"` : `data-pick-cat="dashboard" data-pick-focus="startup" data-pick-field="acStartupBanUrl" data-pick-lbl="App-Neustart / Startup-Banner"`}>
+          <div class="ac-and-startup-root${bsSlotClass("startup")}" id="acAndStartupRoot" style="background:${esc(stBg)};" ${bsMode ? `data-bs-toggle-slot="startup"` : `data-pick-cat="dashboard" data-pick-focus="startup" data-pick-field="acStartupBanUrl" data-pick-lbl="App-Neustart / Startup-Banner"`}>
             ${stActive
-              ? `<img class="ac-and-startup-img" id="acAndStartupImg" src="${esc(stImgSrc)}" data-cloud-src="${esc(d.startupBannerUrl)}" style="${cropImgStyle(d.startupBannerCrop)}" alt="App Startup Banner">`
-              : `<div class="ac-and-startup-empty"><strong>App-Neustart / Startup-Effekt (Leer)</strong><br>Vollbild auf #000000 mit 300ms Fade-In.<br>Klicke hier, um diesen Platz auszuwählen!</div>`}
+              ? `<img class="ac-and-startup-img" id="acAndStartupImg" src="${esc(stImgSrc)}" data-cloud-src="${esc(d.startupBannerUrl)}" style="${cropImgStyle(effStartupCrop)}" alt="App Startup Banner">`
+              : `<div class="ac-and-startup-empty"><strong>App-Neustart / Startup-Effekt (Leer)</strong><br>Handy-Vollbild (~9:19.5) auf ${esc(stBg)} · Standard: Ganz zeigen (Fit).<br>Klicke hier, um diesen Platz auszuwählen!</div>`}
+            <div class="ac-and-startup-safezone" aria-hidden="true"><span>Safe-Zone · Handy-Vollbild (~9:19.5) · ${esc(stModeLabel)}</span></div>
             ${bsBadgeHtml("startup")}
             <div class="ac-and-startup-hud">
-              <span>⚡ Startup-Effekt · ${durMs} ms (300ms Fade-In)</span>
+              <span>⚡ Startup · ${durMs} ms · ${esc(stModeLabel)}</span>
               <button type="button" class="ac-and-startup-replay" id="acAndStartupReplay">▶ Replay</button>
             </div>
           </div>
@@ -3422,8 +3507,10 @@
                   const effThumbUrl = (isSel && (bannerDraft.perSlotUrls[slot.key] || bannerDraft.imageUrl))
                     ? (bannerDraft.perSlotUrls[slot.key] || bannerDraft.imageUrl)
                     : st.url;
-                  const slotCrop = isSel ? (bannerDraft.perSlotCrops[slot.key] || null) : null;
-                  const hasCustomCrop = !!(isSel && bannerDraft.perSlotCrops[slot.key]);
+                  const slotCrop = isSel
+                    ? getEffectiveSlotCrop(slot.key, bannerDraft.perSlotCrops[slot.key])
+                    : (slot.key === "startup" ? getEffectiveSlotCrop("startup", state.dashboard.startupBannerCrop, state.dashboard.startupBannerFit, state.dashboard.startupBannerBgColor) : null);
+                  const hasCustomCrop = !!(isSel && bannerDraft.perSlotCrops[slot.key] && bannerDraft.perSlotCrops[slot.key].customized);
                   const thumbSrc = effThumbUrl ? getDisplayMediaSrc(effThumbUrl) : "";
                   return `
                     <div class="bs-slot-tile${st.status === "empty" ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-slot="${slot.key}" role="checkbox" aria-checked="${isSel ? "true" : "false"}" tabindex="0">
@@ -3433,7 +3520,7 @@
                       </div>
                       <div class="bs-slot-thumb">
                         ${effThumbUrl
-                          ? `<img src="${esc(thumbSrc)}" data-cloud-src="${esc(effThumbUrl)}" style="${cropImgStyle(slotCrop)}" alt="${esc(slot.label)}">`
+                          ? `<img src="${esc(thumbSrc)}" data-cloud-src="${esc(effThumbUrl)}" style="${cropImgStyle(slotCrop, slot.key)}" alt="${esc(slot.label)}">`
                           : `<span>${slot.icon} Noch leer</span>`}
                       </div>
                       <div class="bs-slot-name">${slot.icon} ${esc(slot.label)}</div>
@@ -3505,6 +3592,38 @@
                   </div>
                 </div>
               </div>
+
+              ${bannerDraft.selectedSlots.size > 0 ? `
+                <div class="bs-slot-fit-panel" id="bsSlotFitPanel">
+                  <div class="bs-slot-fit-head">
+                    <strong>📐 Darstellungsmodus &amp; Hintergrund pro gewähltem Platz</strong>
+                    <small>App-Neustart nutzt standardmäßig <b>Ganz zeigen (Fit)</b> + <code>1080×2400</code>-Canvas für statische Bilder (GIFs bleiben animiert).</small>
+                  </div>
+                  <div class="bs-slot-fit-list">
+                    ${Array.from(bannerDraft.selectedSlots).map(sk => {
+                      const slotMeta = BANNER_SLOTS.find(x => x.key === sk);
+                      const eff = getEffectiveSlotCrop(sk, bannerDraft.perSlotCrops[sk]);
+                      const isContain = eff.fit === "contain";
+                      return `
+                        <div class="bs-slot-fit-row" data-bs-fit-row="${sk}">
+                          <span class="bs-slot-fit-label">${slotMeta ? `${slotMeta.icon} ${esc(slotMeta.label)}` : esc(sk)}</span>
+                          <div class="bs-fit-toggle" role="group" aria-label="Darstellungsmodus für ${esc(slotMeta ? slotMeta.label : sk)}">
+                            <button type="button" class="bs-fit-btn${isContain ? " active" : ""}" data-bs-set-fit="${sk}" data-fit="contain">Ganz zeigen (Fit)</button>
+                            <button type="button" class="bs-fit-btn${!isContain ? " active" : ""}" data-bs-set-fit="${sk}" data-fit="cover">Füllen (Crop)</button>
+                          </div>
+                          <label class="bs-fit-bg-pick" title="Hintergrundfarbe im Fit-Modus">
+                            <span>Rand</span>
+                            <input type="color" data-bs-set-bg="${sk}" value="${esc(eff.bgColor || (sk === "startup" ? "#000000" : "#14141c"))}">
+                          </label>
+                          <button type="button" class="bs-chip-btn" data-bs-panel-scale="${sk}" title="Im Vollbild-Skalierer mit Safe-Zone anpassen">✂</button>
+                        </div>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              ` : ""}
+
+              <div class="bs-aspect-warnings" id="bsAspectWarnings"></div>
 
               ${showNewsFields ? `
                 <div class="ac-grid-2">
@@ -3693,9 +3812,89 @@
           });
         });
 
+        // Seitenverhältnis-Warnung für alle gewählten Plätze im Füllen-(Crop)-Modus prüfen
+        const refreshBannerStudioAspectWarnings = () => {
+          const warnBox = document.getElementById("bsAspectWarnings");
+          const prevImg = document.getElementById("acNewsImgPrev");
+          if (!warnBox) return;
+          const tools = global.FKContentEditorTools;
+          if (!tools || typeof tools.checkAspectRatioWarning !== "function" || !bannerDraft.imageUrl) {
+            warnBox.innerHTML = "";
+            return;
+          }
+          const natW = prevImg ? Number(prevImg.naturalWidth || 0) : 0;
+          const natH = prevImg ? Number(prevImg.naturalHeight || 0) : 0;
+          if (!natW || !natH) {
+            warnBox.innerHTML = "";
+            return;
+          }
+          const warns = [];
+          bannerDraft.selectedSlots.forEach(sk => {
+            const eff = getEffectiveSlotCrop(sk, bannerDraft.perSlotCrops[sk]);
+            const res = tools.checkAspectRatioWarning(natW, natH, sk, eff.fit, previewPhoneKey);
+            if (res && res.warn) warns.push(res);
+          });
+          if (!warns.length) {
+            warnBox.innerHTML = "";
+            return;
+          }
+          warnBox.innerHTML = warns.map(w => `
+            <div class="ac-crop-aspect-warn">
+              <span>${esc(w.message)}</span>
+              <button type="button" class="ac-warn-fix-btn" data-bs-fix-fit="${esc(w.slotKey)}">→ Auf „Ganz zeigen (Fit)“ umstellen</button>
+            </div>
+          `).join("");
+          warnBox.querySelectorAll("[data-bs-fix-fit]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const sk = btn.getAttribute("data-bs-fix-fit");
+              const cur = getEffectiveSlotCrop(sk, bannerDraft.perSlotCrops[sk]);
+              bannerDraft.perSlotCrops[sk] = Object.assign({}, cur, { fit: "contain" });
+              delete bannerDraft.perSlotUrls[sk];
+              renderEditorPane();
+              syncMiniPreview(false);
+              setToast("✓ Darstellungsmodus auf „Ganz zeigen (Fit)“ umgestellt – nichts wird abgeschnitten.");
+            });
+          });
+        };
+
+        // Per-Slot Fit/Crop & Hintergrundfarbe direkt im Banner-Studio umschalten
+        pane.querySelectorAll("[data-bs-set-fit]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const sk = btn.getAttribute("data-bs-set-fit");
+            const nextFit = btn.getAttribute("data-fit") === "contain" ? "contain" : "cover";
+            const cur = getEffectiveSlotCrop(sk, bannerDraft.perSlotCrops[sk]);
+            bannerDraft.perSlotCrops[sk] = Object.assign({}, cur, { fit: nextFit });
+            delete bannerDraft.perSlotUrls[sk];
+            renderEditorPane();
+            syncMiniPreview(false);
+          });
+        });
+        pane.querySelectorAll("[data-bs-set-bg]").forEach(inp => {
+          inp.addEventListener("input", () => {
+            const sk = inp.getAttribute("data-bs-set-bg");
+            const cur = getEffectiveSlotCrop(sk, bannerDraft.perSlotCrops[sk]);
+            bannerDraft.perSlotCrops[sk] = Object.assign({}, cur, { bgColor: inp.value || "#000000" });
+            delete bannerDraft.perSlotUrls[sk];
+            syncMiniPreview(false);
+          });
+        });
+        pane.querySelectorAll("[data-bs-panel-scale]").forEach(btn => {
+          btn.addEventListener("click", () => openBannerStudioScaler(btn.getAttribute("data-bs-panel-scale")));
+        });
+
+        const prevImgEl = document.getElementById("acNewsImgPrev");
+        if (prevImgEl) {
+          prevImgEl.addEventListener("load", refreshBannerStudioAspectWarnings);
+          if (prevImgEl.complete && prevImgEl.naturalWidth) refreshBannerStudioAspectWarnings();
+        }
+
         // Bild-Upload, Drag & Drop und Cropper
         const updateDraftImg = url => {
-          bannerDraft.imageUrl = String(url || "").trim();
+          const next = String(url || "").trim();
+          if (next !== bannerDraft.imageUrl) {
+            bannerDraft.perSlotUrls = {};
+          }
+          bannerDraft.imageUrl = next;
           const prev = document.getElementById("acNewsImgPrev");
           const emptyLbl = document.getElementById("bsMediaEmptyLbl");
           const disp = getDisplayMediaSrc(bannerDraft.imageUrl);
@@ -3705,6 +3904,7 @@
           }
           if (emptyLbl) emptyLbl.style.display = bannerDraft.imageUrl ? "none" : "";
           hydrateCanvasMedia(pane);
+          refreshBannerStudioAspectWarnings();
           syncMiniPreview(false);
         };
 
@@ -3827,19 +4027,32 @@
               </div>
             </div>
 
-            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acStartupBanOn" ${d.startupBannerActive ? "checked" : ""}> 3. App-Neustart / Startup-Effekt (Vollbild auf #000000 + 300ms Fade-In · 📱 Nur App) aktivieren</label>
+            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acStartupBanOn" ${d.startupBannerActive ? "checked" : ""}> 3. App-Neustart / Startup-Effekt (Handy-Vollbild ~9:19.5 + 300ms Fade-In · 📱 Nur App) aktivieren</label>
             <div class="ac-banner-upload-row">
               <img id="acStartupBanPrev" class="ac-mini-banner-prev" src="${esc(d.startupBannerUrl)}" style="${d.startupBannerUrl ? "" : "display:none;"}" alt="">
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
                 <input type="text" id="acStartupBanUrl" placeholder="https://..., GIF oder fkblob:// (startupBannerUrl)" value="${esc(d.startupBannerUrl)}">
-                <div class="ac-grid-2" style="align-items:center;">
+                <div class="ac-grid-3" style="align-items:end;">
                   <div class="bs-media-btn-row">
                     <label class="wb-upload-chip" style="margin:0;">Startup Foto / GIF hochladen<input type="file" id="acStartupBanFile" accept="image/*" style="display:none;"></label>
                     <button type="button" class="bs-chip-btn" data-dash-scale="startup">✂ Einzeln skalieren</button>
                   </div>
                   <div class="wb-field" style="margin:0;">
-                    <label>Anzeigedauer (800–5000 ms)</label>
-                    <input type="number" id="acStartupDurMs" min="800" max="5000" step="100" value="${Math.max(800, Math.min(5000, Number(d.startupDurationMs || 1500)))}">
+                    <label>Darstellungsmodus</label>
+                    <select id="acStartupFit">
+                      <option value="contain" ${(d.startupBannerFit || (d.startupBannerCrop && d.startupBannerCrop.fit) || "contain") === "contain" ? "selected" : ""}>Ganz zeigen (Fit) – Standard</option>
+                      <option value="cover" ${(d.startupBannerFit || (d.startupBannerCrop && d.startupBannerCrop.fit)) === "cover" ? "selected" : ""}>Füllen (Crop)</option>
+                    </select>
+                  </div>
+                  <div class="ac-grid-2" style="gap:6px;">
+                    <div class="wb-field" style="margin:0;">
+                      <label>Randfarbe</label>
+                      <input type="color" id="acStartupBg" value="${esc(d.startupBannerBgColor || (d.startupBannerCrop && d.startupBannerCrop.bgColor) || "#000000")}">
+                    </div>
+                    <div class="wb-field" style="margin:0;">
+                      <label>Dauer (ms)</label>
+                      <input type="number" id="acStartupDurMs" min="800" max="5000" step="100" value="${Math.max(800, Math.min(5000, Number(d.startupDurationMs || 1500)))}">
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3926,11 +4139,11 @@
         });
 
         const dashScaleMap = {
-          top_hotbar: { inputId: "acTopHotbarUrl", prevId: "acTopHotbarPrev", urlKey: "topHotbarBannerUrl", cropKey: "topHotbarBannerCrop", screen: "home", appOnly: true },
-          login:      { inputId: "acLoginBanUrl",  prevId: "acLoginBanPrev",  urlKey: "loginBannerUrl",     cropKey: "loginBannerCrop",     screen: "login", appOnly: true },
-          startup:    { inputId: "acStartupBanUrl",prevId: "acStartupBanPrev",urlKey: "startupBannerUrl",   cropKey: "startupBannerCrop",   screen: "startup", appOnly: true },
-          home_hero:  { inputId: "acHomeHeroUrl",  prevId: "acHomeHeroPrev",  urlKey: "homeHeroBannerUrl",  cropKey: "homeHeroBannerCrop",  screen: "home", appOnly: false },
-          training:   { inputId: "acTrainBanUrl",  prevId: "acTrainBanPrev",  urlKey: "trainingBannerUrl",  cropKey: "trainingBannerCrop",  screen: "training_home", appOnly: false }
+          top_hotbar: { inputId: "acTopHotbarUrl", prevId: "acTopHotbarPrev", urlKey: "topHotbarBannerUrl", cropKey: "topHotbarBannerCrop", fitKey: "topHotbarBannerFit", bgKey: "topHotbarBannerBgColor", screen: "home", appOnly: true },
+          login:      { inputId: "acLoginBanUrl",  prevId: "acLoginBanPrev",  urlKey: "loginBannerUrl",     cropKey: "loginBannerCrop",     fitKey: "loginBannerFit",     bgKey: "loginBannerBgColor",     screen: "login", appOnly: true },
+          startup:    { inputId: "acStartupBanUrl",prevId: "acStartupBanPrev",urlKey: "startupBannerUrl",   cropKey: "startupBannerCrop",   fitKey: "startupBannerFit",   bgKey: "startupBannerBgColor",   screen: "startup", appOnly: true },
+          home_hero:  { inputId: "acHomeHeroUrl",  prevId: "acHomeHeroPrev",  urlKey: "homeHeroBannerUrl",  cropKey: "homeHeroBannerCrop",  fitKey: "homeHeroBannerFit",  bgKey: "homeHeroBannerBgColor",  screen: "home", appOnly: false },
+          training:   { inputId: "acTrainBanUrl",  prevId: "acTrainBanPrev",  urlKey: "trainingBannerUrl",  cropKey: "trainingBannerCrop",  fitKey: "trainingBannerFit",  bgKey: "trainingBannerBgColor",  screen: "training_home", appOnly: false }
         };
         pane.querySelectorAll("[data-dash-scale]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -3943,6 +4156,7 @@
             const rawUrl = (inp ? inp.value.trim() : "") || state.dashboard[cfg.urlKey] || "";
             const resolvedUrl = rawUrl.startsWith("fkblob://") ? (resolvedMediaCache.get(rawUrl) || "") : rawUrl;
             const spec = global.FKContentEditorTools.getSlotSpec ? global.FKContentEditorTools.getSlotSpec(sk) : null;
+            const effInitial = getEffectiveSlotCrop(sk, state.dashboard[cfg.cropKey], state.dashboard[cfg.fitKey], state.dashboard[cfg.bgKey]);
             global.FKContentEditorTools.openBannerCropperModal({
               imageUrl: resolvedUrl || rawUrl,
               slotKey: sk,
@@ -3952,7 +4166,7 @@
                 key: sk,
                 label: spec ? spec.label : sk,
                 imageUrl: resolvedUrl || rawUrl,
-                crop: state.dashboard[cfg.cropKey] || null
+                crop: effInitial
               }],
               onApplyMulti: resultMap => {
                 const entry = resultMap && resultMap[sk];
@@ -3962,7 +4176,17 @@
                   if (inp) inp.value = entry.url;
                   if (prev) { prev.src = entry.url; prev.style.display = "block"; }
                 }
-                if (entry.crop) state.dashboard[cfg.cropKey] = entry.crop;
+                if (entry.crop) {
+                  state.dashboard[cfg.cropKey] = entry.crop;
+                  state.dashboard[cfg.fitKey] = entry.crop.fit;
+                  state.dashboard[cfg.bgKey] = entry.crop.bgColor;
+                  if (sk === "startup") {
+                    const fitSel = document.getElementById("acStartupFit");
+                    const bgInp = document.getElementById("acStartupBg");
+                    if (fitSel) fitSel.value = entry.crop.fit;
+                    if (bgInp) bgInp.value = entry.crop.bgColor || "#000000";
+                  }
+                }
                 dashboardFocusScreen = cfg.screen;
                 androidScreenOverride = null;
                 syncMiniPreview(false);
@@ -3976,7 +4200,7 @@
           acTipTitle: "home", acTipContent: "home", acWelcomeSub: "home", acTipColor: "home", acRotSec: "home",
           acTopHotbarOn: "home", acTopHotbarUrl: "home",
           acLoginBanOn: "login", acLoginBanUrl: "login",
-          acStartupBanOn: "startup", acStartupBanUrl: "startup", acStartupDurMs: "startup",
+          acStartupBanOn: "startup", acStartupBanUrl: "startup", acStartupFit: "startup", acStartupBg: "startup", acStartupDurMs: "startup",
           acHomeHeroOn: "home", acHomeHeroUrl: "home",
           acTrainBanOn: "training_home", acTrainBanUrl: "training_home", acTrainBanTxt: "training_home",
           acCommOn: "community", acCommTitle: "community", acCommTxt: "community",
@@ -3999,6 +4223,14 @@
             state.dashboard.loginBannerUrl = document.getElementById("acLoginBanUrl").value.trim();
             state.dashboard.startupBannerActive = document.getElementById("acStartupBanOn").checked;
             state.dashboard.startupBannerUrl = document.getElementById("acStartupBanUrl").value.trim();
+            const stFitVal = (document.getElementById("acStartupFit")?.value === "cover") ? "cover" : "contain";
+            const stBgVal = document.getElementById("acStartupBg")?.value || "#000000";
+            state.dashboard.startupBannerFit = stFitVal;
+            state.dashboard.startupBannerBgColor = stBgVal;
+            state.dashboard.startupBannerCrop = Object.assign(
+              getEffectiveSlotCrop("startup", state.dashboard.startupBannerCrop, stFitVal, stBgVal),
+              { fit: stFitVal, bgColor: stBgVal }
+            );
             state.dashboard.startupDurationMs = Math.max(800, Math.min(5000, Number(document.getElementById("acStartupDurMs").value || 1500)));
             state.dashboard.homeHeroBannerActive = document.getElementById("acHomeHeroOn").checked;
             state.dashboard.homeHeroBannerUrl = document.getElementById("acHomeHeroUrl").value.trim();
@@ -4016,7 +4248,7 @@
             androidScreenOverride = null;
             renderPhonePreview(true);
           };
-          el.addEventListener(el.type === "checkbox" ? "change" : "input", syncDashDraft);
+          el.addEventListener((el.type === "checkbox" || el.tagName === "SELECT") ? "change" : "input", syncDashDraft);
           el.addEventListener("focus", () => {
             const target = dashFocusMap[id] || "home";
             if (dashboardFocusScreen !== target || androidScreenOverride) {
@@ -4030,6 +4262,20 @@
         document.getElementById("acDashForm")?.addEventListener("submit", async e => {
           e.preventDefault();
           const btn = document.getElementById("acSaveDashBtn");
+          const stFitVal = (document.getElementById("acStartupFit")?.value === "cover") ? "cover" : "contain";
+          const stBgVal = document.getElementById("acStartupBg")?.value || "#000000";
+          const effStCrop = Object.assign(
+            getEffectiveSlotCrop("startup", state.dashboard.startupBannerCrop, stFitVal, stBgVal),
+            { fit: stFitVal, bgColor: stBgVal }
+          );
+          let startupUrlFinal = document.getElementById("acStartupBanUrl").value.trim();
+          const tools = global.FKContentEditorTools;
+          if (startupUrlFinal && stFitVal === "contain" && tools && !tools.isGifUrlOrData(startupUrlFinal) && typeof tools.composeStaticFitCanvas === "function") {
+            try {
+              const embedded = await tools.composeStaticFitCanvas(startupUrlFinal, "startup", effStCrop, previewPhoneKey);
+              if (embedded) startupUrlFinal = embedded;
+            } catch (_) {}
+          }
           const cfg = Object.assign({}, state.dashboard, {
             tipOfTheDayTitle: document.getElementById("acTipTitle").value.trim(),
             tipOfTheDayContent: document.getElementById("acTipContent").value.trim(),
@@ -4041,7 +4287,10 @@
             loginBannerActive: document.getElementById("acLoginBanOn").checked,
             loginBannerUrl: document.getElementById("acLoginBanUrl").value.trim(),
             startupBannerActive: document.getElementById("acStartupBanOn").checked,
-            startupBannerUrl: document.getElementById("acStartupBanUrl").value.trim(),
+            startupBannerUrl: startupUrlFinal,
+            startupBannerCrop: effStCrop,
+            startupBannerFit: stFitVal,
+            startupBannerBgColor: stBgVal,
             startupDurationMs: Math.max(800, Math.min(5000, Math.round(Number(document.getElementById("acStartupDurMs").value || 1500)))),
             homeHeroBannerActive: document.getElementById("acHomeHeroOn").checked,
             homeHeroBannerUrl: document.getElementById("acHomeHeroUrl").value.trim(),
