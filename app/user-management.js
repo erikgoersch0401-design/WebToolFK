@@ -322,7 +322,9 @@
 
   function rerenderCurrent() {
     if (!state.activeContainer || !state.activeContainer.isConnected) return;
-    if (state.activeView === "kunden") {
+    if (state.activeView === "warnungen") {
+      renderWarnings(state.activeContainer, state.activeCtx);
+    } else if (state.activeView === "kunden") {
       drawCustomers(state.activeContainer, state.activeCtx);
     } else if (state.activeView === "intern") {
       drawInternal(state.activeContainer, state.activeCtx);
@@ -330,6 +332,7 @@
       drawOverview(state.activeContainer, state.activeCtx);
     }
     resolveAvatarImages(state.activeContainer);
+    updateWarningBadge();
   }
 
   async function runAccountStatusMigration(ctx, silent) {
@@ -634,9 +637,9 @@
           </div>
         </div>
 
-        ${migBannerHtml}
+        ${(mig.running || mig.error) ? migBannerHtml : ""}
 
-        ${conflictList.length > 0 ? `
+        ${false && conflictList.length > 0 ? `
           <div class="um-conflict-panel" id="umConflictPanel">
             <div class="um-conflict-head">
               <strong>⚠ Status-Konflikte prüfen (${conflictList.length})</strong>
@@ -697,7 +700,7 @@
                   <th>Studio &amp; Vertrag</th>
                   <th>Kontakt</th>
                   <th>Dabei seit</th>
-                  <th class="um-col-actions">Aktionen</th>
+                  <th class="um-col-actions">Verwalten</th>
                 </tr>
               </thead>
               <tbody>
@@ -939,7 +942,7 @@
                   <th>Berechtigungen &amp; Studio</th>
                   <th>Kontakt</th>
                   <th>Letzter Login</th>
-                  <th class="um-col-actions">Aktionen</th>
+                  <th class="um-col-actions">Verwalten</th>
                 </tr>
               </thead>
               <tbody>
@@ -1116,9 +1119,12 @@
     backdrop.innerHTML = `
       <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Kunde bearbeiten" : "Neuen Kunden anlegen"}" style="width:min(920px,94vw);height:min(88vh,940px);max-height:88vh;overflow-y:auto;">
         <div class="um-modal-head">
-          <div>
+          <div style="display:flex;align-items:center;gap:14px;">
+            ${isEdit ? avatarHtml(c, 56) : ""}
+            <div>
             <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
+            </div>
           </div>
           <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
         </div>
@@ -1759,6 +1765,89 @@
     else startRealtimeSubscriptions();
   }
 
+  // Warnstufen: rot = dringend (offene Zahlungen), gelb = anschauen
+  // (Status-Konflikte, z. B. doppelte E-Mail).
+  function getWarningCounts() {
+    const red = state.customers.filter(c => Number(c.openPayments || 0) > 0).length;
+    const yellow = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated")).length;
+    return { red, yellow, total: red + yellow };
+  }
+  function updateWarningBadge() {
+    const el = document.getElementById("umWarnBadge");
+    if (!el) return;
+    const w = getWarningCounts();
+    el.textContent = w.total > 0 ? String(w.total) : "";
+    el.style.display = w.total > 0 ? "inline-flex" : "none";
+    el.style.background = w.red > 0 ? "#dc2626" : "#eab308";
+  }
+  function renderWarnings(container, ctx) {
+    state.activeView = "warnungen";
+    state.activeContainer = container;
+    state.activeCtx = ctx || {};
+    const redList = state.customers.filter(c => Number(c.openPayments || 0) > 0);
+    const yellowList = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated"));
+    const mig = state.migration;
+    container.innerHTML = `
+      <div class="webseite-view um-view">
+        <div class="ac-hero-head"><div>
+          <h2>Warnungen</h2>
+          <p class="webseite-subtitle">Rot = dringend bearbeiten · Gelb = anschauen, nicht dringend.</p>
+        </div></div>
+        ${mig.summary ? `<p style="opacity:.8;">Migration: ${mig.summary.checked} User geprüft, ${mig.summary.migrated} angepasst · aktuell ${state.customers.length} User gesamt.</p>` : ""}
+        <h3 style="color:#dc2626;">🔺 Dringend (${redList.length})</h3>
+        ${redList.length ? redList.map(c => `<div style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
+          ${avatarHtml(c, 40)}
+          <div style="flex:1;"><strong>${esc(getFullName(c))}</strong>
+          <div style="opacity:.75;font-size:13px;">Offene Zahlungen: ${Number(c.openPayments || 0).toFixed(2).replace(".", ",")} € · Login-ID: ${esc(c.save_username || "—")}</div></div>
+          <button type="button" class="um-act-btn" data-um-cedit="${esc(c.docId || c.uid)}">✎ Öffnen</button>
+        </div>`).join("") : `<p style="opacity:.75;">Keine dringenden Warnungen.</p>`}
+        <h3 style="color:#a16207;margin-top:22px;">🔺 Anschauen (${yellowList.length})</h3>
+        ${yellowList.length ? yellowList.map(c => {
+          const st = getCustomerStatusKey(c);
+          const confirmSt = (st === "member" || st === "prospect" || st === "guest" || st === "former_member") ? st : "prospect";
+          return `<div style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
+          ${avatarHtml(c, 40)}
+          <div style="flex:1;"><strong>${esc(getFullName(c))}</strong>
+          <div style="opacity:.75;font-size:13px;">${esc(c.accountStatusConflictReason || "Konflikt prüfen")} · Login-ID: ${esc(c.save_username || "—")}</div></div>
+          <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+          <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(c.docId || c.uid)}" data-um-confirm-status="${confirmSt}">✓ Bestätigen</button>
+          <button type="button" class="um-act-btn" data-um-cedit="${esc(c.docId || c.uid)}">✎ Korrigieren</button>
+        </div>`; }).join("") : `<p style="opacity:.75;">Keine gelben Warnungen.</p>`}
+      </div>`;
+    resolveAvatarImages(container);
+    container.querySelectorAll("[data-um-cedit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const found = state.customers.find(x => (x.docId || x.uid) === btn.getAttribute("data-um-cedit"));
+        if (found) openCustomerModal(found, ctx);
+      });
+    });
+    container.querySelectorAll("[data-um-confirm-conflict]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-um-confirm-conflict");
+        const confirmSt = btn.getAttribute("data-um-confirm-status") || "prospect";
+        const found = state.customers.find(x => (x.docId || x.uid) === id);
+        if (!found || !isCloudReady()) return;
+        btn.disabled = true;
+        try {
+          await global.FKCloud.updateCustomerUserAdmin(found, Object.assign({}, found, {
+            accountStatus: confirmSt, customerStatus: confirmSt,
+            accountStatusUpdatedBy: "webtool_admin", loginId: found.save_username,
+            profileName: found.profileName || found.view_username,
+            favoriteStudio: found.favStudio, membershipTier: found.membershipTier,
+            membershipPrice: found.membershipPrice, openPayments: found.openPayments,
+            adminNotes: found.adminNotes, isBlocked: found.isBlocked
+          }));
+          found.accountStatusConflict = false;
+          found.accountStatusConflictReason = "";
+          updateWarningBadge();
+          renderWarnings(container, ctx);
+        } catch (_) { btn.disabled = false; }
+      });
+    });
+    if (!state.loaded) refreshFromCloud(ctx || {}, true).then(() => renderWarnings(container, ctx));
+    else startRealtimeSubscriptions();
+  }
+
   function renderCustomers(container, ctx) {
     state.activeView = "kunden";
     state.activeContainer = container;
@@ -1786,6 +1875,8 @@
   global.FKUserManagement = {
     renderOverview,
     renderCustomers,
+    renderWarnings,
+    getWarningCounts,
     renderInternal,
     refreshFromCloud,
     runAccountStatusMigration,
