@@ -1060,7 +1060,7 @@
     const isEdit = !!existing;
     const c = existing || {};
     const rawStatusKey = isEdit ? getCustomerStatusKey(c) : "member";
-    const curStatus = (rawStatusKey === "member" || rawStatusKey === "prospect" || rawStatusKey === "guest") ? rawStatusKey : "prospect";
+    const curStatus = (rawStatusKey === "member" || rawStatusKey === "prospect" || rawStatusKey === "guest" || rawStatusKey === "former_member") ? rawStatusKey : "prospect";
     const studios = getKnownStudios(ctx);
     const contracts = getKnownContracts(ctx);
     const curStudio = c.favStudio || c.favoriteStudio || studios[0] || "Bergheim";
@@ -1068,6 +1068,14 @@
     const statusAuditHint = isEdit && c.accountStatusUpdatedBy
       ? `Status zuletzt gesetzt: ${formatTs(c.accountStatusUpdatedAt)} (${c.accountStatusUpdatedBy})`
       : "";
+
+    const friendIds = Array.isArray(c.friendIds) ? c.friendIds : [];
+    const friendNames = friendIds.map(fid => {
+      const f = state.customers.find(x => x.uid === fid || x.docId === fid);
+      return f ? `${getFullName(f)} (@${f.view_username || f.save_username || fid})` : fid;
+    });
+    const groupIds = Array.isArray(c.groupIds) ? c.groupIds : [];
+    const planCount = (c.ownTrainingPlans || []).length + (c.savedTrainingPlans || []).length + (c.subscribedTrainingPlans || []).length;
 
     const backdrop = document.createElement("div");
     backdrop.id = "umModalBackdrop";
@@ -1082,6 +1090,14 @@
           <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
         </div>
 
+        ${isEdit ? `
+        <div class="um-filter-pills" role="tablist" aria-label="Kundenbereiche" style="margin:10px 0;">
+          <button type="button" class="um-filter-pill active" data-um-tab="stammdaten">Stammdaten</button>
+          <button type="button" class="um-filter-pill" data-um-tab="community">Community</button>
+          <button type="button" class="um-filter-pill" data-um-tab="training">Training</button>
+          <button type="button" class="um-filter-pill" data-um-tab="crownbot">CrownBot</button>
+        </div>` : ""}
+        <div data-um-panel="stammdaten">
         <form class="um-modal-form" id="umCustomerForm">
           <div class="um-form-section">Status &amp; Zugangsdaten</div>
           ${isEdit && c.accountStatusConflict ? `
@@ -1176,6 +1192,27 @@
             <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="umCustSaveBtn">☁ ${isEdit ? "Änderungen speichern" : "Kunden anlegen"}</button>
           </div>
         </form>
+        </div>
+        ${isEdit ? `
+        <div data-um-panel="community" style="display:none;padding:6px 2px;">
+          <div class="um-form-section">Community-Nutzung (nur Metadaten)</div>
+          <p><strong>Freunde:</strong> ${friendNames.length || c.friendCount || 0}</p>
+          ${friendNames.length ? `<ul>${friendNames.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : `<p style="opacity:.75;">Keine Freundesliste in der Cloud hinterlegt (nur Anzahl: ${c.friendCount || 0}).</p>`}
+          <p><strong>Gruppen:</strong> ${groupIds.length}</p>
+          ${groupIds.length ? `<ul>${groupIds.map(g => `<li>${esc(g)}</li>`).join("")}</ul>` : `<p style="opacity:.75;">Keine Gruppen in der Cloud hinterlegt.</p>`}
+          <p style="opacity:.75;">Private Nachrichten werden hier bewusst nicht angezeigt. Sichtbar ist nur, wer mit wem verbunden ist, nicht, was geschrieben wurde.</p>
+        </div>
+        <div data-um-panel="training" style="display:none;padding:6px 2px;">
+          <div class="um-form-section">Training</div>
+          <p><strong>Check-ins gesamt:</strong> ${c.checkInsTotal || 0}</p>
+          <p><strong>Trainingspläne:</strong> ${planCount} (eigene ${(c.ownTrainingPlans || []).length} · gespeicherte ${(c.savedTrainingPlans || []).length} · abonnierte ${(c.subscribedTrainingPlans || []).length})</p>
+          <p><strong>Letzter Check-in:</strong> ${c.lastCheckIn ? esc(formatTs(c.lastCheckIn)) : "—"}</p>
+        </div>
+        <div data-um-panel="crownbot" style="display:none;padding:6px 2px;">
+          <div class="um-form-section">CrownBot (nur Nutzungsdaten)</div>
+          <p><strong>Sitzungen gesamt:</strong> ${c.crownBotSessionsTotal || 0}</p>
+          <p style="opacity:.75;">Der Gesprächsverlauf wird hier bewusst nicht angezeigt. CrownBot-Gespräche können Gesundheitsdaten enthalten und sind ohne ausdrückliche Einwilligung des Mitglieds für Admins tabu.</p>
+        </div>` : ""}
       </div>
     `;
 
@@ -1186,6 +1223,15 @@
     document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
     document.getElementById("umCustCancelBtn")?.addEventListener("click", close);
     bindModalEyeButtons(backdrop);
+
+    backdrop.querySelectorAll("[data-um-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        backdrop.querySelectorAll("[data-um-tab]").forEach(b => b.classList.toggle("active", b === btn));
+        backdrop.querySelectorAll("[data-um-panel]").forEach(pn => {
+          pn.style.display = pn.getAttribute("data-um-panel") === btn.getAttribute("data-um-tab") ? "" : "none";
+        });
+      });
+    });
 
     // Tarif-Auswahl übernimmt Standardpreis automatisch
     document.getElementById("umCustTier")?.addEventListener("change", e => {

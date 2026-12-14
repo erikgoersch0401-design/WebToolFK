@@ -322,6 +322,16 @@
       savedTrainingPlans: Array.isArray(data.savedTrainingPlans) ? data.savedTrainingPlans.map(String) : [],
       subscribedTrainingPlans: Array.isArray(data.subscribedTrainingPlans) ? data.subscribedTrainingPlans.map(String) : [],
       friendCount: data.friendCount || 0,
+      // Community-Metadaten (wer mit wem befreundet / in welchen Gruppen).
+      // Bewusst KEINE Chat-Inhalte: Mitlesen privater Nachrichten ist tabu.
+      friendIds: Array.isArray(data.friendIds) ? data.friendIds.map(String)
+        : (Array.isArray(data.friends) ? data.friends.map(f => String((f && (f.uid || f.id)) || f)) : []),
+      groupIds: Array.isArray(data.groupIds) ? data.groupIds.map(String)
+        : (Array.isArray(data.groups) ? data.groups.map(g => String((g && (g.id || g.name)) || g)) : []),
+      // CrownBot nur als Nutzungs-Metadaten, niemals Verlauf/Inhalte
+      // (kann Gesundheitsdaten enthalten, Art. 9 DSGVO).
+      crownBotSessionsTotal: Number(data.crownBotSessionsTotal || 0),
+      lastLoginAt: Number(data.lastLoginAt || data.lastLogin || 0),
       checkInsTotal: data.checkInsTotal || 0,
       bitme: data.bitMeConfig && typeof data.bitMeConfig === "object"
         ? Object.assign({
