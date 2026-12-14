@@ -115,6 +115,32 @@
     return vn.slice(0, 2).toUpperCase();
   }
 
+  // Profilbild aus der Cloud (https/data direkt, fkblob wird aufgelöst),
+  // sonst Initialen-Kreis. Online-Punkt aus isOnline (Cloud-Feld der App).
+  function avatarHtml(u, size) {
+    const s = size || 40;
+    const url = String((u && u.profilePicUrl) || "").trim();
+    const dot = u && u.isOnline
+      ? `<span title="Online" style="position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #fff;"></span>` : "";
+    if (url && url !== "default") {
+      return `<span style="position:relative;display:inline-block;width:${s}px;height:${s}px;flex:0 0 ${s}px;">
+        <img data-um-avatar="${esc(url)}" alt="" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;"
+          onerror="this.outerHTML='<span class=\'um-avatar is-cust\' style=\'width:${s}px;height:${s}px;\'>${esc(getInitials(u))}</span>'">${dot}</span>`;
+    }
+    return `<span style="position:relative;display:inline-block;width:${s}px;height:${s}px;flex:0 0 ${s}px;">
+      <span class="um-avatar is-cust" style="width:${s}px;height:${s}px;">${esc(getInitials(u))}</span>${dot}</span>`;
+  }
+  function resolveAvatarImages(root) {
+    (root || document).querySelectorAll("img[data-um-avatar]").forEach(img => {
+      const raw = img.getAttribute("data-um-avatar") || "";
+      if (raw.startsWith("fkblob://") && global.FKCloud && typeof global.FKCloud.resolveMediaRef === "function") {
+        global.FKCloud.resolveMediaRef(raw).then(resolved => { if (resolved) img.src = resolved; }).catch(() => {});
+      } else {
+        img.src = raw;
+      }
+    });
+  }
+
   function getFullName(u) {
     const full = [u && u.firstName, u && u.lastName].filter(Boolean).join(" ").trim();
     return full || (u && (u.view_username || u.username)) || "Unbekannt";
@@ -303,6 +329,7 @@
     } else {
       drawOverview(state.activeContainer, state.activeCtx);
     }
+    resolveAvatarImages(state.activeContainer);
   }
 
   async function runAccountStatusMigration(ctx, silent) {
@@ -459,7 +486,7 @@
                   const st = getCustomerStatusKey(c);
                   return `
                     <div class="um-mini-row" data-um-edit-cust="${esc(c.docId || c.uid)}">
-                      <span class="um-avatar is-cust">${esc(getInitials(c))}</span>
+                      ${avatarHtml(c, 40)}
                       <div class="um-mini-info">
                         <strong>${esc(getFullName(c))}</strong>
                         <small>@${esc(c.view_username || c.save_username)} · ${esc(c.favStudio || "Bergheim")}</small>
@@ -683,7 +710,7 @@
                     <tr class="${c.isBlocked ? "is-blocked-row" : ""}${isConf ? " is-conflict-row" : ""}">
                       <td>
                         <div class="um-user-cell">
-                          <span class="um-avatar is-cust">${esc(getInitials(c))}</span>
+                          ${avatarHtml(c, 40)}
                           <div>
                             <div class="um-user-name">${esc(getFullName(c))}</div>
                             <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
@@ -1069,10 +1096,16 @@
       ? `Status zuletzt gesetzt: ${formatTs(c.accountStatusUpdatedAt)} (${c.accountStatusUpdatedBy})`
       : "";
 
-    const friendIds = Array.isArray(c.friendIds) ? c.friendIds : [];
-    const friendNames = friendIds.map(fid => {
+    const friendIdSet = new Set(Array.isArray(c.friendIds) ? c.friendIds : []);
+    state.customers.forEach(x => {
+      if (Array.isArray(x.friendIds) && (x.friendIds.includes(c.uid) || x.friendIds.includes(c.docId))) {
+        friendIdSet.add(x.uid || x.docId);
+      }
+    });
+    const friendList = Array.from(friendIdSet).map(fid => {
       const f = state.customers.find(x => x.uid === fid || x.docId === fid);
-      return f ? `${getFullName(f)} (@${f.view_username || f.save_username || fid})` : fid;
+      const since = (c.friendSince && (c.friendSince[fid] || c.friendSince[f && f.uid])) || 0;
+      return { id: fid, user: f || null, since: Number(since || 0) };
     });
     const groupIds = Array.isArray(c.groupIds) ? c.groupIds : [];
     const planCount = (c.ownTrainingPlans || []).length + (c.savedTrainingPlans || []).length + (c.subscribedTrainingPlans || []).length;
@@ -1081,7 +1114,7 @@
     backdrop.id = "umModalBackdrop";
     backdrop.className = "um-modal-backdrop";
     backdrop.innerHTML = `
-      <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Kunde bearbeiten" : "Neuen Kunden anlegen"}">
+      <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Kunde bearbeiten" : "Neuen Kunden anlegen"}" style="width:min(920px,94vw);height:min(88vh,940px);max-height:88vh;overflow-y:auto;">
         <div class="um-modal-head">
           <div>
             <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
@@ -1196,8 +1229,15 @@
         ${isEdit ? `
         <div data-um-panel="community" style="display:none;padding:6px 2px;">
           <div class="um-form-section">Community-Nutzung (nur Metadaten)</div>
-          <p><strong>Freunde:</strong> ${friendNames.length || c.friendCount || 0}</p>
-          ${friendNames.length ? `<ul>${friendNames.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : `<p style="opacity:.75;">Keine Freundesliste in der Cloud hinterlegt (nur Anzahl: ${c.friendCount || 0}).</p>`}
+          <p><strong>Freunde:</strong> ${friendList.length || c.friendCount || 0}</p>
+          ${friendList.length ? friendList.map(fr => `
+            <div ${fr.user ? `data-um-open-customer="${esc(fr.user.docId || fr.user.uid)}" title="Kundenkarte öffnen" style="cursor:pointer;"` : ""} style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
+              ${fr.user ? avatarHtml(fr.user, 48) : avatarHtml({ view_username: fr.id }, 48)}
+              <div>
+                <div><strong>${esc(fr.user ? getFullName(fr.user) : fr.id)}</strong>${fr.user && fr.user.isOnline ? ` <span style="color:#16a34a;">● online</span>` : ""}</div>
+                <div style="opacity:.75;font-size:13px;">Login-ID: ${esc(fr.user ? (fr.user.save_username || "—") : "—")} · befreundet seit: ${fr.since ? esc(formatTs(fr.since)) : "—"}</div>
+              </div>
+            </div>`).join("") : `<p style="opacity:.75;">Keine Freundesliste in der Cloud hinterlegt (nur Anzahl: ${c.friendCount || 0}).</p>`}
           <p><strong>Gruppen:</strong> ${groupIds.length}</p>
           ${groupIds.length ? `<ul>${groupIds.map(g => `<li>${esc(g)}</li>`).join("")}</ul>` : `<p style="opacity:.75;">Keine Gruppen in der Cloud hinterlegt.</p>`}
           <p style="opacity:.75;">Private Nachrichten werden hier bewusst nicht angezeigt. Sichtbar ist nur, wer mit wem verbunden ist, nicht, was geschrieben wurde.</p>
@@ -1217,6 +1257,13 @@
     `;
 
     document.body.appendChild(backdrop);
+    resolveAvatarImages(backdrop);
+    backdrop.querySelectorAll("[data-um-open-customer]").forEach(el => {
+      el.addEventListener("click", () => {
+        const found = state.customers.find(x => (x.docId || x.uid) === el.getAttribute("data-um-open-customer"));
+        if (found) openCustomerModal(found, ctx);
+      });
+    });
 
     const close = () => backdrop.remove();
     backdrop.addEventListener("click", ev => { if (ev.target === backdrop) close(); });
