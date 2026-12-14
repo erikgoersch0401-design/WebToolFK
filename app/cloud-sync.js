@@ -18,6 +18,7 @@
   };
 
   let db = null;
+  let storage = null;
   let status = "uninitialized";
   let lastError = null;
   let activeUnsubs = [];
@@ -142,6 +143,11 @@
         ? global.firebase.apps[0]
         : global.firebase.initializeApp(cfg);
       db = app.firestore();
+      try {
+        storage = typeof app.storage === "function" ? app.storage() : null;
+      } catch (_) {
+        storage = null;
+      }
       status = "connected";
       lastError = null;
       return true;
@@ -177,30 +183,77 @@
     const uid = data.uid || docId;
     const saveUsername = (data.save_username || "").trim().toLowerCase();
     const viewUsername = data.view_username || data.profileName || saveUsername || "Nutzer";
-    const isMember = !!data.isMember;
-    const isGuest = !!data.isGuest;
+    const isGuest = !!data.isGuest || String(uid).startsWith("T-Uid");
+    const rawTier = data.membershipTier || data.contract || data.tariff || data.membershipName || "";
+    const tierStr = String(rawTier).trim();
+    const cleanTier = (tierStr.toLowerCase() === "vorname" || tierStr.toLowerCase() === "kein vertrag") ? "" : tierStr;
+    const durRaw = data.contractDurationMonths != null ? data.contractDurationMonths : data.minDuration;
+    const durNum = (durRaw != null && durRaw !== "" && !isNaN(Number(durRaw)) && Number(durRaw) > 0)
+      ? Number(durRaw)
+      : null;
+    const hasActiveTier = cleanTier.length > 0 && !cleanTier.toLowerCase().includes("kein vertrag");
+    const hasMemberMarkers =
+      !!data.isMember ||
+      String(uid).startsWith("FS-UID") ||
+      String(uid).startsWith("M-Uid") ||
+      Number(data.contractAcceptedAt || 0) > 0 ||
+      hasActiveTier ||
+      data.userLabel === "First_Level User";
+    const isMember = !isGuest && hasMemberMarkers;
     return {
       uid: uid,
       docId: docId,
       save_username: saveUsername,
       view_username: viewUsername,
+      profileName: data.profileName || viewUsername,
       firstName: data.firstName || "",
       lastName: data.lastName || "",
+      birthDate: data.birthDate || "",
+      isMinor: !!data.isMinor,
+      guardianFirstName: data.guardianFirstName || "",
+      guardianLastName: data.guardianLastName || "",
+      guardianGender: data.guardianGender || "keine Angabe",
+      gender: data.gender || "keine Angabe",
+      city: data.city || "",
+      zipCode: data.zipCode || "",
+      street: data.street || "",
+      houseNumber: data.houseNumber || "",
       email: data.email || "",
+      phoneMobile: data.phoneMobile || "",
+      phoneLandline: data.phoneLandline || "",
+      accountHolder: data.accountHolder || "",
+      iban: data.iban || "",
+      bic: data.bic || "",
       profilePicUrl: data.profilePicUrl || "default",
       bio: data.bio || "",
       instagram: data.instagram || "",
+      tiktok: data.tiktok || "",
+      xPlatform: data.xPlatform || "",
+      statusList: Array.isArray(data.statusList) ? data.statusList.map(String) : [],
+      studios: Array.isArray(data.studios) ? data.studios.map(String) : [],
+      showOnMap: !!data.showOnMap,
       isMember: isMember,
       isGuest: isGuest,
       isAdmin: !!data.isAdmin,
       isVerified: !!data.isVerified,
-      userLabel: data.userLabel || "",
+      userLabel: data.userLabel || (isMember ? "First_Level User" : ""),
       isDiscoverable: data.isDiscoverable !== false,
       isOnline: !!data.isOnline,
       showStatus: data.showStatus !== false,
       favStudio: data.favoriteStudio || data.currentStudio || (Array.isArray(data.studios) && data.studios[0]) || "Bergheim",
+      favoriteStudio: data.favoriteStudio || "",
       currentStudio: data.currentStudio || "",
-      contract: data.membershipTier || (isMember ? "Mitgliedschaft aktiv" : "Kein Vertrag (Interessent)"),
+      contract: cleanTier || (isMember ? "Mitgliedschaft aktiv" : "Kein Vertrag (Interessent)"),
+      membershipTier: cleanTier,
+      membershipPrice: Number(data.membershipPrice || 0),
+      contractDurationMonths: durNum,
+      starterPackagePrice: Number(data.starterPackagePrice || 0),
+      discountedMonthsCount: Number(data.discountedMonthsCount || 0),
+      discountedPrice: Number(data.discountedPrice || 0),
+      isDiscountAtStart: data.isDiscountAtStart !== undefined ? !!data.isDiscountAtStart : true,
+      membershipServices: data.membershipServices || "",
+      contractAcceptedAt: Number(data.contractAcceptedAt || 0),
+      createdAt: Number(data.createdAt || data.account_since_date || data.contractAcceptedAt || 0),
       memberSince: formatMemberSince(data.contractAcceptedAt || data.account_since_date || data.createdAt),
       ownTrainingPlans: Array.isArray(data.ownTrainingPlans) ? data.ownTrainingPlans.map(String) : [],
       savedTrainingPlans: Array.isArray(data.savedTrainingPlans) ? data.savedTrainingPlans.map(String) : [],
@@ -208,11 +261,268 @@
       friendCount: data.friendCount || 0,
       checkInsTotal: data.checkInsTotal || 0,
       bitme: data.bitMeConfig && typeof data.bitMeConfig === "object"
-        ? Object.assign({ skin: "#f1c27d", shirt: "#e11", crown: true }, data.bitMeConfig)
-        : { skin: "#f1c27d", shirt: "#e11", crown: true },
+        ? Object.assign({
+            selectedStandardModel: "m1",
+            isPersonalized: false,
+            skinColor: 0xFFFFDBAC,
+            hairColor: 0xFF4E342E,
+            skin: "#ffdbac",
+            shirt: "#e11",
+            crown: false
+          }, data.bitMeConfig)
+        : {
+            selectedStandardModel: "m1",
+            isPersonalized: false,
+            skinColor: 0xFFFFDBAC,
+            hairColor: 0xFF4E342E,
+            skin: "#ffdbac",
+            shirt: "#e11",
+            crown: false
+          },
       isStayLoggedIn: true,
       isCloud: true
     };
+  }
+
+  function mapMembershipDoc(docId, data) {
+    if (!data) return null;
+    const name = data.membershipTier || data.name || docId;
+    return {
+      id: docId,
+      name: String(name),
+      price: Number(data.membershipPrice != null ? data.membershipPrice : (data.price || 0)),
+      minDuration: Number(data.contractDurationMonths != null ? data.contractDurationMonths : (data.minDuration || 0)),
+      starterPackagePrice: Number(data.starterPackagePrice || 0),
+      discountedMonthsCount: Number(data.discountedMonthsCount || 0),
+      discountedPrice: Number(data.discountedPrice || 0),
+      isDiscountAtStart: data.isDiscountAtStart !== undefined ? !!data.isDiscountAtStart : true,
+      promotionName: data.promotionName || null,
+      services: String(data.Service || data.services || "• Inklusive Training\n• Cloud-Synchronisiert"),
+      validFrom: data.validFrom || "01.01.2024",
+      validUntil: data.validUntil || null,
+      orderIndex: Number(data.orderIndex || 0),
+      isActive: data.isActive !== false
+    };
+  }
+
+  // ---- Pure-JS PDF Generator (1:1 zu FitnessKindV6 ContractGenerator.kt) ----
+  function encodeWinAnsiPdfLiteral(text) {
+    const str = String(text == null ? "" : text);
+    const bytes = [0x28]; // '('
+    const winAnsiMap = {
+      0x20AC: 0x80, // €
+      0x201A: 0x82,
+      0x201E: 0x84,
+      0x2026: 0x85,
+      0x2022: 0x95, // •
+      0x2013: 0x96, // –
+      0x2014: 0x97, // —
+      0x2018: 0x91,
+      0x2019: 0x92,
+      0x201C: 0x93,
+      0x201D: 0x94
+    };
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      let b;
+      if (code >= 0x20 && code <= 0xFF) {
+        b = code;
+      } else if (winAnsiMap[code] != null) {
+        b = winAnsiMap[code];
+      } else {
+        b = 0x3F; // '?'
+      }
+      if (b === 0x28 || b === 0x29 || b === 0x5C) { // (, ), \
+        bytes.push(0x5C);
+      }
+      bytes.push(b);
+    }
+    bytes.push(0x29); // ')'
+    return bytes;
+  }
+
+  function asciiBytes(str) {
+    const out = [];
+    for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0xFF);
+    return out;
+  }
+
+  function formatEuroDe(val) {
+    return Number(val || 0).toFixed(2).replace(".", ",") + "€";
+  }
+
+  function generateMembershipContractPdfBlob(profile) {
+    const pageH = 842;
+    const margin = 50;
+    const lineSpacing = 20;
+    let y = 50;
+    const streamBytes = [];
+
+    function pushAscii(s) {
+      for (let i = 0; i < s.length; i++) streamBytes.push(s.charCodeAt(i) & 0xFF);
+    }
+    function drawText(text, x, topY, fontRef, size) {
+      const pdfY = Math.max(30, pageH - topY);
+      pushAscii("BT /" + fontRef + " " + size + " Tf 1 0 0 1 " + x.toFixed(1) + " " + pdfY.toFixed(1) + " Tm ");
+      const lit = encodeWinAnsiPdfLiteral(text);
+      for (let i = 0; i < lit.length; i++) streamBytes.push(lit[i]);
+      pushAscii(" Tj ET\n");
+    }
+
+    // Title
+    drawText("MITGLIEDSCHAFTSVERTRAG", margin, y, "F2", 18);
+    y += 40;
+
+    // Contract Partner
+    drawText("FitnessKing GmbH & Co. KG", margin, y, "F2", 14);
+    y += lineSpacing;
+    drawText("Musterstraße 123, 12345 Musterstadt", margin, y, "F2", 14);
+    y += 40;
+
+    // Member Data
+    drawText("MITGLIEDSDATEN:", margin, y, "F2", 14);
+    y += lineSpacing;
+    drawText("Name: " + (profile.firstName || "") + " " + (profile.lastName || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("Geburtsdatum: " + (profile.birthDate || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("Anschrift: " + (profile.street || "") + " " + (profile.houseNumber || "") + ", " + (profile.zipCode || "") + " " + (profile.city || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("E-Mail: " + (profile.email || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("Telefon: " + (profile.phoneMobile || ""), margin, y, "F1", 12);
+    y += 40;
+
+    // Guardian if minor
+    if (profile.isMinor) {
+      drawText("ERZIEHUNGSBERECHTIGTER:", margin, y, "F2", 12);
+      y += lineSpacing;
+      drawText("Name: " + (profile.guardianFirstName || "") + " " + (profile.guardianLastName || ""), margin, y, "F1", 12);
+      y += 40;
+    }
+
+    // Membership Details
+    drawText("TARIFDETAILS:", margin, y, "F2", 12);
+    y += lineSpacing;
+    drawText("Gewählter Tarif: " + (profile.membershipTier || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+
+    if (profile.membershipServices && String(profile.membershipServices).trim()) {
+      drawText("Inklusive Leistungen:", margin, y, "F1", 12);
+      y += lineSpacing;
+      String(profile.membershipServices).split("\n").forEach(service => {
+        const s = service.trim();
+        if (s) {
+          drawText(s, margin + 10, y, "F1", 10);
+          y += 15;
+        }
+      });
+      y += 5;
+    }
+
+    const duration = profile.contractDurationMonths;
+    if (duration != null && Number(duration) > 0) {
+      drawText("Mindestvertragslaufzeit: " + duration + " Monate", margin, y, "F1", 12);
+    } else {
+      drawText("Mindestvertragslaufzeit: Keine (monatlich kündbar)", margin, y, "F1", 12);
+    }
+    y += lineSpacing;
+
+    if (Number(profile.starterPackagePrice || 0) > 0) {
+      drawText("Starterpaket (einmalig): " + formatEuroDe(profile.starterPackagePrice), margin, y, "F1", 12);
+      y += lineSpacing;
+    }
+
+    if (Number(profile.discountedMonthsCount || 0) > 0) {
+      const timing = profile.isDiscountAtStart ? "die ersten" : "ab dem";
+      drawText("Aktionspreis (" + timing + " " + profile.discountedMonthsCount + " Mon.): " + formatEuroDe(profile.discountedPrice), margin, y, "F1", 12);
+      y += lineSpacing;
+      drawText("Regulärer Preis danach: " + formatEuroDe(profile.membershipPrice), margin, y, "F1", 12);
+    } else {
+      drawText("Monatlicher Beitrag: " + formatEuroDe(profile.membershipPrice), margin, y, "F1", 12);
+    }
+    y += 40;
+
+    // Payment
+    drawText("BANKVERBINDUNG (SEPA-Lastschrift):", margin, y, "F2", 12);
+    y += lineSpacing;
+    drawText("Kontoinhaber: " + (profile.accountHolder || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("IBAN: " + (profile.iban || ""), margin, y, "F1", 12);
+    y += lineSpacing;
+    drawText("BIC: " + (profile.bic || ""), margin, y, "F1", 12);
+    y += 50;
+
+    // Agreement Text (word-wrapped ~88 chars per line at 10pt Helvetica)
+    const agreement = "Mit Abschluss dieses Vertrages erkennt das Mitglied die AGB und die Hausordnung an. " +
+      "Der Beitrag wird monatlich im Voraus per Lastschrift eingezogen. " +
+      "Die Kündigungsfrist richtet sich nach dem gewählten Tarif.";
+    const words = agreement.split(" ");
+    let line = "";
+    words.forEach(w => {
+      if ((line + " " + w).trim().length <= 86) {
+        line = (line ? line + " " : "") + w;
+      } else {
+        drawText(line, margin, y, "F1", 10);
+        y += 15;
+        line = w;
+      }
+    });
+    if (line) {
+      drawText(line, margin, y, "F1", 10);
+      y += 35;
+    }
+
+    // Date and Signature
+    const acceptedDate = new Date(profile.contractAcceptedAt || Date.now());
+    const pad = n => String(n).padStart(2, "0");
+    const dateStr = pad(acceptedDate.getDate()) + "." + pad(acceptedDate.getMonth() + 1) + "." + acceptedDate.getFullYear() +
+      " " + pad(acceptedDate.getHours()) + ":" + pad(acceptedDate.getMinutes());
+    drawText("Akzeptiert am: " + dateStr, margin, y, "F1", 12);
+    y += 35;
+
+    drawText("Dieses Dokument wurde digital erstellt und ist ohne Unterschrift gültig.", margin, y, "F3", 12);
+
+    // Assemble PDF objects with exact byte offsets
+    const chunks = [];
+    let offset = 0;
+    const xrefOffsets = [0];
+
+    function appendBytes(arr) {
+      chunks.push(new Uint8Array(arr));
+      offset += arr.length;
+    }
+    function appendStr(s) {
+      appendBytes(asciiBytes(s));
+    }
+    function addObj(num, contentBuilder) {
+      xrefOffsets[num] = offset;
+      appendStr(num + " 0 obj\n");
+      contentBuilder();
+      appendStr("\nendobj\n");
+    }
+
+    appendStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    addObj(1, () => appendStr("<< /Type /Catalog /Pages 2 0 R >>"));
+    addObj(2, () => appendStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+    addObj(3, () => appendStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>"));
+    addObj(4, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+    addObj(5, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
+    addObj(6, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"));
+    addObj(7, () => {
+      appendStr("<< /Length " + streamBytes.length + " >>\nstream\n");
+      appendBytes(streamBytes);
+      appendStr("endstream");
+    });
+
+    const xrefStart = offset;
+    appendStr("xref\n0 8\n0000000000 65535 f \n");
+    for (let i = 1; i <= 7; i++) {
+      appendStr(String(xrefOffsets[i]).padStart(10, "0") + " 00000 n \n");
+    }
+    appendStr("trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n" + xrefStart + "\n%%EOF");
+
+    return new Blob(chunks, { type: "application/pdf" });
   }
 
   // ---- Parsing & Serialization für FitnessKindV6 exercisesJson ----
@@ -253,10 +563,11 @@
       let settings = "";
       const setMatch = rest.match(/\[([^\]]*)\]/);
       if (setMatch) {
-        settings = setMatch[1].trim();
+        settings = setMatch[1].trim().replace(/\|/g, " | ").replace(/:\s*/g, ": ");
         rest = rest.replace(setMatch[0], "").trim();
       }
 
+      const rawStats = rest;
       let sets = "3", reps = "12", weight = "0";
       const srMatch = rest.match(/(\d+)\s*[x×]\s*([^\s-]+)/i);
       if (srMatch) {
@@ -269,7 +580,7 @@
       const wMatch = rest.match(/-\s*([\d.,]+)\s*kg/i) || rest.match(/([\d.,]+)\s*kg/i);
       if (wMatch) weight = wMatch[1].replace(",", ".");
 
-      return { name, sets, reps, weight, settings, note };
+      return { name, stats: rawStats, sets, reps, weight, settings, note };
     });
   }
 
@@ -286,31 +597,57 @@
     }).join(";");
   }
 
+  function arrayContainsPlanId(arr, id, docId) {
+    if (!Array.isArray(arr) || !arr.length) return false;
+    const idStr = String(id || "").trim();
+    const docStr = String(docId || "").trim();
+    return arr.some(v => {
+      const s = String(v == null ? "" : v).trim();
+      return (idStr && s === idStr) || (docStr && s === docStr);
+    });
+  }
+
   function mapTrainingPlan(docId, data, currentUser) {
-    const id = String(data.id !== undefined && data.id !== null ? data.id : docId);
+    const id = String(data.id !== undefined && data.id !== null && String(data.id).trim() !== "" ? data.id : docId);
     const exercises = parseExercisesJson(data.exercisesJson || data.exercises);
-    const warmup = Number(data.warmupMinutes || 5);
-    const cooldown = Number(data.cooldownMinutes || 5);
+    const warmup = (data.warmupMinutes !== undefined && data.warmupMinutes !== null) ? Number(data.warmupMinutes) : 5;
+    const cooldown = (data.cooldownMinutes !== undefined && data.cooldownMinutes !== null) ? Number(data.cooldownMinutes) : 5;
     const estDuration = Math.max(15, exercises.length * 8 + warmup + cooldown);
     const uid = currentUser ? currentUser.uid : "";
     const mySaveName = currentUser ? (currentUser.save_username || "").toLowerCase() : "";
     const isMine = !!(uid && (
       data.creatorUid === uid ||
-      (currentUser && Array.isArray(currentUser.ownTrainingPlans) && currentUser.ownTrainingPlans.includes(id)) ||
-      (data.creatorName && mySaveName && data.creatorName.toLowerCase() === mySaveName)
+      (currentUser && arrayContainsPlanId(currentUser.ownTrainingPlans, id, docId)) ||
+      (data.creatorName && mySaveName && String(data.creatorName).toLowerCase() === mySaveName)
     ));
     const isSaved = !!(currentUser && (
-      (Array.isArray(currentUser.savedTrainingPlans) && currentUser.savedTrainingPlans.includes(id)) ||
-      (Array.isArray(currentUser.subscribedTrainingPlans) && currentUser.subscribedTrainingPlans.includes(id))
+      arrayContainsPlanId(currentUser.savedTrainingPlans, id, docId) ||
+      arrayContainsPlanId(currentUser.subscribedTrainingPlans, id, docId)
     ));
+    let musclesStr = "";
+    if (Array.isArray(data.muscles)) {
+      musclesStr = data.muscles.map(m => String(m || "").trim()).filter(Boolean).join(", ");
+    } else if (data.musclesJson !== undefined && data.musclesJson !== null) {
+      musclesStr = String(data.musclesJson).trim();
+    } else if (typeof data.muscles === "string") {
+      musclesStr = data.muscles.trim();
+    }
     return {
       id: id,
-      docId: docId,
+      docId: String(docId),
       name: data.name || "Trainingsplan",
       group: data.category || data.group || "Ganzkörper",
       description: data.description || "",
       creatorName: data.creatorName || "FitnessKind",
       creatorUid: data.creatorUid || "",
+      creatorAvatarUrl: data.creatorAvatarUrl || "",
+      publishDate: data.publishDate || formatMemberSince(data.lastUpdated || data.createdAt || Date.now()),
+      warmupMinutes: isNaN(warmup) ? 5 : warmup,
+      cooldownMinutes: isNaN(cooldown) ? 5 : cooldown,
+      restBasicSeconds: (data.restBasicSeconds !== undefined && data.restBasicSeconds !== null) ? Number(data.restBasicSeconds) : 120,
+      restIsoSeconds: (data.restIsoSeconds !== undefined && data.restIsoSeconds !== null) ? Number(data.restIsoSeconds) : 60,
+      originalJson: data.originalJson || "",
+      musclesJson: musclesStr,
       duration: Number(data.duration) || estDuration,
       exercises: exercises,
       exercisesJson: data.exercisesJson || serializeExercisesJson(exercises),
@@ -318,6 +655,34 @@
       isSaved: isSaved,
       isCloud: true
     };
+  }
+
+  async function resolveUserDocRef(userOrUid) {
+    if (!db || !userOrUid) return null;
+    if (typeof userOrUid === "object") {
+      const explicitDocId = userOrUid.docId || userOrUid.uid;
+      if (!explicitDocId) return null;
+      const directRef = db.collection("users").doc(String(explicitDocId));
+      if (userOrUid.docId) return directRef;
+      try {
+        const snap = await directRef.get();
+        if (snap.exists) return directRef;
+        if (userOrUid.uid) {
+          const q = await db.collection("users").where("uid", "==", userOrUid.uid).limit(1).get();
+          if (!q.empty) return q.docs[0].ref;
+        }
+      } catch (_) {}
+      return directRef;
+    }
+    const uidStr = String(userOrUid);
+    const directRef = db.collection("users").doc(uidStr);
+    try {
+      const snap = await directRef.get();
+      if (snap.exists) return directRef;
+      const q = await db.collection("users").where("uid", "==", uidStr).limit(1).get();
+      if (!q.empty) return q.docs[0].ref;
+    } catch (_) {}
+    return directRef;
   }
 
   function sortedPairId(uidA, uidB) {
@@ -400,45 +765,1060 @@
     // ---- AUTH & USER PROFILE ----
     async loginUser(rawUsername, rawPassword) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
-      const normalized = rawUsername.replace(/\s+/g, "").toLowerCase();
-      const hashed = await hashPassword(rawPassword);
+      const rawUserTrim = String(rawUsername || "").trim();
+      const normalized = rawUserTrim.replace(/\s+/g, "").toLowerCase();
+      const pwRaw = String(rawPassword == null ? "" : rawPassword);
+      const pwTrim = pwRaw.trim();
+      const hashedRaw = (await hashPassword(pwRaw)).toLowerCase();
+      const hashedTrim = pwTrim !== pwRaw ? (await hashPassword(pwTrim)).toLowerCase() : hashedRaw;
 
-      let snap = await db.collection("users").where("save_username", "==", normalized).limit(1).get();
-      if (snap.empty) {
-        snap = await db.collection("users").where("view_username", "==", rawUsername.trim()).limit(1).get();
+      const candidateDocs = [];
+      const seenIds = new Set();
+      const addDocs = (snap) => {
+        if (!snap || snap.empty) return;
+        snap.docs.forEach(d => {
+          if (!seenIds.has(d.id)) {
+            seenIds.add(d.id);
+            candidateDocs.push(d);
+          }
+        });
+      };
+
+      addDocs(await db.collection("users").where("save_username", "==", normalized).limit(10).get());
+      if (candidateDocs.length === 0) {
+        addDocs(await db.collection("users").where("view_username", "==", rawUserTrim).limit(10).get());
       }
-      if (snap.empty) return { ok: false, reason: "not_found" };
+      if (candidateDocs.length === 0) return { ok: false, reason: "not_found" };
 
-      const doc = snap.docs[0];
-      const data = doc.data();
-      const storedPw = String(data.password || "");
-      const pwMatches = storedPw === hashed || storedPw === rawPassword;
-      if (!pwMatches) return { ok: false, reason: "wrong_password" };
+      let matchedDoc = null;
+      for (const doc of candidateDocs) {
+        const data = doc.data() || {};
+        const storedPw = String(data.password || "").trim();
+        const storedLower = storedPw.toLowerCase();
+        const pwMatches =
+          (storedPw.length > 0 && (
+            storedLower === hashedRaw ||
+            storedLower === hashedTrim ||
+            storedPw === pwRaw ||
+            storedPw === pwTrim
+          ));
+        if (pwMatches) {
+          matchedDoc = doc;
+          break;
+        }
+      }
+      if (!matchedDoc) return { ok: false, reason: "wrong_password" };
 
-      const mapped = mapFirestoreUser(doc.id, data);
+      const mapped = mapFirestoreUser(matchedDoc.id, matchedDoc.data());
       try {
-        await db.collection("users").doc(doc.id).update({ isOnline: true });
+        await db.collection("users").doc(matchedDoc.id).update({ isOnline: true });
       } catch (_) {}
       return { ok: true, user: mapped };
     },
 
-    async refreshUser(uid) {
-      if (!init() || !uid) return null;
-      try {
-        let doc = await db.collection("users").doc(uid).get();
-        if (!doc.exists) {
-          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
-          if (!q.empty) doc = q.docs[0];
+    // ---- WEBTOOL-EXKLUSIVE ADMIN-KONTEN (betrifft ausschließlich das WebTool, nie WebApp/Android) ----
+    async hasWebToolAdmin() {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const snap = await db.collection("webtool_admins").limit(1).get();
+      return !snap.empty;
+    },
+
+    async createWebToolAdmin(payload) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const firstName = String((payload && payload.firstName) || "").trim();
+      const lastName = String((payload && payload.lastName) || "").trim();
+      const email = String((payload && payload.email) || "").trim();
+      const phone = String((payload && payload.phone) || "").trim();
+      const viewUsername = String((payload && payload.username) || "").trim();
+      const rawPassword = String((payload && payload.password) == null ? "" : payload.password);
+
+      if (!firstName || !lastName || !email || !phone || !viewUsername || !rawPassword) {
+        return { ok: false, reason: "missing_fields" };
+      }
+
+      const saveUsername = viewUsername.replace(/\s+/g, "").toLowerCase();
+      const dupSnap = await db.collection("webtool_admins").where("save_username", "==", saveUsername).limit(1).get();
+      if (!dupSnap.empty) {
+        return { ok: false, reason: "username_taken" };
+      }
+
+      const hashedPassword = (await hashPassword(rawPassword)).toLowerCase();
+      const uid = "WT-ADMIN-" + Date.now();
+      const docData = {
+        uid,
+        view_username: viewUsername,
+        save_username: saveUsername,
+        password: hashedPassword,
+        firstName,
+        lastName,
+        email,
+        phone,
+        role: "studio_admin",
+        isAdmin: true,
+        isWebToolAdmin: true,
+        verified: false,
+        profilePicUrl: "default",
+        createdByInitialUid: String((payload && payload.createdByInitialUid) || ""),
+        createdByInitialUser: String((payload && payload.createdByInitialUser) || ""),
+        createdAt: Date.now()
+      };
+
+      const docRef = await db.collection("webtool_admins").add(docData);
+      return {
+        ok: true,
+        admin: Object.assign({ docId: docRef.id }, docData, { password: "" })
+      };
+    },
+
+    async loginWebToolAdmin(rawUsername, rawPassword) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const rawUserTrim = String(rawUsername || "").trim();
+      const normalized = rawUserTrim.replace(/\s+/g, "").toLowerCase();
+      const pwRaw = String(rawPassword == null ? "" : rawPassword);
+      const pwTrim = pwRaw.trim();
+      const hashedRaw = (await hashPassword(pwRaw)).toLowerCase();
+      const hashedTrim = pwTrim !== pwRaw ? (await hashPassword(pwTrim)).toLowerCase() : hashedRaw;
+
+      const candidateDocs = [];
+      const seenIds = new Set();
+      const addDocs = (snap) => {
+        if (!snap || snap.empty) return;
+        snap.docs.forEach(d => {
+          if (!seenIds.has(d.id)) {
+            seenIds.add(d.id);
+            candidateDocs.push(d);
+          }
+        });
+      };
+
+      addDocs(await db.collection("webtool_admins").where("save_username", "==", normalized).limit(10).get());
+      if (candidateDocs.length === 0) {
+        addDocs(await db.collection("webtool_admins").where("view_username", "==", rawUserTrim).limit(10).get());
+      }
+      if (candidateDocs.length === 0) {
+        addDocs(await db.collection("webtool_admins").where("email", "==", rawUserTrim).limit(10).get());
+      }
+      if (candidateDocs.length === 0) return { ok: false, reason: "not_found" };
+
+      let matchedDoc = null;
+      for (const doc of candidateDocs) {
+        const data = doc.data() || {};
+        const storedPw = String(data.password || "").trim();
+        const storedLower = storedPw.toLowerCase();
+        const pwMatches =
+          storedPw.length > 0 && (
+            storedLower === hashedRaw ||
+            storedLower === hashedTrim ||
+            storedPw === pwRaw ||
+            storedPw === pwTrim
+          );
+        if (pwMatches) {
+          matchedDoc = doc;
+          break;
         }
-        return doc.exists ? mapFirestoreUser(doc.id, doc.data()) : null;
+      }
+      if (!matchedDoc) return { ok: false, reason: "wrong_password" };
+
+      const d = matchedDoc.data() || {};
+      try {
+        await db.collection("webtool_admins").doc(matchedDoc.id).update({ lastLoginAt: Date.now() });
+      } catch (_) {}
+
+      return {
+        ok: true,
+        user: {
+          docId: matchedDoc.id,
+          uid: d.uid || matchedDoc.id,
+          view_username: d.view_username || d.email || "Admin",
+          save_username: d.save_username || "",
+          firstName: d.firstName || "",
+          lastName: d.lastName || "",
+          email: d.email || "",
+          phone: d.phone || "",
+          role: d.role || "studio_admin",
+          isAdmin: true,
+          isWebToolAdmin: true,
+          verified: !!d.verified,
+          profilePicUrl: d.profilePicUrl || "default"
+        }
+      };
+    },
+
+    // ---- WEBSEITE KONFIGURATION (gesteuert über WebTool FK) ----
+    async getWebseiteConfig() {
+      if (!init()) return null;
+      try {
+        const doc = await db.collection("webtool_config").doc("webseite").get();
+        return doc.exists ? (doc.data() || null) : null;
       } catch (_) {
         return null;
       }
     },
 
-    subscribeCurrentUser(uid, onChange) {
-      if (!init() || !uid) return () => {};
-      const unsub = db.collection("users").doc(uid).onSnapshot(
+    async saveWebseiteConfig(config) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        pricingBannerUrl: String((config && config.pricingBannerUrl) || ""),
+        footerCategories: Array.isArray(config && config.footerCategories) ? config.footerCategories : [],
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("webseite").set(payload, { merge: true });
+      return payload;
+    },
+
+    async getWebsiteBuilderProject() {
+      if (!init()) return null;
+      try {
+        const doc = await db.collection("webtool_config").doc("webseite_builder").get();
+        return doc.exists ? (doc.data() || null) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    async saveWebsiteBuilderProject(project) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        version: Number((project && project.version) || 1),
+        savedAt: Number((project && project.savedAt) || Date.now()),
+        note: String((project && project.note) || ""),
+        current: (project && project.current) || null,
+        history: Array.isArray(project && project.history) ? project.history.slice(-15) : []
+      };
+      await db.collection("webtool_config").doc("webseite_builder").set(payload, { merge: true });
+      return payload;
+    },
+
+    async getLiveWebseiteProject() {
+      if (!init()) return null;
+      try {
+        const doc = await db.collection("webtool_config").doc("webseite_live").get();
+        return doc.exists ? (doc.data() || null) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    async saveLiveWebseiteProject(project) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        version: Number((project && project.version) || 1),
+        savedAt: Number((project && project.savedAt) || Date.now()),
+        note: String((project && project.note) || ""),
+        current: (project && project.current) || null,
+        history: Array.isArray(project && project.history) ? project.history.slice(-15) : []
+      };
+      await db.collection("webtool_config").doc("webseite_live").set(payload, { merge: true });
+      return payload;
+    },
+
+    // ---- KI-AGENT GELERNTE BEARBEITUNGSFUNKTIONEN ----
+    async getAgentLearnedTools() {
+      if (!init()) return [];
+      try {
+        const doc = await db.collection("webtool_config").doc("webseite_agent_tools").get();
+        if (!doc.exists) return [];
+        const d = doc.data() || {};
+        return Array.isArray(d.tools) ? d.tools : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveAgentLearnedTools(tools) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        tools: Array.isArray(tools) ? tools : [],
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("webseite_agent_tools").set(payload, { merge: true });
+      return payload;
+    },
+
+    // ---- WEBSEITE VERÖFFENTLICHUNGS- & ZEITPLANER ----
+    async getWebseiteSchedules() {
+      if (!init()) return [];
+      try {
+        const doc = await db.collection("webtool_config").doc("webseite_schedules").get();
+        if (!doc.exists) return [];
+        const d = doc.data() || {};
+        return Array.isArray(d.plans) ? d.plans : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveWebseiteSchedules(plans) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const payload = {
+        plans: Array.isArray(plans) ? plans : [],
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("webseite_schedules").set(payload, { merge: true });
+      return payload;
+    },
+
+    // =========================================================================
+    // CLOUD-MEDIEN-SPEICHER FÜR GROSSE GIFS & HD-BANNER (Firebase Storage + Firestore-Chunks Fallback)
+    // Kein 550-KB- oder 1-MB-Limit mehr – GIF-Animation bleibt zu 100 % erhalten!
+    // =========================================================================
+    _mediaRamCache: {},
+
+    _openMediaCacheDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === "undefined") return reject(new Error("no_idb"));
+        const req = indexedDB.open("fk_cloud_media_cache_v1", 1);
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains("blobs")) d.createObjectStore("blobs");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async _readIdbMedia(key) {
+      try {
+        const d = await this._openMediaCacheDb();
+        return await new Promise(res => {
+          const tx = d.transaction("blobs", "readonly");
+          const r = tx.objectStore("blobs").get(key);
+          r.onsuccess = () => res(typeof r.result === "string" ? r.result : "");
+          r.onerror = () => res("");
+        });
+      } catch (_) { return ""; }
+    },
+
+    async _writeIdbMedia(key, val) {
+      try {
+        const d = await this._openMediaCacheDb();
+        await new Promise(res => {
+          const tx = d.transaction("blobs", "readwrite");
+          tx.objectStore("blobs").put(val, key);
+          tx.oncomplete = () => res();
+          tx.onerror = () => res();
+        });
+      } catch (_) {}
+    },
+
+    _fileToDataUrl(fileOrBlob) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+        r.onload = () => resolve(String(r.result || ""));
+        r.readAsDataURL(fileOrBlob);
+      });
+    },
+
+    _dataUrlToBlob(dataUrl) {
+      const m = String(dataUrl || "").match(/^data:([^;]+);base64,(.+)$/);
+      if (!m) return null;
+      const mime = m[1];
+      const bin = atob(m[2]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    },
+
+    async uploadBannerMedia(fileOrDataUrl, folder) {
+      const dir = String(folder || "app").replace(/[^a-z0-9_-]/gi, "");
+      let blob = null;
+      let dataUrl = "";
+      let fileName = "banner_" + Date.now();
+      let mimeType = "image/gif";
+
+      if (typeof fileOrDataUrl === "string") {
+        const s = fileOrDataUrl.trim();
+        if (!s || /^https?:\/\//i.test(s) || s.startsWith("fkblob://")) {
+          return { url: s, previewUrl: s, via: "direct" };
+        }
+        dataUrl = s;
+        blob = this._dataUrlToBlob(s);
+        if (blob && blob.type) mimeType = blob.type;
+        const ext = /gif/i.test(mimeType) ? "gif" : (/png/i.test(mimeType) ? "png" : (/webp/i.test(mimeType) ? "webp" : "jpg"));
+        fileName += "." + ext;
+      } else if (fileOrDataUrl && typeof fileOrDataUrl === "object") {
+        blob = fileOrDataUrl;
+        mimeType = blob.type || (/\.gif$/i.test(blob.name || "") ? "image/gif" : "image/jpeg");
+        const safeBase = String(blob.name || "banner.gif").replace(/[^a-zA-Z0-9._-]/g, "_").slice(-48);
+        fileName = Date.now() + "_" + safeBase;
+        dataUrl = await this._fileToDataUrl(blob);
+      } else {
+        return { url: "", previewUrl: "", via: "empty" };
+      }
+
+      if (blob && blob.size > 25 * 1024 * 1024) {
+        throw new Error("Datei ist größer als 25 MB. Bitte eine Datei unter 25 MB verwenden.");
+      }
+
+      // 1. Primär: Firebase Storage (echte HTTPS-URL für Android Glide, WebApp & Webseite – unbegrenzt für GIFs!)
+      if (init() && storage && blob) {
+        try {
+          const ref = storage.ref().child("banners/" + dir + "/" + fileName);
+          const putPromise = ref.put(blob, { contentType: mimeType }).then(() => ref.getDownloadURL());
+          const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error("storage_timeout")), 12000));
+          const downloadUrl = await Promise.race([putPromise, timeoutPromise]);
+          if (downloadUrl) {
+            return { url: downloadUrl, previewUrl: downloadUrl, via: "firebase_storage" };
+          }
+        } catch (err) {
+          console.warn("Firebase Storage banner upload fallback -> Firestore Chunks:", err && err.message ? err.message : err);
+        }
+      }
+
+      // 2. Kleine Dateien (< 620 KB Base64) direkt als Data-URL
+      if (dataUrl.length <= 620000) {
+        return { url: dataUrl, previewUrl: dataUrl, via: "inline_data" };
+      }
+
+      const dataSig = dataUrl.length + ":" + dataUrl.slice(0, 64) + ":" + dataUrl.slice(-32);
+      if (this._mediaSigCache && this._mediaSigCache[dataSig]) {
+        const cachedRef = this._mediaSigCache[dataSig];
+        return { url: cachedRef, previewUrl: dataUrl, via: cachedRef.startsWith("https://") ? "firebase_storage" : "firestore_chunks" };
+      }
+      this._mediaSigCache = this._mediaSigCache || {};
+
+      // 3. Fallback für große GIFs (wenn Firebase Storage lokal/CORS/Rules blockiert):
+      //    Sauber in 420-KB-Chunks in Firestore (media_blobs/{id}/chunks/{i}) + IndexedDB-Cache speichern!
+      const blobId = dir + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+      const refStr = "fkblob://" + blobId;
+      this._mediaRamCache[refStr] = dataUrl;
+      this._mediaSigCache[dataSig] = refStr;
+      await this._writeIdbMedia(refStr, dataUrl);
+
+      if (init() && db) {
+        const CHUNK_SIZE = 420000;
+        const totalChunks = Math.ceil(dataUrl.length / CHUNK_SIZE);
+        await db.collection("media_blobs").doc(blobId).set({
+          id: blobId,
+          folder: dir,
+          mimeType: mimeType,
+          totalChunks: totalChunks,
+          totalLength: dataUrl.length,
+          createdAt: Date.now()
+        });
+        for (let i = 0; i < totalChunks; i++) {
+          const part = dataUrl.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          await db.collection("media_blobs").doc(blobId).collection("chunks").doc(String(i)).set({
+            index: i,
+            data: part
+          });
+        }
+      }
+      return { url: refStr, previewUrl: dataUrl, via: "firestore_chunks" };
+    },
+
+    async ensureCompactMediaUrl(rawUrl, folder) {
+      const s = String(rawUrl || "").trim();
+      if (!s || /^https?:\/\//i.test(s) || s.startsWith("fkblob://")) return s;
+      if (s.startsWith("data:") && s.length > 620000) {
+        const sig = s.length + ":" + s.slice(0, 64) + ":" + s.slice(-32);
+        if (this._mediaSigCache && this._mediaSigCache[sig]) return this._mediaSigCache[sig];
+        const res = await this.uploadBannerMedia(s, folder || "app");
+        if (res && res.url) {
+          this._mediaSigCache = this._mediaSigCache || {};
+          this._mediaSigCache[sig] = res.url;
+        }
+        return (res && res.url) || "";
+      }
+      return s;
+    },
+
+    async resolveMediaRef(rawUrl) {
+      const s = String(rawUrl || "").trim();
+      if (!s || !s.startsWith("fkblob://")) return s;
+      if (this._mediaRamCache[s]) return this._mediaRamCache[s];
+
+      const localCached = await this._readIdbMedia(s);
+      if (localCached) {
+        this._mediaRamCache[s] = localCached;
+        return localCached;
+      }
+
+      if (!init() || !db) return "";
+      try {
+        const blobId = s.slice("fkblob://".length);
+        const snap = await db.collection("media_blobs").doc(blobId).collection("chunks").get();
+        if (snap.empty) return "";
+        const parts = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          parts.push({ index: Number(d.index != null ? d.index : doc.id), data: String(d.data || "") });
+        });
+        parts.sort((a, b) => a.index - b.index);
+        const joined = parts.map(p => p.data).join("");
+        if (joined) {
+          this._mediaRamCache[s] = joined;
+          await this._writeIdbMedia(s, joined);
+        }
+        return joined;
+      } catch (err) {
+        console.warn("resolveMediaRef error:", err);
+        return "";
+      }
+    },
+
+    // =========================================================================
+    // ANDROID APP & WEBAPP INHALTS-STEUERUNG (FitnessKindV6 Firestore-Schema)
+    // =========================================================================
+
+    // 1. News & Home-Banner (Collection: "news" – entspricht NewsEntity.kt)
+    async getAppNews() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("news").get();
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push({
+            id: doc.id,
+            title: String(d.title || ""),
+            content: String(d.content || ""),
+            imageUrl: String(d.imageUrl || ""),
+            bannerCrop: d.bannerCrop || null,
+            theme: String(d.theme || "Gym"),
+            bgColor: String(d.bgColor || "#1A1A1A"),
+            startTime: Number(d.startTime || 0),
+            endTime: Number(d.endTime || 0),
+            isActive: d.isActive !== false,
+            createdAt: Number(d.createdAt || Date.now()),
+            updatedAt: Number(d.updatedAt || d.createdAt || Date.now())
+          });
+        });
+        for (const item of list) {
+          if (item.imageUrl && item.imageUrl.startsWith("fkblob://")) {
+            item.imageRef = item.imageUrl;
+            item.imageUrl = (await this.resolveMediaRef(item.imageUrl)) || item.imageUrl;
+          }
+        }
+        list.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    subscribeAppNews(onUpdate) {
+      if (!init()) return () => {};
+      const self = this;
+      const unsub = db.collection("news").onSnapshot(
+        async snap => {
+          const list = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            list.push({
+              id: doc.id,
+              title: String(d.title || ""),
+              content: String(d.content || ""),
+              imageUrl: String(d.imageUrl || ""),
+              bannerCrop: d.bannerCrop || null,
+              theme: String(d.theme || "Gym"),
+              bgColor: String(d.bgColor || "#1A1A1A"),
+              startTime: Number(d.startTime || 0),
+              endTime: Number(d.endTime || 0),
+              isActive: d.isActive !== false,
+              createdAt: Number(d.createdAt || Date.now())
+            });
+          });
+          for (const item of list) {
+            if (item.imageUrl && item.imageUrl.startsWith("fkblob://")) {
+              item.imageRef = item.imageUrl;
+              item.imageUrl = (await self.resolveMediaRef(item.imageUrl)) || item.imageUrl;
+            }
+          }
+          list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+          onUpdate(list);
+        },
+        () => {}
+      );
+      return trackUnsub(unsub);
+    },
+
+    async saveAppNews(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const id = String((item && item.id) || ("news_" + Date.now()));
+      const rawImg = String(item.imageUrl || "").trim();
+      const storedImg = await this.ensureCompactMediaUrl(rawImg, "news");
+      const payload = {
+        id: id,
+        title: String(item.title || "").trim(),
+        content: String(item.content || "").trim(),
+        imageUrl: storedImg,
+        bannerCrop: item.bannerCrop || null,
+        theme: String(item.theme || "Gym"),
+        bgColor: String(item.bgColor || "#1A1A1A"),
+        startTime: Number(item.startTime || 0),
+        endTime: Number(item.endTime || 0),
+        isActive: item.isActive !== false,
+        createdAt: Number(item.createdAt || Date.now()),
+        updatedAt: Date.now()
+      };
+      await db.collection("news").doc(id).set(payload, { merge: true });
+      const resolvedUrl = storedImg.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedImg)) || rawImg) : storedImg;
+      return Object.assign({}, payload, { imageUrl: resolvedUrl, imageRef: storedImg });
+    },
+
+    async deleteAppNews(id) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("news").doc(String(id)).delete();
+    },
+
+    // 2. Globale Dashboard-Inhalte & In-App-Banner (admin_config/global_dashboard & admin_config/app_content)
+    async getAppDashboardConfig() {
+      if (!init()) return null;
+      try {
+        const [dashDoc, contentDoc] = await Promise.all([
+          db.collection("admin_config").doc("global_dashboard").get(),
+          db.collection("admin_config").doc("app_content").get()
+        ]);
+        const d1 = dashDoc.exists ? (dashDoc.data() || {}) : {};
+        const d2 = contentDoc.exists ? (contentDoc.data() || {}) : {};
+        const merged = Object.assign({}, d1, d2);
+        if (merged.homeHeroBannerUrl && merged.homeHeroBannerUrl.startsWith("fkblob://")) {
+          merged.homeHeroBannerUrl = (await this.resolveMediaRef(merged.homeHeroBannerUrl)) || merged.homeHeroBannerUrl;
+        }
+        if (merged.trainingBannerUrl && merged.trainingBannerUrl.startsWith("fkblob://")) {
+          merged.trainingBannerUrl = (await this.resolveMediaRef(merged.trainingBannerUrl)) || merged.trainingBannerUrl;
+        }
+        return merged;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    subscribeAppDashboardConfig(onUpdate) {
+      if (!init()) return () => {};
+      const self = this;
+      const unsub = db.collection("admin_config").doc("global_dashboard").onSnapshot(
+        async doc => {
+          if (!doc.exists) return;
+          const d = Object.assign({}, doc.data() || {});
+          if (d.homeHeroBannerUrl && d.homeHeroBannerUrl.startsWith("fkblob://")) {
+            d.homeHeroBannerUrl = (await self.resolveMediaRef(d.homeHeroBannerUrl)) || d.homeHeroBannerUrl;
+          }
+          if (d.trainingBannerUrl && d.trainingBannerUrl.startsWith("fkblob://")) {
+            d.trainingBannerUrl = (await self.resolveMediaRef(d.trainingBannerUrl)) || d.trainingBannerUrl;
+          }
+          onUpdate(d);
+        },
+        () => {}
+      );
+      return trackUnsub(unsub);
+    },
+
+    async saveAppDashboardConfig(cfg) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const now = Date.now();
+      const storedHero = await this.ensureCompactMediaUrl(cfg.homeHeroBannerUrl || "", "dashboard");
+      const storedTr = await this.ensureCompactMediaUrl(cfg.trainingBannerUrl || "", "dashboard");
+      const dashPayload = {
+        tipOfTheDayTitle: String(cfg.tipOfTheDayTitle || "🔥 Tipp des Tages"),
+        tipOfTheDayContent: String(cfg.tipOfTheDayContent || ""),
+        tipOfTheDayBgColor: String(cfg.tipOfTheDayBgColor || "#2D1E05"),
+        rotatorIntervalSec: Math.max(3, Math.min(60, Number(cfg.rotatorIntervalSec || 8))),
+        welcomeSubtext: String(cfg.welcomeSubtext || ""),
+        homeHeroBannerUrl: storedHero,
+        homeHeroBannerCrop: cfg.homeHeroBannerCrop || null,
+        homeHeroBannerActive: !!cfg.homeHeroBannerActive,
+        trainingBannerUrl: storedTr,
+        trainingBannerText: String(cfg.trainingBannerText || ""),
+        trainingBannerActive: !!cfg.trainingBannerActive,
+        communityNoticeTitle: String(cfg.communityNoticeTitle || ""),
+        communityNoticeText: String(cfg.communityNoticeText || ""),
+        communityNoticeActive: !!cfg.communityNoticeActive,
+        voucherPromoTitle: String(cfg.voucherPromoTitle || ""),
+        voucherPromoCode: String(cfg.voucherPromoCode || ""),
+        voucherPromoDesc: String(cfg.voucherPromoDesc || ""),
+        voucherPromoActive: !!cfg.voucherPromoActive,
+        contentVersion: Number(cfg.contentVersion || 1),
+        lastPublishedNote: String(cfg.lastPublishedNote || ""),
+        updatedAt: now
+      };
+      await Promise.all([
+        db.collection("admin_config").doc("global_dashboard").set(dashPayload, { merge: true }),
+        db.collection("admin_config").doc("app_content").set(dashPayload, { merge: true })
+      ]);
+      const resHero = storedHero.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedHero)) || cfg.homeHeroBannerUrl || "") : storedHero;
+      const resTr = storedTr.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedTr)) || cfg.trainingBannerUrl || "") : storedTr;
+      return Object.assign({}, dashPayload, { homeHeroBannerUrl: resHero, trainingBannerUrl: resTr });
+    },
+
+    // 3. Kurse (Collection: "courses" – entspricht CourseEntity.kt)
+    async getAllCourses() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("courses").get();
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push({
+            id: doc.id,
+            title: String(d.title || d.name || ""),
+            instructor: String(d.instructor || d.trainer || ""),
+            date: String(d.date || ""),
+            time: String(d.time || ""),
+            duration: String(d.duration || "60 Min"),
+            description: String(d.description || ""),
+            studio: String(d.studio || d.studioName || "Alle Studios"),
+            bannerImageUrl: String(d.bannerImageUrl || ""),
+            bannerColor: String(d.bannerColor || "#4444FF"),
+            participants: Number(d.participants || 0),
+            maxParticipants: Number(d.maxParticipants || 20),
+            isActive: d.isActive !== false,
+            updatedAt: Number(d.updatedAt || d.createdAt || 0)
+          });
+        });
+        for (const item of list) {
+          if (item.bannerImageUrl && item.bannerImageUrl.startsWith("fkblob://")) {
+            item.bannerImageUrl = (await this.resolveMediaRef(item.bannerImageUrl)) || item.bannerImageUrl;
+          }
+        }
+        list.sort((a, b) => String(a.title).localeCompare(String(b.title), "de"));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveCourseAdmin(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const id = String((item && item.id) || ("co_" + Date.now()));
+      const rawBanner = String(item.bannerImageUrl || item.imageUrl || "").trim();
+      const storedBanner = await this.ensureCompactMediaUrl(rawBanner, "courses");
+      const payload = {
+        id: id,
+        title: String(item.title || "").trim(),
+        instructor: String(item.instructor || item.trainer || "").trim(),
+        trainer: String(item.instructor || item.trainer || "").trim(),
+        date: String(item.date || item.dayOfWeek || "").trim(),
+        time: String(item.time || "").trim(),
+        duration: String(item.duration || "60 Min").trim(),
+        description: String(item.description || "").trim(),
+        studio: String(item.studio || "Alle Studios").trim(),
+        bannerImageUrl: storedBanner,
+        bannerColor: String(item.bannerColor || "#4444FF"),
+        maxParticipants: Math.max(1, Number(item.maxParticipants || 20)),
+        isActive: item.isActive !== false,
+        updatedAt: Date.now()
+      };
+      await db.collection("courses").doc(id).set(payload, { merge: true });
+      const resBanner = storedBanner.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedBanner)) || rawBanner) : storedBanner;
+      return Object.assign({}, payload, { bannerImageUrl: resBanner });
+    },
+
+    async deleteCourseAdmin(id) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("courses").doc(String(id)).delete();
+    },
+
+    // 4. Wettkämpfe & Challenges (Collection: "challenges" – entspricht ChallengeEntity.kt)
+    async getAllChallenges() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("challenges").get();
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push({
+            id: doc.id,
+            title: String(d.title || d.name || ""),
+            description: String(d.description || d.info || ""),
+            category: String(d.category || "Wettkampf"),
+            date: String(d.date || ""),
+            duration: String(d.duration || ""),
+            difficulty: String(d.difficulty || "Mittel"),
+            studio: String(d.studio || d.studioName || "Alle Studios"),
+            bannerImageUrl: String(d.bannerImageUrl || ""),
+            bannerColor: String(d.bannerColor || "#FF4444"),
+            participants: Number(d.participants || 0),
+            isActive: d.isActive !== false,
+            updatedAt: Number(d.updatedAt || d.createdAt || 0)
+          });
+        });
+        for (const item of list) {
+          if (item.bannerImageUrl && item.bannerImageUrl.startsWith("fkblob://")) {
+            item.bannerImageUrl = (await this.resolveMediaRef(item.bannerImageUrl)) || item.bannerImageUrl;
+          }
+        }
+        list.sort((a, b) => String(a.title).localeCompare(String(b.title), "de"));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveChallengeAdmin(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const id = String((item && item.id) || ("ch_" + Date.now()));
+      const rawBanner = String(item.bannerImageUrl || item.imageUrl || "").trim();
+      const storedBanner = await this.ensureCompactMediaUrl(rawBanner, "challenges");
+      const payload = {
+        id: id,
+        title: String(item.title || "").trim(),
+        description: String(item.description || "").trim(),
+        info: String(item.description || "").trim(),
+        category: String(item.category || "Wettkampf").trim(),
+        date: String(item.date || "").trim(),
+        duration: String(item.duration || "").trim(),
+        difficulty: String(item.difficulty || "Mittel").trim(),
+        studio: String(item.studio || "Alle Studios").trim(),
+        bannerImageUrl: storedBanner,
+        bannerColor: String(item.bannerColor || "#FF4444"),
+        isActive: item.isActive !== false,
+        updatedAt: Date.now()
+      };
+      await db.collection("challenges").doc(id).set(payload, { merge: true });
+      const resBanner = storedBanner.startsWith("fkblob://") ? ((await this.resolveMediaRef(storedBanner)) || rawBanner) : storedBanner;
+      return Object.assign({}, payload, { bannerImageUrl: resBanner });
+    },
+
+    async deleteChallengeAdmin(id) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("challenges").doc(String(id)).delete();
+    },
+
+    // 5. Preise & Mitgliedschafts-Verträge (Collection: "memberships" – nutzt mapMembershipDoc für volle FitnessKindV6-Kompatibilität)
+    async getAllMembershipsAdmin() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("memberships").get();
+        const list = [];
+        snap.forEach(doc => {
+          const m = mapMembershipDoc(doc.id, doc.data());
+          if (m) {
+            list.push(Object.assign({ docId: doc.id }, m, {
+              validUntil: m.validUntil ? String(m.validUntil) : "",
+              promotionName: m.promotionName ? String(m.promotionName) : ""
+            }));
+          }
+        });
+        list.sort((a, b) => (a.orderIndex - b.orderIndex) || a.name.localeCompare(b.name, "de"));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveMembershipAdmin(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const cleanName = String(item.name || "").trim();
+      if (!cleanName) throw new Error("Vertragsname fehlt");
+      const docId = String(item.docId || cleanName).replace(/\//g, "_");
+      const priceNum = Number(item.price || 0);
+      const durNum = Math.max(1, Math.min(24, Number(item.minDuration || 12)));
+      const svcStr = String(item.services || "").trim();
+      const payload = {
+        name: cleanName,
+        membershipTier: cleanName,
+        price: priceNum,
+        membershipPrice: priceNum,
+        starterPackagePrice: Number(item.starterPackagePrice || 0),
+        discountedMonthsCount: Number(item.discountedMonthsCount || 0),
+        discountedPrice: Number(item.discountedPrice || 0),
+        isDiscountAtStart: item.isDiscountAtStart !== false,
+        minDuration: durNum,
+        contractDurationMonths: durNum,
+        services: svcStr,
+        Service: svcStr,
+        validFrom: String(item.validFrom || "").trim(),
+        validUntil: item.validUntil ? String(item.validUntil).trim() : null,
+        promotionName: item.promotionName ? String(item.promotionName).trim() : null,
+        orderIndex: Number(item.orderIndex || 0),
+        isActive: item.isActive !== false,
+        updatedAt: Date.now()
+      };
+      await db.collection("memberships").doc(docId).set(payload, { merge: true });
+      return Object.assign({ docId }, payload, {
+        validUntil: payload.validUntil || "",
+        promotionName: payload.promotionName || ""
+      });
+    },
+
+    async deleteMembershipAdmin(docId) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("memberships").doc(String(docId)).delete();
+    },
+
+    // 6. Studios & Live-Auslastung (Collection: "studios" – entspricht StudioEntity.kt)
+    async getAllStudiosAdmin() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("studios").get();
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push({
+            docId: doc.id,
+            name: String(d.name || doc.id),
+            address: String(d.address || ""),
+            phone: String(d.phone || ""),
+            occupancy: String(d.occupancy || d.status || "gut besucht"),
+            openingHours: String(d.openingHours || "Mo–So: 06:00 – 23:00"),
+            latitude: Number(d.latitude || 0),
+            longitude: Number(d.longitude || 0),
+            reviewUrl: String(d.reviewUrl || ""),
+            googleMapsUrl: String(d.googleMapsUrl || ""),
+            bannerImageUrl: String(d.bannerImageUrl || "")
+          });
+        });
+        list.sort((a, b) => a.name.localeCompare(b.name, "de"));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveStudioAdmin(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const cleanName = String(item.name || "").trim();
+      if (!cleanName) throw new Error("Studio-Name fehlt");
+      const docId = String(item.docId || cleanName).replace(/\//g, "_");
+      const payload = {
+        name: cleanName,
+        address: String(item.address || "").trim(),
+        phone: String(item.phone || "").trim(),
+        occupancy: String(item.occupancy || "gut besucht").trim(),
+        status: String(item.occupancy || "gut besucht").trim(),
+        openingHours: String(item.openingHours || "").trim(),
+        latitude: Number(item.latitude || 0),
+        longitude: Number(item.longitude || 0),
+        reviewUrl: String(item.reviewUrl || "").trim(),
+        googleMapsUrl: String(item.googleMapsUrl || "").trim(),
+        bannerImageUrl: String(item.bannerImageUrl || "").trim(),
+        lastUpdate: Date.now()
+      };
+      await db.collection("studios").doc(docId).set(payload, { merge: true });
+      return Object.assign({ docId }, payload);
+    },
+
+    async deleteStudioAdmin(docId) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("studios").doc(String(docId)).delete();
+    },
+
+    // 7. Offizielle Trainingspläne (Collection: "training_plans" – entspricht TrainingPlanEntity.kt)
+    async getAllTrainingPlansAdmin() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("training_plans").get();
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push({
+            docId: doc.id,
+            id: d.id != null ? d.id : doc.id,
+            name: String(d.name || d.title || "Trainingsplan"),
+            category: String(d.category || "Ganzkörper"),
+            description: String(d.description || ""),
+            creatorName: String(d.creatorName || "FitnessKind Studio"),
+            location: String(d.location || "Alle Studios"),
+            warmupMinutes: Number(d.warmupMinutes != null ? d.warmupMinutes : 5),
+            cooldownMinutes: Number(d.cooldownMinutes != null ? d.cooldownMinutes : 5),
+            restBasicSeconds: Number(d.restBasicSeconds != null ? d.restBasicSeconds : 120),
+            restIsoSeconds: Number(d.restIsoSeconds != null ? d.restIsoSeconds : 60),
+            exercisesJson: String(d.exercisesJson || "[]")
+          });
+        });
+        list.sort((a, b) => a.name.localeCompare(b.name, "de"));
+        return list;
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async saveTrainingPlanAdmin(item) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const name = String(item.name || "").trim();
+      if (!name) throw new Error("Planname fehlt");
+      const docId = String(item.docId || ("plan_" + Date.now()));
+      const payload = {
+        id: item.id || docId,
+        name: name,
+        category: String(item.category || "Ganzkörper").trim(),
+        description: String(item.description || "").trim(),
+        creatorName: String(item.creatorName || "FitnessKind Studio").trim(),
+        location: String(item.location || "Alle Studios").trim(),
+        warmupMinutes: Math.max(0, Number(item.warmupMinutes || 5)),
+        cooldownMinutes: Math.max(0, Number(item.cooldownMinutes || 5)),
+        restBasicSeconds: Math.max(15, Number(item.restBasicSeconds || 120)),
+        restIsoSeconds: Math.max(15, Number(item.restIsoSeconds || 60)),
+        exercisesJson: String(item.exercisesJson || "[]"),
+        isOfficial: true,
+        lastUpdated: Date.now()
+      };
+      await db.collection("training_plans").doc(docId).set(payload, { merge: true });
+      return Object.assign({ docId }, payload);
+    },
+
+    async deleteTrainingPlanAdmin(docId) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      await db.collection("training_plans").doc(String(docId)).delete();
+    },
+
+    // Cloud-Sync-Protokoll für Android-Inhalts-Updates
+    async getAndroidContentSyncLog() {
+      if (!init()) return [];
+      try {
+        const doc = await db.collection("webtool_config").doc("android_content_log").get();
+        if (!doc.exists) return [];
+        const d = doc.data() || {};
+        return Array.isArray(d.entries) ? d.entries : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    async appendAndroidContentSyncLog(entry) {
+      if (!init()) return;
+      try {
+        const current = await this.getAndroidContentSyncLog();
+        const next = [Object.assign({ ts: Date.now() }, entry || {})].concat(current).slice(0, 25);
+        await db.collection("webtool_config").doc("android_content_log").set({
+          entries: next,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (_) {}
+    },
+
+    async refreshUser(userOrUid) {
+      if (!init() || !userOrUid) return null;
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      const docId = isObj ? String(userOrUid.docId || "").trim() : "";
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const saveUser = isObj ? String(userOrUid.save_username || "").trim().toLowerCase() : "";
+      try {
+        let doc = null;
+        if (docId) {
+          const d = await db.collection("users").doc(docId).get();
+          if (d.exists) doc = d;
+        }
+        if (!doc && uid && uid !== docId) {
+          const d = await db.collection("users").doc(uid).get();
+          if (d.exists) doc = d;
+        }
+        if (!doc && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
+          if (!q.empty) doc = q.docs[0];
+        }
+        if (!doc && saveUser) {
+          const d = await db.collection("users").doc(saveUser).get();
+          if (d.exists) doc = d;
+        }
+        if (!doc && saveUser) {
+          const q = await db.collection("users").where("save_username", "==", saveUser).limit(1).get();
+          if (!q.empty) doc = q.docs[0];
+        }
+        return doc && doc.exists ? mapFirestoreUser(doc.id, doc.data()) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    subscribeCurrentUser(userOrUid, onChange) {
+      if (!init() || !userOrUid) return () => {};
+      const docId = (typeof userOrUid === "object" && userOrUid) ? (userOrUid.docId || userOrUid.uid) : String(userOrUid);
+      if (!docId) return () => {};
+      const unsub = db.collection("users").doc(String(docId)).onSnapshot(
         doc => {
           if (doc.exists) onChange(mapFirestoreUser(doc.id, doc.data()));
         },
@@ -463,6 +1843,295 @@
       return trackUnsub(unsub);
     },
 
+    // ---- MEMBERSHIPS (Cloud Collection 'memberships' wie JoinActivity.kt) ----
+    async fetchActiveMemberships() {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const snap = await db.collection("memberships").where("isActive", "==", true).get();
+      const list = [];
+      snap.forEach(doc => {
+        const mapped = mapMembershipDoc(doc.id, doc.data());
+        if (mapped && mapped.name) list.push(mapped);
+      });
+      list.sort((a, b) => (a.orderIndex - b.orderIndex) || a.name.localeCompare(b.name, "de"));
+      return list;
+    },
+
+    subscribeActiveMemberships(onUpdate) {
+      if (!init()) return () => {};
+      const unsub = db.collection("memberships").where("isActive", "==", true).onSnapshot(
+        snap => {
+          const list = [];
+          snap.forEach(doc => {
+            const mapped = mapMembershipDoc(doc.id, doc.data());
+            if (mapped && mapped.name) list.push(mapped);
+          });
+          list.sort((a, b) => (a.orderIndex - b.orderIndex) || a.name.localeCompare(b.name, "de"));
+          onUpdate(list);
+        },
+        err => console.warn("memberships listener:", err)
+      );
+      return trackUnsub(unsub);
+    },
+
+    async isUsernameAvailable(name) {
+      if (!init()) return true;
+      const normalized = String(name || "").toLowerCase().replace(/\s+/g, "");
+      if (!normalized) return false;
+      try {
+        const snap = await db.collection("users").where("save_username", "==", normalized).limit(1).get();
+        return snap.empty;
+      } catch (_) {
+        return true;
+      }
+    },
+
+    async findAvailableUsername(base) {
+      const cleanBase = String(base || "Mitglied").replace(/[^A-Za-zÄÖÜäöüß]/g, "") || "Mitglied";
+      let suffix = 1;
+      while (suffix < 500) {
+        const candidate = suffix === 1 ? cleanBase : (cleanBase + suffix);
+        const ok = await FKCloud.isUsernameAvailable(candidate);
+        if (ok) return candidate;
+        suffix++;
+      }
+      return cleanBase + Date.now().toString().slice(-4);
+    },
+
+    async getNextSequentialUid(prefix, counterDoc) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const counterRef = db.collection("metadata").doc(counterDoc);
+      return await db.runTransaction(async tx => {
+        const snap = await tx.get(counterRef);
+        const currentMax = (snap.exists && Number(snap.data().currentMax)) || 0;
+        const next = currentMax + 1;
+        tx.set(counterRef, { currentMax: next }, { merge: true });
+        const fullUid = prefix + next;
+        tx.set(db.collection("uid_registry").doc(fullUid), {
+          assignedAt: global.firebase.firestore.FieldValue.serverTimestamp(),
+          status: "reserved"
+        });
+        return fullUid;
+      });
+    },
+
+    generateMembershipContractPdfBlob,
+
+    generateTrainingPlanPdfBlob(plan) {
+      const pageH = 842;
+      const margin = 50;
+      let y = 55;
+      const streamBytes = [];
+      function pushAscii(s) { for (let i = 0; i < s.length; i++) streamBytes.push(s.charCodeAt(i) & 0xFF); }
+      function drawText(text, x, topY, fontRef, size) {
+        const pdfY = Math.max(30, pageH - topY);
+        pushAscii("BT /" + fontRef + " " + size + " Tf 1 0 0 1 " + x.toFixed(1) + " " + pdfY.toFixed(1) + " Tm ");
+        const lit = encodeWinAnsiPdfLiteral(text);
+        for (let i = 0; i < lit.length; i++) streamBytes.push(lit[i]);
+        pushAscii(" Tj ET\n");
+      }
+
+      drawText("TRAININGSPLAN: " + (plan.name || "FitnessKind Plan"), margin, y, "F2", 18);
+      y += 28;
+      drawText("Kategorie: " + (plan.group || "Ganzkörper") + "  |  Von: " + (plan.creatorName || "FitnessKind"), margin, y, "F1", 12);
+      y += 22;
+      if (plan.description) {
+        drawText(String(plan.description).slice(0, 95), margin, y, "F3", 11);
+        y += 22;
+      }
+      y += 10;
+      if (Number(plan.warmupMinutes || 5) > 0) {
+        drawText("Warm-up: " + Number(plan.warmupMinutes || 5) + " Min", margin, y, "F2", 12);
+        y += 22;
+      }
+      drawText("ÜBUNGEN:", margin, y, "F2", 14);
+      y += 22;
+      (plan.exercises || []).forEach((ex, i) => {
+        if (y > 760) return;
+        const line = (i + 1) + ". " + (ex.name || "Übung") + " — " + (ex.sets || 3) + " x " + (ex.reps || 12) + " (" + (ex.weight || 0) + " kg)";
+        drawText(line, margin, y, "F1", 12);
+        y += 18;
+        if (ex.settings) {
+          drawText("   Einstellungen: " + ex.settings, margin + 8, y, "F3", 10);
+          y += 15;
+        }
+        if (ex.note) {
+          drawText("   Notiz: " + ex.note, margin + 8, y, "F3", 10);
+          y += 15;
+        }
+      });
+      if (Number(plan.cooldownMinutes || 5) > 0 && y < 780) {
+        y += 10;
+        drawText("Cool-down: " + Number(plan.cooldownMinutes || 5) + " Min", margin, y, "F2", 12);
+      }
+
+      const chunks = [];
+      let offset = 0;
+      const xrefOffsets = [0];
+      function appendBytes(arr) { chunks.push(new Uint8Array(arr)); offset += arr.length; }
+      function appendStr(s) { appendBytes(asciiBytes(s)); }
+      function addObj(num, fn) { xrefOffsets[num] = offset; appendStr(num + " 0 obj\n"); fn(); appendStr("\nendobj\n"); }
+      appendStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+      addObj(1, () => appendStr("<< /Type /Catalog /Pages 2 0 R >>"));
+      addObj(2, () => appendStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+      addObj(3, () => appendStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>"));
+      addObj(4, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+      addObj(5, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
+      addObj(6, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"));
+      addObj(7, () => { appendStr("<< /Length " + streamBytes.length + " >>\nstream\n"); appendBytes(streamBytes); appendStr("endstream"); });
+      const xrefStart = offset;
+      appendStr("xref\n0 8\n0000000000 65535 f \n");
+      for (let i = 1; i <= 7; i++) appendStr(String(xrefOffsets[i]).padStart(10, "0") + " 00000 n \n");
+      appendStr("trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n" + xrefStart + "\n%%EOF");
+      return new Blob(chunks, { type: "application/pdf" });
+    },
+
+    async uploadContractPdf(uid, pdfBlob) {
+      if (!init() || !storage || !pdfBlob) return null;
+      try {
+        const ref = storage.ref().child("contracts/" + uid + "_contract.pdf");
+        await ref.put(pdfBlob, { contentType: "application/pdf" });
+        return await ref.getDownloadURL();
+      } catch (err) {
+        console.warn("Contract PDF upload warning:", err);
+        return null;
+      }
+    },
+
+    async uploadProfilePic(uid, fileOrBlob) {
+      if (!init() || !storage || !fileOrBlob) return null;
+      try {
+        const ref = storage.ref().child("profile_pics/" + uid + ".jpg");
+        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        return await ref.getDownloadURL();
+      } catch (err) {
+        console.warn("Profile pic upload warning:", err);
+        return null;
+      }
+    },
+
+    // ---- VOLLSTÄNDIGE MITGLIEDSCHAFT (1:1 zu FitnessKindV6 JoinActivity.kt) ----
+    async registerFullMember(input, options) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const opts = options || {};
+      const existingUid = opts.existingInteressentUid || null;
+      let uid = existingUid;
+
+      if (!uid) {
+        try {
+          uid = await FKCloud.getNextSequentialUid("FS-UID ", "member_counter");
+        } catch (_) {
+          uid = "FS-UID " + Date.now();
+        }
+      }
+
+      const chosenUsername = String(input.technicalUsername || input.save_username || "").trim().toLowerCase().replace(/\s+/g, "");
+      const chosenProfileName = String(input.profileName || input.view_username || chosenUsername).trim();
+      const hashedPassword = await hashPassword(input.password);
+      const nowMs = Date.now();
+      const membership = input.membership || {};
+
+      const profile = {
+        uid: uid,
+        save_username: chosenUsername,
+        view_username: chosenProfileName,
+        profileName: chosenProfileName,
+        firstName: String(input.firstName || "").trim(),
+        lastName: String(input.lastName || "").trim(),
+        birthDate: String(input.birthDate || ""),
+        isMinor: !!input.isMinor,
+        guardianFirstName: input.isMinor ? String(input.guardianFirstName || "").trim() : "",
+        guardianLastName: input.isMinor ? String(input.guardianLastName || "").trim() : "",
+        guardianGender: input.isMinor ? String(input.guardianGender || "keine Angabe") : "keine Angabe",
+        gender: String(input.gender || "keine Angabe"),
+        city: String(input.city || "").trim(),
+        zipCode: String(input.zipCode || "").trim(),
+        street: String(input.street || "").trim(),
+        houseNumber: String(input.houseNumber || "").trim(),
+        email: String(input.email || "").trim(),
+        phoneMobile: String(input.phoneMobile || "").trim(),
+        phoneLandline: String(input.phoneLandline || "").trim(),
+        accountHolder: String(input.accountHolder || "").trim(),
+        iban: String(input.iban || "").trim().toUpperCase(),
+        bic: String(input.bic || "").trim().toUpperCase(),
+        isMember: true,
+        isGuest: false,
+        isAdmin: false,
+        userLabel: "First_Level User",
+        membershipTier: String(membership.name || input.membershipTier || ""),
+        membershipPrice: Number(membership.price != null ? membership.price : (input.membershipPrice || 0)),
+        starterPackagePrice: Number(membership.starterPackagePrice || 0),
+        discountedMonthsCount: Number(membership.discountedMonthsCount || 0),
+        discountedPrice: Number(membership.discountedPrice || 0),
+        isDiscountAtStart: membership.isDiscountAtStart !== undefined ? !!membership.isDiscountAtStart : true,
+        membershipServices: String(membership.services || ""),
+        contractDurationMonths: membership.minDuration != null ? Number(membership.minDuration) : null,
+        contractAcceptedAt: nowMs,
+        password: hashedPassword,
+        profilePicUrl: "default",
+        bio: "",
+        instagram: "",
+        isDiscoverable: true,
+        isOnline: true,
+        showStatus: true,
+        favoriteStudio: input.favoriteStudio || "Bergheim",
+        currentStudio: "",
+        studios: [input.favoriteStudio || "Bergheim"],
+        createdAt: nowMs,
+        account_since_date: nowMs,
+        ownTrainingPlans: [],
+        savedTrainingPlans: [],
+        subscribedTrainingPlans: [],
+        friendCount: 0,
+        friendRequestsReceivedCount: 0,
+        friendRequestsPendingCount: 0,
+        friendRequestsRejectedCount: 0,
+        checkInsTotal: 0,
+        checkOutsTotal: 0
+      };
+
+      // 1. Vertrags-PDF generieren (1:1 ContractGenerator.kt) & in Firebase Storage hochladen
+      let pdfBlob = null;
+      try {
+        pdfBlob = generateMembershipContractPdfBlob(profile);
+        if (pdfBlob) {
+          await FKCloud.uploadContractPdf(uid, pdfBlob);
+        }
+      } catch (err) {
+        console.warn("Contract PDF generation/upload skipped:", err);
+      }
+
+      // 2. Optionales Profilbild in Firebase Storage hochladen
+      if (opts.profileImageFile) {
+        const uploadedUrl = await FKCloud.uploadProfilePic(uid, opts.profileImageFile);
+        if (uploadedUrl) {
+          profile.profilePicUrl = uploadedUrl;
+        } else if (opts.profileImageDataUrl) {
+          profile.profilePicUrl = opts.profileImageDataUrl;
+        }
+      }
+
+      // 3. In Firestore speichern (Merge falls bestehender Interessent auf Mitglied hochgestuft wird)
+      if (existingUid) {
+        const upgradePayload = Object.assign({}, profile);
+        delete upgradePayload.createdAt;
+        delete upgradePayload.account_since_date;
+        delete upgradePayload.ownTrainingPlans;
+        delete upgradePayload.savedTrainingPlans;
+        delete upgradePayload.subscribedTrainingPlans;
+        delete upgradePayload.friendCount;
+        delete upgradePayload.friendRequestsReceivedCount;
+        delete upgradePayload.friendRequestsPendingCount;
+        delete upgradePayload.friendRequestsRejectedCount;
+        delete upgradePayload.checkInsTotal;
+        delete upgradePayload.checkOutsTotal;
+        await db.collection("users").doc(uid).set(upgradePayload, { merge: true });
+      } else {
+        await db.collection("users").doc(uid).set(profile);
+      }
+
+      return { user: mapFirestoreUser(uid, profile), pdfBlob: pdfBlob };
+    },
+
     async registerUser({ firstName, lastName, email, displayName, password, isMember, contract }) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const saveUsername = displayName.replace(/\s+/g, "").toLowerCase();
@@ -470,21 +2139,10 @@
       if (!dup.empty) throw new Error("Dieser Nutzername ist bereits vergeben.");
 
       let uid = "";
-      const prefix = isMember ? "M-Uid-" : "I-Uid-";
-      const counterDoc = isMember ? "member_uid_counter" : "interest_uid_counter";
+      const prefix = isMember ? "FS-UID " : "SeS UID ";
+      const counterDoc = isMember ? "member_counter" : "second_stage_counter";
       try {
-        const counterRef = db.collection("metadata").doc(counterDoc);
-        uid = await db.runTransaction(async tx => {
-          const snap = await tx.get(counterRef);
-          const next = ((snap.exists && snap.data().currentMax) || 0) + 1;
-          tx.set(counterRef, { currentMax: next }, { merge: true });
-          const fullUid = prefix + next;
-          tx.set(db.collection("uid_registry").doc(fullUid), {
-            assignedAt: global.firebase.firestore.FieldValue.serverTimestamp(),
-            status: "reserved"
-          });
-          return fullUid;
-        });
+        uid = await FKCloud.getNextSequentialUid(prefix, counterDoc);
       } catch (_) {
         uid = prefix + Date.now();
       }
@@ -510,6 +2168,7 @@
         isMember: !!isMember,
         isGuest: false,
         isAdmin: false,
+        userLabel: isMember ? "First_Level User" : "",
         isOnline: true,
         showStatus: true,
         favoriteStudio: "Bergheim",
@@ -531,10 +2190,37 @@
       return mapFirestoreUser(uid, profile);
     },
 
-    async updateUserProfile(uid, updates) {
-      if (!init() || !uid) return false;
-      await db.collection("users").doc(uid).set(updates, { merge: true });
+    async updateUserProfile(userOrUid, updates) {
+      if (!init() || !userOrUid) return false;
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      let targetDocId = isObj ? String(userOrUid.docId || userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      if (!targetDocId) return false;
+      try {
+        const direct = await db.collection("users").doc(targetDocId).get();
+        if (!direct.exists && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get();
+          if (!q.empty) targetDocId = q.docs[0].id;
+        }
+      } catch (_) {}
+      await db.collection("users").doc(targetDocId).set(updates, { merge: true });
       return true;
+    },
+
+    async changeUserPassword(uid, oldPassword, newPassword) {
+      if (!init() || !uid) throw new Error("Cloud nicht verbunden");
+      const docRef = db.collection("users").doc(uid);
+      const doc = await docRef.get();
+      if (!doc.exists) throw new Error("Benutzerkonto nicht gefunden.");
+      const data = doc.data() || {};
+      const storedPw = String(data.password || "");
+      const oldHash = await hashPassword(oldPassword);
+      if (storedPw && storedPw !== oldHash && storedPw !== oldPassword) {
+        return { ok: false, reason: "wrong_password" };
+      }
+      const newHash = await hashPassword(newPassword);
+      await docRef.set({ password: newHash }, { merge: true });
+      return { ok: true };
     },
 
     async setOffline(uid) {
@@ -553,22 +2239,31 @@
     },
 
     // ---- TRAINING: TRAININGSPLÄNE ----
-    subscribeTrainingPlans(currentUser, onUpdate) {
+    subscribeTrainingPlans(userOrGetter, onUpdate) {
       if (!init()) return () => {};
-      let globalPlans = [];
-      let userPlans = [];
+      const getUser = typeof userOrGetter === "function" ? userOrGetter : () => userOrGetter;
+      let globalRaw = [];
+      let userRaw = [];
 
       const emit = () => {
+        const u = getUser();
         const merged = new Map();
-        globalPlans.forEach(p => merged.set(p.id, p));
-        userPlans.forEach(p => merged.set(p.id, p));
+        globalRaw.forEach(item => {
+          const p = mapTrainingPlan(item.docId, item.data, u);
+          merged.set(p.id, p);
+        });
+        userRaw.forEach(item => {
+          const p = mapTrainingPlan(item.docId, item.data, u);
+          p.isMine = true;
+          merged.set(p.id, p);
+        });
         onUpdate(Array.from(merged.values()));
       };
 
       const u1 = db.collection("training_plans").onSnapshot(
         snap => {
-          globalPlans = [];
-          snap.forEach(doc => globalPlans.push(mapTrainingPlan(doc.id, doc.data(), currentUser)));
+          globalRaw = [];
+          snap.forEach(doc => globalRaw.push({ docId: doc.id, data: doc.data() || {} }));
           emit();
         },
         err => console.warn("training_plans listener:", err)
@@ -576,15 +2271,13 @@
       trackUnsub(u1);
 
       let u2 = () => {};
-      if (currentUser && currentUser.uid && !currentUser.isGuest) {
-        u2 = db.collection("users").doc(currentUser.uid).collection("training_plans").onSnapshot(
+      const initialUser = getUser();
+      const userDocId = initialUser && !initialUser.isGuest ? (initialUser.docId || initialUser.uid) : "";
+      if (userDocId) {
+        u2 = db.collection("users").doc(String(userDocId)).collection("training_plans").onSnapshot(
           snap => {
-            userPlans = [];
-            snap.forEach(doc => {
-              const p = mapTrainingPlan(doc.id, doc.data(), currentUser);
-              p.isMine = true;
-              userPlans.push(p);
-            });
+            userRaw = [];
+            snap.forEach(doc => userRaw.push({ docId: doc.id, data: doc.data() || {} }));
             emit();
           },
           () => {}
@@ -595,58 +2288,156 @@
       return () => { u1(); u2(); };
     },
 
+    async fetchTrainingPlans(currentUser) {
+      if (!init()) return [];
+      const merged = new Map();
+      const snap = await db.collection("training_plans").get();
+      snap.forEach(doc => {
+        const p = mapTrainingPlan(doc.id, doc.data() || {}, currentUser);
+        merged.set(p.id, p);
+      });
+      const userDocId = currentUser && !currentUser.isGuest ? (currentUser.docId || currentUser.uid) : "";
+      if (userDocId) {
+        try {
+          const uSnap = await db.collection("users").doc(String(userDocId)).collection("training_plans").get();
+          uSnap.forEach(doc => {
+            const p = mapTrainingPlan(doc.id, doc.data() || {}, currentUser);
+            p.isMine = true;
+            merged.set(p.id, p);
+          });
+        } catch (_) {}
+      }
+      return Array.from(merged.values());
+    },
+
+    async fetchCloudExercises(studioName) {
+      if (!init()) return [];
+      const out = [];
+      const readSnap = snap => {
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          const cat = String(d.category || "Geräte").trim();
+          const musc = String(d.name || "").trim();
+          const exArr = Array.isArray(d.exercises)
+            ? d.exercises
+            : String(d.exercises || "").split(",");
+          exArr.map(s => String(s || "").trim()).filter(Boolean).forEach(exName => {
+            out.push({ name: exName, muskelgruppe: musc, category: cat });
+          });
+        });
+      };
+      try {
+        if (studioName) {
+          const sSnap = await db.collection("studios").doc(String(studioName)).collection("muscles").get();
+          readSnap(sSnap);
+        }
+      } catch (_) {}
+      try {
+        const gSnap = await db.collection("muscles").get();
+        readSnap(gSnap);
+      } catch (_) {}
+      return out;
+    },
+
     async saveTrainingPlan(plan, currentUser) {
       if (!init()) throw new Error("Cloud nicht verbunden");
       const id = String(plan.id || Date.now());
-      const exercisesJson = serializeExercisesJson(plan.exercises);
+      const docKey = String(plan.docId || id);
+      const exercisesJson = plan.exercisesJson && !Array.isArray(plan.exercises)
+        ? String(plan.exercisesJson)
+        : serializeExercisesJson(plan.exercises);
+      const todayDe = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
       const docData = {
         id: id,
         name: plan.name,
-        category: plan.group || "Ganzkörper",
-        description: plan.description || ("Erstellt von " + (currentUser ? currentUser.view_username : "Mitglied")),
+        category: plan.group || "Benutzerdefiniert",
+        location: plan.location || "",
+        description: plan.description !== undefined ? String(plan.description) : ("Erstellt von " + (currentUser ? currentUser.view_username : "Mitglied")),
         exercisesJson: exercisesJson,
-        creatorName: currentUser ? currentUser.view_username : "Mitglied",
-        creatorUid: currentUser ? currentUser.uid : "",
-        warmupMinutes: 5,
-        cooldownMinutes: 5,
-        restBasicSeconds: 120,
-        restIsoSeconds: 60,
+        musclesJson: plan.musclesJson || plan.group || "Ganzkörper",
+        weekdaysJson: plan.weekdaysJson || "[]",
+        creatorName: plan.creatorName || (currentUser ? currentUser.view_username : "Mitglied"),
+        creatorUid: plan.creatorUid !== undefined ? plan.creatorUid : (currentUser ? currentUser.uid : ""),
+        publishDate: plan.publishDate || todayDe,
+        warmupMinutes: plan.warmupMinutes !== undefined ? Number(plan.warmupMinutes) : 5,
+        cooldownMinutes: plan.cooldownMinutes !== undefined ? Number(plan.cooldownMinutes) : 5,
+        restBasicSeconds: plan.restBasicSeconds !== undefined ? Number(plan.restBasicSeconds) : 120,
+        restIsoSeconds: plan.restIsoSeconds !== undefined ? Number(plan.restIsoSeconds) : 60,
         lastUpdated: global.firebase.firestore.FieldValue.serverTimestamp()
       };
-      await db.collection("training_plans").doc(id).set(docData, { merge: true });
-      if (currentUser && currentUser.uid && !currentUser.isGuest) {
+      const isPublic = plan.isPublic !== false;
+      const userRef = (currentUser && currentUser.uid && !currentUser.isGuest)
+        ? await resolveUserDocRef(currentUser)
+        : null;
+
+      if (isPublic || !userRef) {
+        await db.collection("training_plans").doc(docKey).set(docData, { merge: true });
+      } else {
+        await userRef.collection("training_plans").doc(docKey).set(docData, { merge: true });
+      }
+
+      if (userRef) {
         try {
-          await db.collection("users").doc(currentUser.uid).set({
-            ownTrainingPlans: global.firebase.firestore.FieldValue.arrayUnion(id),
-            savedTrainingPlans: global.firebase.firestore.FieldValue.arrayUnion(id)
-          }, { merge: true });
+          const updates = {
+            savedTrainingPlans: global.firebase.firestore.FieldValue.arrayUnion(id),
+            subscribedTrainingPlans: global.firebase.firestore.FieldValue.arrayUnion(id)
+          };
+          if (!plan.creatorUid || plan.creatorUid === currentUser.uid || plan.isMine) {
+            updates.ownTrainingPlans = global.firebase.firestore.FieldValue.arrayUnion(id);
+          }
+          await userRef.set(updates, { merge: true });
         } catch (_) {}
       }
-      return mapTrainingPlan(id, docData, currentUser);
+      const mapped = mapTrainingPlan(docKey, docData, currentUser);
+      mapped.isSaved = true;
+      return mapped;
     },
 
-    async toggleSavePlan(uid, planId, currentlySaved) {
-      if (!init() || !uid) return;
-      const op = currentlySaved
-        ? global.firebase.firestore.FieldValue.arrayRemove(String(planId))
-        : global.firebase.firestore.FieldValue.arrayUnion(String(planId));
-      await db.collection("users").doc(uid).set({
-        savedTrainingPlans: op,
-        subscribedTrainingPlans: op
-      }, { merge: true });
+    async toggleSavePlan(userOrUid, planId, currentlySaved, extraPlanDocId) {
+      if (!init() || !userOrUid) throw new Error("Cloud nicht verbunden");
+      const userRef = await resolveUserDocRef(userOrUid);
+      if (!userRef) throw new Error("Benutzerprofil in Cloud nicht gefunden");
+      const idStr = String(planId);
+      const FV = global.firebase.firestore.FieldValue;
+      if (currentlySaved) {
+        const toRemove = [idStr];
+        if (extraPlanDocId && String(extraPlanDocId) !== idStr) toRemove.push(String(extraPlanDocId));
+        if (/^\d+$/.test(idStr)) toRemove.push(Number(idStr));
+        const remOp = FV.arrayRemove.apply(FV, toRemove);
+        await userRef.set({
+          savedTrainingPlans: remOp,
+          subscribedTrainingPlans: remOp
+        }, { merge: true });
+        return { ok: true, subscribed: false };
+      } else {
+        const addOp = FV.arrayUnion(idStr);
+        await userRef.set({
+          savedTrainingPlans: addOp,
+          subscribedTrainingPlans: addOp
+        }, { merge: true });
+        return { ok: true, subscribed: true };
+      }
     },
 
-    async deleteTrainingPlan(uid, planId) {
+    async deleteTrainingPlan(userOrUid, planId, extraPlanDocId) {
       if (!init()) return;
       const id = String(planId);
-      await db.collection("training_plans").doc(id).delete();
-      if (uid) {
+      const docKey = String(extraPlanDocId || planId);
+      await db.collection("training_plans").doc(docKey).delete();
+      if (userOrUid) {
         try {
-          await db.collection("users").doc(uid).set({
-            ownTrainingPlans: global.firebase.firestore.FieldValue.arrayRemove(id),
-            savedTrainingPlans: global.firebase.firestore.FieldValue.arrayRemove(id),
-            subscribedTrainingPlans: global.firebase.firestore.FieldValue.arrayRemove(id)
-          }, { merge: true });
+          const userRef = await resolveUserDocRef(userOrUid);
+          if (userRef) {
+            const toRemove = [id];
+            if (docKey !== id) toRemove.push(docKey);
+            if (/^\d+$/.test(id)) toRemove.push(Number(id));
+            const remOp = global.firebase.firestore.FieldValue.arrayRemove.apply(global.firebase.firestore.FieldValue, toRemove);
+            await userRef.set({
+              ownTrainingPlans: remOp,
+              savedTrainingPlans: remOp,
+              subscribedTrainingPlans: remOp
+            }, { merge: true });
+          }
         } catch (_) {}
       }
     },
@@ -669,7 +2460,8 @@
                 plan: d.planName || d.plan || "Training",
                 duration: Number(d.durationMinutes || d.duration || 0),
                 exercises: Number(d.exercisesCompleted || d.exercises || 0),
-                volume: Number(d.totalVolume || d.volume || 0)
+                volume: Number(d.totalVolume || d.volume || 0),
+                exercisesCompletedJson: d.exercisesCompletedJson || ""
               });
             });
             onUpdate(list);
@@ -688,7 +2480,8 @@
         timestamp: Date.now(),
         durationMinutes: Number(log.duration || 0),
         exercisesCompleted: Number(log.exercises || 0),
-        totalVolume: Number(log.volume || 0)
+        totalVolume: Number(log.volume || 0),
+        exercisesCompletedJson: String(log.exercisesCompletedJson || "")
       };
       await db.collection("users").doc(uid).collection("workout_logs").add(payload);
     },
@@ -772,13 +2565,20 @@
         snap => {
           const list = [];
           snap.forEach(doc => {
-            const d = doc.data();
+            const d = doc.data() || {};
             const uids = Array.isArray(d.participantUids) ? d.participantUids : [];
             list.push({
               id: doc.id,
               title: d.title || d.name || "Wettkampf",
+              description: d.description || d.info || "",
+              category: d.category || "Wettkampf",
+              date: d.date || "01.10.2024",
+              duration: d.duration || "",
+              difficulty: d.difficulty || "",
+              bannerColor: d.bannerColor || "#FF4444",
+              bannerImageUrl: d.bannerImageUrl || "",
               studio: d.studio || d.studioName || "Alle Studios",
-              info: d.description || d.info || "",
+              info: d.info || d.description || "",
               participants: typeof d.participants === "number" ? d.participants : uids.length,
               joined: !!(myUid && uids.includes(myUid)),
               isCloud: true
@@ -789,6 +2589,28 @@
         () => {}
       );
       return trackUnsub(unsub);
+    },
+
+    async createChallenge(item, myUid) {
+      if (!init()) throw new Error("Cloud nicht verbunden");
+      const id = String(item.id || ("ch_" + Date.now()));
+      const payload = {
+        id: id,
+        title: item.title,
+        description: item.description || "",
+        category: item.category || "Wettkampf",
+        date: item.date || "",
+        duration: item.duration || "",
+        difficulty: item.difficulty || "Mittel",
+        bannerColor: item.bannerColor || "#FF4444",
+        bannerImageUrl: item.bannerImageUrl || "",
+        studio: item.studio || "Alle Studios",
+        participantUids: myUid ? [myUid] : [],
+        participants: myUid ? 1 : 0,
+        createdAt: Date.now()
+      };
+      await db.collection("challenges").doc(id).set(payload, { merge: true });
+      return Object.assign({}, payload, { joined: !!myUid, isCloud: true });
     },
 
     async toggleChallengeJoin(challengeId, myUid, currentlyJoined) {
@@ -806,7 +2628,7 @@
         snap => {
           const list = [];
           snap.forEach(doc => {
-            const d = doc.data();
+            const d = doc.data() || {};
             const uids = Array.isArray(d.participantUids) ? d.participantUids : [];
             const maxP = Number(d.maxParticipants || 20);
             const curP = typeof d.participants === "number" ? d.participants : uids.length;
@@ -814,9 +2636,17 @@
             list.push({
               id: doc.id,
               title: d.title || d.name || "Kurs",
-              studio: d.studio || d.studioName || "FitnessKing",
-              time: d.time || d.schedule || "",
+              instructor: d.instructor || d.trainer || "Coach",
               trainer: d.instructor || d.trainer || "Coach",
+              date: d.date || "01.10.2024",
+              time: d.time || d.schedule || "",
+              duration: d.duration || "60 Min",
+              description: d.description || "",
+              bannerColor: d.bannerColor || "#4444FF",
+              bannerImageUrl: d.bannerImageUrl || "",
+              studio: d.studio || d.studioName || "FitnessKing",
+              participants: curP,
+              maxParticipants: maxP,
               spots: free > 0 ? (free + " Plätze frei") : "Ausgebucht",
               joined: !!(myUid && uids.includes(myUid)),
               isCloud: true
@@ -827,6 +2657,29 @@
         () => {}
       );
       return trackUnsub(unsub);
+    },
+
+    async createCourse(item, myUid) {
+      if (!init()) throw new Error("Cloud nicht verbunden");
+      const id = String(item.id || ("co_" + Date.now()));
+      const payload = {
+        id: id,
+        title: item.title,
+        instructor: item.instructor || item.trainer || "Coach",
+        date: item.date || "",
+        time: item.time || "",
+        duration: item.duration || "60 Min",
+        description: item.description || "",
+        bannerColor: item.bannerColor || "#4444FF",
+        bannerImageUrl: item.bannerImageUrl || "",
+        studio: item.studio || "FitnessKing",
+        participantUids: myUid ? [myUid] : [],
+        participants: myUid ? 1 : 0,
+        maxParticipants: Number(item.maxParticipants || 20),
+        createdAt: Date.now()
+      };
+      await db.collection("courses").doc(id).set(payload, { merge: true });
+      return Object.assign({}, payload, { trainer: payload.instructor, joined: !!myUid, isCloud: true });
     },
 
     async toggleCourseJoin(courseId, myUid, currentlyJoined) {
@@ -1154,6 +3007,70 @@
       return trackUnsub(unsub);
     },
 
+    async fetchUserProfile(uidOrUsername) {
+      if (!init() || !uidOrUsername) return null;
+      const key = String(uidOrUsername).trim();
+      try {
+        let doc = await db.collection("users").doc(key).get();
+        if (doc.exists) return mapFirestoreUser(doc.id, doc.data());
+        let q = await db.collection("users").where("uid", "==", key).limit(1).get();
+        if (!q.empty) return mapFirestoreUser(q.docs[0].id, q.docs[0].data());
+        q = await db.collection("users").where("save_username", "==", key.toLowerCase()).limit(1).get();
+        if (!q.empty) return mapFirestoreUser(q.docs[0].id, q.docs[0].data());
+      } catch (_) {}
+      return null;
+    },
+
+    subscribeUserStatus(targetUid, onChange) {
+      if (!init() || !targetUid) return () => {};
+      return db.collection("users").doc(String(targetUid)).onSnapshot(
+        doc => {
+          if (!doc.exists) { onChange(null); return; }
+          const d = doc.data() || {};
+          onChange({
+            isOnline: !!d.isOnline,
+            isTyping: d.isTyping || null,
+            showStatus: d.showStatus !== false,
+            profile: mapFirestoreUser(doc.id, d)
+          });
+        },
+        () => {}
+      );
+    },
+
+    async setTypingStatus(myUser, targetUidOrNull) {
+      if (!init() || !myUser) return;
+      try {
+        const ref = await resolveUserDocRef(myUser);
+        if (ref) await ref.set({ isTyping: targetUidOrNull || null }, { merge: true });
+      } catch (_) {}
+    },
+
+    async uploadChatImage(chatId, file) {
+      if (!init() || !storage || !file) return "";
+      try {
+        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + ".jpg");
+        await ref.put(file, { contentType: file.type || "image/jpeg" });
+        return await ref.getDownloadURL();
+      } catch (err) {
+        console.warn("Chat image upload failed:", err);
+        return "";
+      }
+    },
+
+    async deleteDirectChat(chatId) {
+      if (!init() || !chatId) return;
+      await db.collection("direct_chats").doc(String(chatId)).delete();
+    },
+
+    async leaveGroupChat(groupId, myUid, mySaveUsername) {
+      if (!init() || !groupId || !myUid) return;
+      const FV = global.firebase.firestore.FieldValue;
+      const updates = { memberUids: FV.arrayRemove(String(myUid)) };
+      if (mySaveUsername) updates.members = FV.arrayRemove(String(mySaveUsername));
+      await db.collection("groups").doc(String(groupId)).set(updates, { merge: true });
+    },
+
     subscribeChatMessages(type, chatId, myUid, mySaveUsername, onUpdate) {
       if (!init() || !chatId) return () => {};
       const col = type === "group" ? "groups" : "direct_chats";
@@ -1163,13 +3080,15 @@
           snap => {
             const msgs = [];
             snap.forEach(doc => {
-              const d = doc.data();
+              const d = doc.data() || {};
               const isMe = d.senderUid === myUid || (mySaveUsername && d.sender === mySaveUsername);
+              const mediaUrls = Array.isArray(d.mediaUrls) ? d.mediaUrls.filter(Boolean) : [];
               msgs.push({
                 id: doc.id,
                 from: isMe ? "me" : "other",
                 sender: d.sender || "",
-                text: d.text || (Array.isArray(d.mediaUrls) && d.mediaUrls.length ? "📷 Medium" : ""),
+                text: d.text || "",
+                mediaUrls: mediaUrls,
                 time: formatTimeShort(d.timestamp),
                 timestamp: d.timestamp || 0
               });
@@ -1191,19 +3110,21 @@
       } catch (_) {}
     },
 
-    async sendDirectMessage(myUser, targetUser, text) {
+    async sendDirectMessage(myUser, targetUser, text, mediaUrls) {
       if (!init() || !myUser || !targetUser) throw new Error("Cloud nicht verbunden");
       const chatId = sortedPairId(myUser.uid, targetUser.uid);
       const nowMs = Date.now();
       const FV = global.firebase.firestore.FieldValue;
+      const imgs = Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean) : [];
+      const previewText = (text && text.trim()) ? text.trim() : (imgs.length ? "📷 Bild" : "");
 
       const msg = {
         sender: myUser.save_username,
         senderUid: myUser.uid,
-        text: text,
+        text: text || "",
         timestamp: nowMs,
         status: 1,
-        mediaUrls: []
+        mediaUrls: imgs
       };
 
       await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
@@ -1212,7 +3133,7 @@
         lastUpdate: FV.serverTimestamp(),
         uids: [myUser.uid, targetUser.uid],
         users: [myUser.save_username, targetUser.save_username || ""],
-        lastMessageText: text,
+        lastMessageText: previewText,
         lastMessageSender: myUser.save_username,
         lastMessageSenderUid: myUser.uid,
         lastMessageTimestamp: nowMs,
@@ -1234,25 +3155,27 @@
       return chatId;
     },
 
-    async sendGroupMessage(myUser, groupId, text) {
+    async sendGroupMessage(myUser, groupId, text, mediaUrls) {
       if (!init() || !myUser || !groupId) throw new Error("Cloud nicht verbunden");
       const nowMs = Date.now();
       const FV = global.firebase.firestore.FieldValue;
+      const imgs = Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean) : [];
+      const previewText = (text && text.trim()) ? text.trim() : (imgs.length ? "📷 Bild" : "");
 
       await db.collection("groups").doc(groupId).collection("messages").add({
         sender: myUser.save_username,
         senderUid: myUser.uid,
-        text: text,
+        text: text || "",
         timestamp: nowMs,
         status: 1,
-        mediaUrls: []
+        mediaUrls: imgs
       });
 
       const doc = await db.collection("groups").doc(groupId).get();
       const members = (doc.exists && Array.isArray(doc.data().memberUids)) ? doc.data().memberUids : [];
       const summary = {
         lastUpdate: FV.serverTimestamp(),
-        lastMessageText: text,
+        lastMessageText: previewText,
         lastMessageSender: myUser.save_username,
         lastMessageSenderUid: myUser.uid,
         lastMessageTimestamp: nowMs,

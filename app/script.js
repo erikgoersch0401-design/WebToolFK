@@ -10,7 +10,30 @@ const loginArea = document.getElementById('loginArea');
 const homeScreen = document.getElementById('homeScreen');
 const usernameInput = document.getElementById('usernameInput');
 const passwordInput = document.getElementById('passwordInput');
-const themeSelect = document.getElementById('themeSelect');
+const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+const cloudStatusBadge = document.getElementById('cloudStatusBadge');
+const firstLoginOnboarding = document.getElementById('firstLoginOnboarding');
+const onboardingStep1 = document.getElementById('onboardingStep1');
+const onboardingStep2 = document.getElementById('onboardingStep2');
+const onboardingStep3 = document.getElementById('onboardingStep3');
+const onboardingNextBtn = document.getElementById('onboardingNextBtn');
+const onboardingBackBtn = document.getElementById('onboardingBackBtn');
+const onboardingToLoginBtn = document.getElementById('onboardingToLoginBtn');
+const adminSetupForm = document.getElementById('adminSetupForm');
+const adminSetupError = document.getElementById('adminSetupError');
+const createAdminSubmitBtn = document.getElementById('createAdminSubmitBtn');
+const createdAdminNameDisplay = document.getElementById('createdAdminNameDisplay');
+
+let pendingInitialOwner = null;
+let lastCreatedAdminUsername = '';
+const openAppearancePopupBtn = document.getElementById('openAppearancePopup');
+const appearanceScrim = document.getElementById('appearanceScrim');
+const appearancePopup = document.getElementById('appearancePopup');
+const closeAppearancePopupBtn = document.getElementById('closeAppearancePopup');
+const btnSaveTheme = document.getElementById('btnSaveTheme');
+const switchToWebAppBtn = document.getElementById('switchToWebApp');
+const switchAppPopup = document.getElementById('switchAppPopup');
+const closeSwitchAppPopupBtn = document.getElementById('closeSwitchAppPopup');
 const stayLoggedInToggle = document.getElementById('stayLoggedInToggle');
 
 // Studios & Auswahl
@@ -143,9 +166,216 @@ openProfile.addEventListener('click', (e) => {
 });
 
 // 3: Login Logik
+function isAuthorizedAdminUser(cloudUser) {
+    if (!cloudUser) return false;
+    if (cloudUser.isAdmin) return true;
+    const norm = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+    const userCandidates = [
+        norm(cloudUser.view_username),
+        norm(cloudUser.save_username)
+    ].filter(Boolean);
+    return AUTHORIZED_USERS.some(u => userCandidates.includes(norm(u)));
+}
+
+function setPasswordVisible(visible) {
+    if (!passwordInput || !togglePasswordBtn) return;
+    passwordInput.type = visible ? 'text' : 'password';
+    const openIcon = togglePasswordBtn.querySelector('.eye-open');
+    const closedIcon = togglePasswordBtn.querySelector('.eye-closed');
+    if (openIcon) openIcon.style.display = visible ? 'none' : '';
+    if (closedIcon) closedIcon.style.display = visible ? '' : 'none';
+    togglePasswordBtn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    togglePasswordBtn.setAttribute('aria-label', visible ? 'Passwort verbergen' : 'Passwort anzeigen');
+    togglePasswordBtn.title = visible ? 'Passwort verbergen' : 'Passwort anzeigen';
+}
+
+if (togglePasswordBtn && passwordInput) {
+    togglePasswordBtn.addEventListener('click', () => {
+        setPasswordVisible(passwordInput.type === 'password');
+        passwordInput.focus();
+    });
+}
+
+function updateCloudStatusBadge() {
+    if (!cloudStatusBadge) return;
+    const textEl = cloudStatusBadge.querySelector('.cloud-status-text');
+    cloudStatusBadge.classList.remove('is-online', 'is-offline');
+    if (window.FKCloud && window.FKCloud.init()) {
+        cloudStatusBadge.classList.add('is-online');
+        if (textEl) textEl.textContent = `Cloud verbunden (${window.FKCloud.getProjectId()})`;
+    } else {
+        cloudStatusBadge.classList.add('is-offline');
+        const reason = window.FKCloud && window.FKCloud.getLastError ? window.FKCloud.getLastError() : 'Cloud nicht erreichbar';
+        if (textEl) textEl.textContent = `Cloud getrennt: ${reason}`;
+    }
+}
+
+function showOnboardingStep(step) {
+    if (!firstLoginOnboarding) return;
+    firstLoginOnboarding.style.display = 'flex';
+    if (onboardingStep1) onboardingStep1.style.display = step === 1 ? 'block' : 'none';
+    if (onboardingStep2) onboardingStep2.style.display = step === 2 ? 'block' : 'none';
+    if (onboardingStep3) onboardingStep3.style.display = step === 3 ? 'block' : 'none';
+    firstLoginOnboarding.scrollTop = 0;
+}
+
+function showAdminSetupError(msg) {
+    if (!adminSetupError) return;
+    if (!msg) {
+        adminSetupError.style.display = 'none';
+        adminSetupError.textContent = '';
+    } else {
+        adminSetupError.textContent = msg;
+        adminSetupError.style.display = 'block';
+    }
+}
+
+function enterWebToolDashboard(userObj, loginInputUser) {
+    currentUser = userObj;
+    if (stayLoggedInToggle && stayLoggedInToggle.checked) {
+        localStorage.setItem('stayLoggedInUser', loginInputUser || userObj.view_username || '');
+    }
+
+    const profileDisplay = document.getElementById('profileUsernameDisplay');
+    if (profileDisplay) profileDisplay.textContent = userObj.view_username;
+
+    const profileImg = document.getElementById('profileImage');
+    if (profileImg && userObj.profilePicUrl && userObj.profilePicUrl !== 'default') {
+        profileImg.src = userObj.profilePicUrl;
+    }
+
+    setPasswordVisible(false);
+    if (firstLoginOnboarding) firstLoginOnboarding.style.display = 'none';
+    loginArea.style.display = 'none';
+    homeScreen.style.display = 'block';
+    openProfile.style.display = 'block';
+
+    showView('home');
+    initStudios();
+    startCloudSubscriptions();
+}
+
+// View-Eye Buttons im Admin-Einrichtungsformular
+document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-toggle-pw');
+        const input = document.getElementById(targetId);
+        if (!input) return;
+        const makeVisible = input.type === 'password';
+        input.type = makeVisible ? 'text' : 'password';
+        const openIcon = btn.querySelector('.eye-open');
+        const closedIcon = btn.querySelector('.eye-closed');
+        if (openIcon) openIcon.style.display = makeVisible ? 'none' : '';
+        if (closedIcon) closedIcon.style.display = makeVisible ? '' : 'none';
+        btn.setAttribute('aria-pressed', makeVisible ? 'true' : 'false');
+        btn.setAttribute('aria-label', makeVisible ? 'Passwort verbergen' : 'Passwort anzeigen');
+        btn.title = makeVisible ? 'Passwort verbergen' : 'Passwort anzeigen';
+        input.focus();
+    });
+});
+
+if (onboardingNextBtn) {
+    onboardingNextBtn.addEventListener('click', () => {
+        showAdminSetupError('');
+        showOnboardingStep(2);
+    });
+}
+
+if (onboardingBackBtn) {
+    onboardingBackBtn.addEventListener('click', () => {
+        showAdminSetupError('');
+        showOnboardingStep(1);
+    });
+}
+
+if (onboardingToLoginBtn) {
+    onboardingToLoginBtn.addEventListener('click', () => {
+        if (firstLoginOnboarding) firstLoginOnboarding.style.display = 'none';
+        loginArea.style.display = 'flex';
+        if (usernameInput && lastCreatedAdminUsername) {
+            usernameInput.value = lastCreatedAdminUsername;
+        }
+        if (passwordInput) {
+            passwordInput.value = '';
+            setPasswordVisible(false);
+            passwordInput.focus();
+        }
+    });
+}
+
+if (adminSetupForm) {
+    adminSetupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showAdminSetupError('');
+
+        const firstName = (document.getElementById('adminFirstName')?.value || '').trim();
+        const lastName = (document.getElementById('adminLastName')?.value || '').trim();
+        const email = (document.getElementById('adminEmail')?.value || '').trim();
+        const phone = (document.getElementById('adminPhone')?.value || '').trim();
+        const username = (document.getElementById('adminUsername')?.value || '').trim();
+        const password = document.getElementById('adminPassword')?.value || '';
+        const passwordConfirm = document.getElementById('adminPasswordConfirm')?.value || '';
+
+        if (!firstName || !lastName || !email || !phone || !username || !password || !passwordConfirm) {
+            showAdminSetupError('Bitte füllen Sie alle Pflichtfelder aus.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showAdminSetupError('Bitte geben Sie eine gültige E-Mail-Adresse ein.');
+            return;
+        }
+        if (password.length < 6) {
+            showAdminSetupError('Das Admin-Passwort muss mindestens 6 Zeichen lang sein.');
+            return;
+        }
+        if (password !== passwordConfirm) {
+            showAdminSetupError('Die eingegebenen Passwörter stimmen nicht überein.');
+            return;
+        }
+
+        if (createAdminSubmitBtn) {
+            createAdminSubmitBtn.disabled = true;
+            createAdminSubmitBtn.textContent = 'Wird angelegt…';
+        }
+
+        try {
+            const res = await window.FKCloud.createWebToolAdmin({
+                firstName,
+                lastName,
+                email,
+                phone,
+                username,
+                password,
+                createdByInitialUid: pendingInitialOwner ? pendingInitialOwner.uid : '',
+                createdByInitialUser: pendingInitialOwner ? pendingInitialOwner.view_username : ''
+            });
+
+            if (res.ok) {
+                lastCreatedAdminUsername = username;
+                pendingInitialOwner = null;
+                localStorage.removeItem('stayLoggedInUser');
+                adminSetupForm.reset();
+                if (createdAdminNameDisplay) createdAdminNameDisplay.textContent = username;
+                showOnboardingStep(3);
+            } else if (res.reason === 'username_taken') {
+                showAdminSetupError('Dieser Admin-Nutzername ist bereits vergeben. Bitte wählen Sie einen anderen.');
+            } else {
+                showAdminSetupError('Bitte prüfen Sie Ihre Eingaben.');
+            }
+        } catch (err) {
+            showAdminSetupError('Cloud-Fehler beim Anlegen des Admin-Kontos: ' + err.message);
+        } finally {
+            if (createAdminSubmitBtn) {
+                createAdminSubmitBtn.disabled = false;
+                createAdminSubmitBtn.textContent = 'Admin-Konto anlegen';
+            }
+        }
+    });
+}
+
 async function performLogin() {
     const user = usernameInput.value.trim();
-    const pw = passwordInput.value.trim();
+    const pw = passwordInput ? passwordInput.value : '';
 
     if (!user || !pw) {
         alert("Bitte Nutzername und Passwort eingeben.");
@@ -153,32 +383,49 @@ async function performLogin() {
     }
 
     try {
+        // Prüfen, ob bereits ein WebTool-Admin-Konto existiert (nur für das WebTool!)
+        const hasAdmin = await window.FKCloud.hasWebToolAdmin();
+
+        if (hasAdmin) {
+            // Sobald ein Admin angelegt ist, ist der Login im WebTool AUSSCHLIESSLICH mit dem Admin-Konto möglich
+            const adminResult = await window.FKCloud.loginWebToolAdmin(user, pw);
+            if (adminResult.ok) {
+                enterWebToolDashboard(adminResult.user, user);
+            } else if (adminResult.reason === 'wrong_password') {
+                alert("Login fehlgeschlagen: Falsches Admin-Passwort.");
+            } else {
+                alert("Login nicht möglich: Für dieses WebTool wurde bereits ein Admin-Konto eingerichtet. Bitte melden Sie sich ausschließlich mit Ihren Admin-Zugangsdaten an.");
+            }
+            return;
+        }
+
+        // Erster Login (noch kein WebTool-Admin vorhanden): mit bisherigen Zugangsdaten prüfen
         const result = await window.FKCloud.loginUser(user, pw);
         if (result.ok) {
             const cloudUser = result.user;
-            const isAuthorized = cloudUser.isAdmin || AUTHORIZED_USERS.some(u => u.toLowerCase() === cloudUser.view_username.toLowerCase());
+            const isAuthorized = isAuthorizedAdminUser(cloudUser);
 
             if (isAuthorized) {
-                currentUser = cloudUser;
-                if (stayLoggedInToggle && stayLoggedInToggle.checked) {
-                    localStorage.setItem('stayLoggedInUser', user);
-                }
-
-                const profileDisplay = document.getElementById('profileUsernameDisplay');
-                if (profileDisplay) profileDisplay.textContent = cloudUser.view_username;
-
-                const profileImg = document.getElementById('profileImage');
-                if (profileImg && cloudUser.profilePicUrl && cloudUser.profilePicUrl !== 'default') {
-                    profileImg.src = cloudUser.profilePicUrl;
-                }
-
+                // Erster Login erkannt -> noch KEIN Dashboard anzeigen, sondern Onboarding zur Admin-Erstellung
+                pendingInitialOwner = cloudUser;
+                setPasswordVisible(false);
+                if (passwordInput) passwordInput.value = '';
                 loginArea.style.display = 'none';
-                homeScreen.style.display = 'block';
-                openProfile.style.display = 'block';
+                homeScreen.style.display = 'none';
+                openProfile.style.display = 'none';
 
-                showView('dashboard');
-                initStudios();
-                startCloudSubscriptions();
+                // Kontaktdaten vorbefüllen, falls im Profil vorhanden
+                const fnEl = document.getElementById('adminFirstName');
+                const lnEl = document.getElementById('adminLastName');
+                const emEl = document.getElementById('adminEmail');
+                const phEl = document.getElementById('adminPhone');
+                if (fnEl && !fnEl.value && cloudUser.firstName) fnEl.value = cloudUser.firstName;
+                if (lnEl && !lnEl.value && cloudUser.lastName) lnEl.value = cloudUser.lastName;
+                if (emEl && !emEl.value && cloudUser.email) emEl.value = cloudUser.email;
+                if (phEl && !phEl.value && cloudUser.phone) phEl.value = cloudUser.phone;
+
+                showAdminSetupError('');
+                showOnboardingStep(1);
             } else {
                 alert("Zugriff verweigert: Dieser Nutzer ist kein Administrator.");
             }
@@ -256,8 +503,8 @@ if (passwordInput) {
 if (stayLoggedInToggle) {
     stayLoggedInToggle.addEventListener('change', (e) => {
         if (e.target.checked) {
-            const user = usernameInput.value;
-            if (user && AUTHORIZED_USERS.includes(user)) {
+            const user = (currentUser && currentUser.view_username) || usernameInput.value.trim();
+            if (user) {
                 localStorage.setItem('stayLoggedInUser', user);
             }
         } else {
@@ -269,7 +516,12 @@ if (stayLoggedInToggle) {
 // 4: Abmelden Logik
 logoutBtn.addEventListener('click', () => {
     localStorage.removeItem('stayLoggedInUser');
+    currentUser = null;
+    pendingInitialOwner = null;
+    activePlatform = null;
+    updateRightMenuForPlatform(null);
     homeScreen.style.display = 'none';
+    if (firstLoginOnboarding) firstLoginOnboarding.style.display = 'none';
     openProfile.style.display = 'none';
     loginArea.style.display = 'flex';
     profileMenu.classList.remove('active');
@@ -278,21 +530,777 @@ logoutBtn.addEventListener('click', () => {
 
     usernameInput.value = '';
     if (passwordInput) passwordInput.value = '';
+    setPasswordVisible(false);
     if (stayLoggedInToggle) stayLoggedInToggle.checked = false;
 });
 
-// 5: Homescreen Navigation
-const navItems = document.querySelectorAll('.right-menu-item');
+// 5: Homescreen Navigation & Neuer Startscreen (Home)
 const placeholderText = document.getElementById('mainContentPlaceholder');
 const studioSubNav = document.getElementById('studioSubNav');
+const rightMenuEl = document.getElementById('rightMenu');
+const brandLogoHome = document.getElementById('brandLogoHome');
 
-// Event-Listener für Hauptmenü direkt binden
-navItems.forEach(item => {
-    item.addEventListener('click', () => {
-        const target = item.getAttribute('data-target');
-        showView(target);
+let activePlatform = null; // null = Home Startscreen | 'webapp' | 'android' | 'ios' | 'webseite' | 'inhalte'
+
+const PLATFORM_LABELS = {
+    webapp: 'Web App',
+    android: 'Android App',
+    ios: 'iOS App',
+    webseite: 'Webseite',
+    inhalte: 'Inhalte'
+};
+
+if (brandLogoHome) {
+    brandLogoHome.addEventListener('click', () => {
+        if (currentUser && homeScreen && homeScreen.style.display !== 'none') {
+            showView('home');
+        }
     });
-});
+}
+
+function updateRightMenuForPlatform(platform) {
+    if (!rightMenuEl) return;
+    if (!platform) {
+        // Im Home-Startscreen bleibt die rechte Auflistung komplett inhaltslos
+        rightMenuEl.innerHTML = '';
+        return;
+    }
+
+    const label = PLATFORM_LABELS[platform] || platform;
+    let itemsHtml = '';
+    if (platform === 'webseite') {
+        itemsHtml = `
+            <div class="right-menu-item active" data-target="webseite-daten">Daten Zusammenfassung</div>
+            <div class="right-menu-item" data-target="webseite-inhalte">Inhalte bearbeiten</div>
+            <div class="right-menu-item" data-target="webseite-vorschau">Seiten Vorschau</div>
+            <div class="right-menu-item" data-target="webseite-planer">Änderungen übernehmen</div>
+        `;
+    } else if (platform === 'inhalte') {
+        itemsHtml = `
+            <div class="right-menu-item active" data-target="inhalte-daten">Daten Zusammenfassung</div>
+            <div class="right-menu-item" data-target="inhalte-editor">Inhalt-Editor</div>
+            <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
+        `;
+    } else if (platform === 'android') {
+        itemsHtml = `
+            <div class="right-menu-item active" data-target="android-daten">Daten Zusammenfassung</div>
+            <div class="right-menu-item" data-target="android-build">App Build-Editor</div>
+            <div class="right-menu-item" data-target="android-cloud">Cloud-Status</div>
+        `;
+    } else {
+        itemsHtml = `
+            <div class="right-menu-item active" data-target="dashboard">Dashboard Themen</div>
+            <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
+            <div class="right-menu-item" data-target="studios">Studios verwalten</div>
+            <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
+            <div class="right-menu-item" data-target="bankverbindung">Bankverbindung</div>
+        `;
+    }
+
+    rightMenuEl.innerHTML = `
+        <div class="right-menu-header">
+            <button type="button" class="right-menu-back" id="backToHomeHubBtn">← Startscreen</button>
+            <div class="right-menu-platform-label">${label}</div>
+        </div>
+        ${itemsHtml}
+    `;
+
+    const backBtn = document.getElementById('backToHomeHubBtn');
+    if (backBtn) {
+        backBtn.addEventListener('click', () => showView('home'));
+    }
+
+    rightMenuEl.querySelectorAll('.right-menu-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const target = item.getAttribute('data-target');
+            showView(target);
+        });
+    });
+}
+
+window.selectPlatform = function(platform) {
+    activePlatform = platform;
+    updateRightMenuForPlatform(platform);
+    if (platform === 'webseite') {
+        syncWebseiteConfigFromCloud().finally(() => {
+            if (activePlatform === 'webseite') {
+                const activeTarget = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
+                if (activeTarget === 'webseite-daten') renderWebseiteDataSummary();
+            }
+        });
+        showView('webseite-daten');
+    } else if (platform === 'inhalte') {
+        showView('inhalte-daten');
+    } else if (platform === 'android') {
+        showView('android-daten');
+    } else {
+        showView('dashboard');
+    }
+};
+
+function renderHomeStartScreen() {
+    placeholderText.innerHTML = `
+        <div class="home-hub-view">
+            <h2 class="home-hub-title">Was möchten Sie verwalten?</h2>
+            <div class="home-platform-grid">
+                <button type="button" class="home-platform-card" data-platform="webapp">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-9H6v2h12V9z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Web App</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-platform="android">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.18-.68.5.5 0 0 0-.68.18l-1.87 3.24A11.43 11.43 0 0 0 12 8c-1.69 0-3.28.37-4.71 1.04L5.42 5.8a.5.5 0 0 0-.68-.18.5.5 0 0 0-.18.68L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Android App</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-platform="ios">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-1 2.96 1.07.08 2.16-.52 2.82-1.33z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">iOS App</span>
+                    <span class="home-platform-badge">Noch nicht entwickelt</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-platform="webseite">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.07 16zm2.95-8H5.07a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Webseite</span>
+                </button>
+
+                <button type="button" class="home-platform-card home-platform-card-wide" data-platform="inhalte">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-wide-text">
+                        <span class="home-platform-name">Inhalte</span>
+                        <span class="home-platform-sub">Banner, News, Kurse, Wettkämpfe, Preise, Studios &amp; Trainingspläne zentral für alle Apps</span>
+                    </span>
+                </button>
+            </div>
+        </div>
+    `;
+
+    placeholderText.querySelectorAll('.home-platform-card').forEach(card => {
+        card.addEventListener('click', () => {
+            const p = card.getAttribute('data-platform');
+            if (p) selectPlatform(p);
+        });
+    });
+}
+
+const WEBSEITE_STORAGE_KEY = 'fk_webseite_content';
+
+function getLocalWebseiteConfig() {
+    try {
+        const raw = localStorage.getItem(WEBSEITE_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+                pricingBannerUrl: String(parsed.pricingBannerUrl || ''),
+                footerCategories: Array.isArray(parsed.footerCategories) ? parsed.footerCategories : [],
+                updatedAt: parsed.updatedAt || null
+            };
+        }
+    } catch (_) {}
+    return { pricingBannerUrl: '', footerCategories: [], updatedAt: null };
+}
+
+function setLocalWebseiteConfig(cfg) {
+    try {
+        localStorage.setItem(WEBSEITE_STORAGE_KEY, JSON.stringify(cfg));
+    } catch (_) {}
+}
+
+async function syncWebseiteConfigFromCloud() {
+    if (!window.FKCloud || !window.FKCloud.getWebseiteConfig) return;
+    try {
+        const cloudCfg = await window.FKCloud.getWebseiteConfig();
+        if (cloudCfg) {
+            setLocalWebseiteConfig({
+                pricingBannerUrl: String(cloudCfg.pricingBannerUrl || ''),
+                footerCategories: Array.isArray(cloudCfg.footerCategories) ? cloudCfg.footerCategories : [],
+                updatedAt: cloudCfg.updatedAt || null
+            });
+        }
+    } catch (_) {}
+}
+
+function escapeHtmlSafe(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function renderWebseiteDataSummary() {
+    const cfg = getLocalWebseiteConfig();
+    const hasBanner = !!cfg.pricingBannerUrl;
+    const catCount = cfg.footerCategories.length;
+    const totalLinks = cfg.footerCategories.reduce((sum, c) => sum + (Array.isArray(c.items) ? c.items.length : 0), 0);
+    const updatedLabel = cfg.updatedAt
+        ? new Date(cfg.updatedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : 'Noch nicht bearbeitet';
+
+    placeholderText.innerHTML = `
+        <div class="dashboard-view webseite-section-view">
+            <h2 class="webseite-view-title">Webseite – Daten Zusammenfassung</h2>
+            <div class="dashboard-grid">
+                <div class="dash-card">
+                    <div class="user-info-label">Webseite Status</div>
+                    <div class="dash-value" style="color:#16a34a;">Aktiv</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Foto-Banner (Preise &amp; Leistung)</div>
+                    <div class="dash-value" style="font-size:1.35rem;">${hasBanner ? 'Hinterlegt' : 'Platzhalter'}</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Footer-Kategorien</div>
+                    <div class="dash-value">${catCount}</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Footer-Einträge gesamt</div>
+                    <div class="dash-value">${totalLinks}</div>
+                </div>
+            </div>
+            <div class="webseite-meta-row">
+                <span>Letzte Aktualisierung: <strong>${escapeHtmlSafe(updatedLabel)}</strong></span>
+                <div class="webseite-quick-actions">
+                    <button type="button" class="onboarding-btn-secondary" onclick="showView('webseite-vorschau')">Seiten Vorschau</button>
+                    <button type="button" class="onboarding-btn-primary" onclick="showView('webseite-inhalte')">Inhalte bearbeiten</button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function renderWebseiteContentEditor() {
+    if (window.FKWebsiteBuilder && window.FKWebsiteBuilder.openCurrentPageEditor) {
+        window.FKWebsiteBuilder.openCurrentPageEditor(placeholderText, {
+            onOpenNewBuilder: () => {
+                window.FKWebsiteBuilder.open(placeholderText, {
+                    onExit: () => renderWebseiteContentEditor()
+                });
+            }
+        });
+        return;
+    }
+    placeholderText.innerHTML = `<div class="placeholder-text">Webseiten-Editor konnte nicht geladen werden.</div>`;
+}
+
+function renderWebseitePreview() {
+    const hasBuilderSite = !!(window.FKWebsiteBuilder && window.FKWebsiteBuilder.hasSavedProject());
+    const builderVer = hasBuilderSite ? window.FKWebsiteBuilder.getCurrentVersionLabel() : '';
+
+    placeholderText.innerHTML = `
+        <div class="webseite-preview-view">
+            <div class="webseite-preview-toolbar">
+                <h2 class="webseite-view-title" style="margin:0; font-size:1.25rem;">Seiten Vorschau</h2>
+                <div class="webseite-preview-controls">
+                    ${hasBuilderSite ? `
+                    <div class="webseite-device-toggle" role="group" aria-label="Webseiten-Quelle">
+                        <button type="button" class="wt-src-btn active" data-src="standard">Standard</button>
+                        <button type="button" class="wt-src-btn" data-src="builder">Builder (${escapeHtmlSafe(builderVer)})</button>
+                    </div>` : ''}
+                    <div class="webseite-device-toggle" role="group" aria-label="Geräteansicht">
+                        <button type="button" class="wt-dev-btn active" data-width="100%">Desktop</button>
+                        <button type="button" class="wt-dev-btn" data-width="768px">Tablet</button>
+                        <button type="button" class="wt-dev-btn" data-width="390px">Mobil</button>
+                    </div>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="wtPreviewReloadBtn">Aktualisieren</button>
+                    <a href="webseite.html" target="_blank" rel="noopener" class="onboarding-btn-primary wt-preview-btn" style="text-decoration:none;">Neu öffnen ↗</a>
+                </div>
+            </div>
+            <div class="webseite-preview-stage">
+                <iframe id="wtWebseitePreviewFrame" class="webseite-preview-frame" src="webseite.html" title="FitnessKind Webseite Vorschau"></iframe>
+            </div>
+        </div>
+    `;
+
+    const frame = document.getElementById('wtWebseitePreviewFrame');
+    const stage = frame && frame.parentElement;
+    let previewSrcMode = 'standard';
+    let previewDeviceKey = 'desktop';
+
+    function applyPreviewScale() {
+        if (window.FKWebsiteBuilder && window.FKWebsiteBuilder.fitScaledPreviewFrame) {
+            window.FKWebsiteBuilder.fitScaledPreviewFrame(stage, frame, previewDeviceKey);
+        } else if (frame) {
+            frame.style.width = previewDeviceKey === 'mobile' ? '390px' : (previewDeviceKey === 'tablet' ? '768px' : '100%');
+        }
+    }
+
+    function pushPreviewDeviceToFrame() {
+        if (frame && frame.contentWindow && previewSrcMode === 'standard') {
+            frame.contentWindow.postMessage({ type: 'fk_wb_set_preview_device', device: previewDeviceKey }, '*');
+        }
+    }
+
+    if (frame) {
+        frame.addEventListener('load', () => {
+            applyPreviewScale();
+            setTimeout(pushPreviewDeviceToFrame, 60);
+        });
+    }
+    if (window._fkPreviewResizeObs) { try { window._fkPreviewResizeObs.disconnect(); } catch (_) {} }
+    if (typeof ResizeObserver !== 'undefined' && stage) {
+        window._fkPreviewResizeObs = new ResizeObserver(applyPreviewScale);
+        window._fkPreviewResizeObs.observe(stage);
+    }
+    requestAnimationFrame(applyPreviewScale);
+
+    function loadPreviewFrame() {
+        if (!frame) return;
+        if (previewSrcMode === 'builder' && window.FKWebsiteBuilder) {
+            frame.removeAttribute('src');
+            frame.srcdoc = window.FKWebsiteBuilder.getPublishedHtml();
+        } else {
+            frame.removeAttribute('srcdoc');
+            frame.src = 'webseite.html?preview=' + Date.now();
+        }
+        applyPreviewScale();
+    }
+
+    document.querySelectorAll('.wt-src-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.wt-src-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            previewSrcMode = btn.getAttribute('data-src') || 'standard';
+            loadPreviewFrame();
+        });
+    });
+
+    document.querySelectorAll('.wt-dev-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.wt-dev-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const w = btn.getAttribute('data-width') || '100%';
+            previewDeviceKey = w === '390px' ? 'mobile' : (w === '768px' ? 'tablet' : 'desktop');
+            applyPreviewScale();
+            pushPreviewDeviceToFrame();
+        });
+    });
+
+    const reloadBtn = document.getElementById('wtPreviewReloadBtn');
+    if (reloadBtn && frame) {
+        reloadBtn.addEventListener('click', loadPreviewFrame);
+    }
+}
+
+// ================= WEBSEITE VERÖFFENTLICHUNGS- & ZEITPLANER (ÄNDERUNGEN ÜBERNEHMEN) =================
+const WEBSEITE_PLANS_KEY = 'fk_webseite_publish_plans';
+
+function loadWebseitePlans() {
+    try {
+        const raw = localStorage.getItem(WEBSEITE_PLANS_KEY);
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr)) return arr;
+        }
+    } catch (_) {}
+    return [];
+}
+
+async function persistWebseitePlans(plans) {
+    try {
+        localStorage.setItem(WEBSEITE_PLANS_KEY, JSON.stringify(plans || []));
+    } catch (_) {}
+    try {
+        if (window.FKCloud && window.FKCloud.saveWebseiteSchedules) {
+            await window.FKCloud.saveWebseiteSchedules(plans || []);
+        }
+    } catch (_) {}
+}
+
+function toDatetimeLocalValue(ms) {
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatPlanDateTime(ms) {
+    if (!ms) return '—';
+    return new Date(ms).toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+    }) + ' Uhr';
+}
+
+function getPlanStatusInfo(plan, nowMs) {
+    if (plan.paused) return { code: 'paused', label: 'Pausiert' };
+    const start = Number(plan.startAt || 0);
+    const end = plan.durationType === 'range' ? Number(plan.endAt || 0) : 0;
+    if (start > nowMs) return { code: 'scheduled', label: 'Geplant' };
+    if (end && nowMs > end) return { code: 'expired', label: 'Abgelaufen' };
+    return { code: 'active', label: 'Aktiv (Live)' };
+}
+
+function getCurrentlyActiveVersionKey(plans, versions) {
+    const now = Date.now();
+    const started = (plans || [])
+        .filter(p => p && !p.paused && Number(p.startAt || 0) <= now)
+        .sort((a, b) => Number(b.startAt || 0) - Number(a.startAt || 0));
+    if (started.length) {
+        const latest = started[0];
+        if (latest.durationType === 'range' && latest.endAt && now > Number(latest.endAt)) {
+            if (latest.afterAction === 'specific' && latest.afterVersionKey) return latest.afterVersionKey;
+            if (latest.afterAction === 'previous' && latest.previousVersionKey) return latest.previousVersionKey;
+        } else {
+            return latest.versionKey;
+        }
+    }
+    return (versions && versions[0]) ? versions[0].key : 'standard_original';
+}
+
+function renderWebseitePublishPlanner() {
+    const versions = (window.FKWebsiteBuilder && window.FKWebsiteBuilder.getAllPublishableVersions)
+        ? window.FKWebsiteBuilder.getAllPublishableVersions()
+        : [{ key: 'standard_original', title: 'Standard-Webseite (Originalzustand)', note: '' }];
+
+    let plans = loadWebseitePlans();
+    const now = Date.now();
+    const activeKey = getCurrentlyActiveVersionKey(plans, versions);
+    const activeVerMeta = versions.find(v => v.key === activeKey) || versions[0];
+
+    const versionOptionsHtml = versions.map(v => {
+        const noteSuffix = v.note ? ` – ${v.note.slice(0, 42)}` : '';
+        return `<option value="${escapeHtmlSafe(v.key)}">${escapeHtmlSafe(v.title + noteSuffix)}</option>`;
+    }).join('');
+
+    const defaultStart = toDatetimeLocalValue(now + 15 * 60 * 1000);
+    const defaultEnd = toDatetimeLocalValue(now + 7 * 24 * 60 * 60 * 1000);
+
+    placeholderText.innerHTML = `
+        <div class="webseite-editor-view wb-planner-view">
+            <div class="wb-planner-head">
+                <div>
+                    <h2 class="webseite-view-title" style="margin:0 0 4px 0;">Änderungen übernehmen – Veröffentlichungsplaner</h2>
+                    <p class="webseite-editor-desc" style="margin:0;">Planen Sie genau, ab wann und wie lange eine Webseiten-Version live geschaltet wird – inklusive automatischer Rückkehr oder Versionswechsel.</p>
+                </div>
+                <div class="wb-planner-live-pill">
+                    <span class="wb-conn-dot is-on"></span>
+                    <span>Aktuell live: <strong>${escapeHtmlSafe(activeVerMeta ? activeVerMeta.title : 'Standard')}</strong></span>
+                </div>
+            </div>
+
+            <div class="wb-planner-grid">
+                <!-- Links: Neuen Übernahme-Plan anlegen -->
+                <div class="webseite-editor-card wb-planner-form-card">
+                    <h3>Neue Übernahme planen</h3>
+                    <form id="wtPublishPlanForm" class="wb-planner-form">
+                        <div class="wb-field">
+                            <label for="wtPlanSourceVersion">1. Welche Seite / Version soll übernommen werden?</label>
+                            <select id="wtPlanSourceVersion">${versionOptionsHtml}</select>
+                        </div>
+
+                        <div class="wb-field">
+                            <label>2. Ab wann übernehmen?</label>
+                            <div class="wb-pill-row">
+                                <button type="button" class="wb-pill active" data-pstart="now">Sofort übernehmen</button>
+                                <button type="button" class="wb-pill" data-pstart="scheduled">Ab bestimmtem Zeitpunkt</button>
+                            </div>
+                            <div id="wtPlanStartPickerWrap" style="display:none; margin-top:6px;">
+                                <input type="datetime-local" id="wtPlanStartAt" value="${defaultStart}">
+                            </div>
+                        </div>
+
+                        <div class="wb-field">
+                            <label>3. Wie lange soll diese Version aktiv sein?</label>
+                            <div class="wb-pill-row">
+                                <button type="button" class="wb-pill active" data-pdur="permanent">Dauerhaft</button>
+                                <button type="button" class="wb-pill" data-pdur="range">Nur für bestimmten Zeitraum</button>
+                            </div>
+                            <div id="wtPlanEndPickerWrap" style="display:none; margin-top:8px;">
+                                <label class="wb-mini-lbl" style="margin-bottom:6px;">
+                                    <span>Aktiv bis:</span>
+                                    <input type="datetime-local" id="wtPlanEndAt" value="${defaultEnd}">
+                                </label>
+                                <div class="wb-pill-row">
+                                    <button type="button" class="wb-pill" data-quick-days="1">+24 Std</button>
+                                    <button type="button" class="wb-pill" data-quick-days="7">+7 Tage</button>
+                                    <button type="button" class="wb-pill" data-quick-days="14">+14 Tage</button>
+                                    <button type="button" class="wb-pill" data-quick-days="30">+30 Tage</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="wb-field" id="wtPlanAfterWrap" style="display:none;">
+                            <label>4. Was soll nach Ablauf des Zeitraums passieren?</label>
+                            <div class="wb-pill-row">
+                                <button type="button" class="wb-pill active" data-pafter="previous">Zur vorherigen Version zurückkehren</button>
+                                <button type="button" class="wb-pill" data-pafter="specific">Zu anderer Version wechseln</button>
+                            </div>
+                            <div id="wtPlanAfterVerWrap" style="display:none; margin-top:6px;">
+                                <select id="wtPlanAfterVersion">${versionOptionsHtml}</select>
+                            </div>
+                        </div>
+
+                        <div class="wb-field">
+                            <label for="wtPlanTitleInput">Plan-Bezeichnung / Notiz (optional)</label>
+                            <input type="text" id="wtPlanTitleInput" placeholder="z. B. Sommer-Aktion, Black Friday Banner, Relaunch…">
+                        </div>
+
+                        <div class="wb-planner-error" id="wtPlanError" style="display:none;"></div>
+                        <div class="webseite-save-feedback" id="wtPlanSuccess" style="display:none;"></div>
+
+                        <button type="submit" class="onboarding-btn-primary" id="wtPlanSubmitBtn" style="width:100%;">Sofort übernehmen</button>
+                    </form>
+                </div>
+
+                <!-- Rechts: Zeitplan-Übersicht -->
+                <div class="webseite-editor-card wb-planner-list-card">
+                    <div class="webseite-card-row-head" style="margin-bottom:12px;">
+                        <div>
+                            <h3 style="margin:0;">Geplante &amp; aktive Übernahmen</h3>
+                            <p class="webseite-editor-desc" style="margin:2px 0 0 0;">Übersicht aller Veröffentlichungen, Zeitfenster und Rückkehr-Regeln.</p>
+                        </div>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="wtPlanRefreshBtn">Aktualisieren</button>
+                    </div>
+                    <div id="wtPlansTimelineList" class="wb-plans-list"></div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    let startMode = 'now';         // 'now' | 'scheduled'
+    let durationMode = 'permanent'; // 'permanent' | 'range'
+    let afterMode = 'previous';    // 'previous' | 'specific'
+
+    const startWrap = document.getElementById('wtPlanStartPickerWrap');
+    const endWrap = document.getElementById('wtPlanEndPickerWrap');
+    const afterWrap = document.getElementById('wtPlanAfterWrap');
+    const afterVerWrap = document.getElementById('wtPlanAfterVerWrap');
+    const submitBtn = document.getElementById('wtPlanSubmitBtn');
+    const errBox = document.getElementById('wtPlanError');
+    const okBox = document.getElementById('wtPlanSuccess');
+
+    function updateSubmitLabel() {
+        if (!submitBtn) return;
+        if (startMode === 'now' && durationMode === 'permanent') {
+            submitBtn.textContent = 'Sofort dauerhaft übernehmen';
+        } else if (startMode === 'now' && durationMode === 'range') {
+            submitBtn.textContent = 'Sofort für gewählten Zeitraum aktivieren';
+        } else {
+            submitBtn.textContent = 'Veröffentlichung im Planer speichern';
+        }
+    }
+
+    placeholderText.querySelectorAll('[data-pstart]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            startMode = btn.getAttribute('data-pstart');
+            placeholderText.querySelectorAll('[data-pstart]').forEach(b => b.classList.toggle('active', b === btn));
+            if (startWrap) startWrap.style.display = startMode === 'scheduled' ? 'block' : 'none';
+            updateSubmitLabel();
+        });
+    });
+
+    placeholderText.querySelectorAll('[data-pdur]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            durationMode = btn.getAttribute('data-pdur');
+            placeholderText.querySelectorAll('[data-pdur]').forEach(b => b.classList.toggle('active', b === btn));
+            if (endWrap) endWrap.style.display = durationMode === 'range' ? 'block' : 'none';
+            if (afterWrap) afterWrap.style.display = durationMode === 'range' ? 'flex' : 'none';
+            updateSubmitLabel();
+        });
+    });
+
+    placeholderText.querySelectorAll('[data-pafter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            afterMode = btn.getAttribute('data-pafter');
+            placeholderText.querySelectorAll('[data-pafter]').forEach(b => b.classList.toggle('active', b === btn));
+            if (afterVerWrap) afterVerWrap.style.display = afterMode === 'specific' ? 'block' : 'none';
+        });
+    });
+
+    placeholderText.querySelectorAll('[data-quick-days]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const days = Number(btn.getAttribute('data-quick-days') || 7);
+            const startInp = document.getElementById('wtPlanStartAt');
+            const baseMs = (startMode === 'scheduled' && startInp && startInp.value)
+                ? new Date(startInp.value).getTime()
+                : Date.now();
+            const endInp = document.getElementById('wtPlanEndAt');
+            if (endInp) endInp.value = toDatetimeLocalValue(baseMs + days * 24 * 60 * 60 * 1000);
+        });
+    });
+
+    function versionTitleByKey(k) {
+        const found = versions.find(v => v.key === k);
+        return found ? found.title : (k || 'Vorherige Version');
+    }
+
+    function renderPlansList() {
+        const listEl = document.getElementById('wtPlansTimelineList');
+        if (!listEl) return;
+        const nowMs = Date.now();
+        const sorted = plans.slice().sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+        if (!sorted.length) {
+            listEl.innerHTML = `<div class="wb-agent-empty">Noch keine geplanten Übernahmen vorhanden. Erstelle links deinen ersten Veröffentlichungsplan.</div>`;
+            return;
+        }
+
+        listEl.innerHTML = sorted.map(plan => {
+            const st = getPlanStatusInfo(plan, nowMs);
+            const periodTxt = plan.durationType === 'range'
+                ? `${formatPlanDateTime(plan.startAt)} → ${formatPlanDateTime(plan.endAt)}`
+                : `Ab ${formatPlanDateTime(plan.startAt)} · Dauerhaft`;
+            const afterTxt = plan.durationType === 'range'
+                ? (plan.afterAction === 'specific'
+                    ? `Danach Wechsel zu: ${versionTitleByKey(plan.afterVersionKey)}`
+                    : `Danach Rückkehr zu vorheriger Version (${versionTitleByKey(plan.previousVersionKey)})`)
+                : 'Bleibt dauerhaft aktiv bis zur nächsten Änderung';
+
+            return `
+                <div class="wb-plan-item is-${st.code}">
+                    <div class="wb-plan-item-head">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span class="wb-plan-status is-${st.code}">${st.label}</span>
+                            <strong>${escapeHtmlSafe(plan.title || versionTitleByKey(plan.versionKey))}</strong>
+                        </div>
+                        <div class="wb-plan-actions">
+                            ${st.code !== 'active' ? `<button type="button" class="onboarding-btn-secondary wt-preview-btn" data-plan-now="${escapeHtmlSafe(plan.id)}">Jetzt starten</button>` : ''}
+                            <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-plan-toggle="${escapeHtmlSafe(plan.id)}">${plan.paused ? 'Fortsetzen' : 'Pausieren'}</button>
+                            <button type="button" class="webseite-cat-del" data-plan-del="${escapeHtmlSafe(plan.id)}">Löschen</button>
+                        </div>
+                    </div>
+                    <div class="wb-plan-meta">
+                        <div><strong>Version:</strong> ${escapeHtmlSafe(versionTitleByKey(plan.versionKey))}</div>
+                        <div><strong>Zeitraum:</strong> ${escapeHtmlSafe(periodTxt)}</div>
+                        <div><strong>Nach Ablauf:</strong> ${escapeHtmlSafe(afterTxt)}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-plan-now]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-plan-now');
+                const p = plans.find(x => x.id === id);
+                if (!p) return;
+                p.paused = false;
+                p.startAt = Date.now();
+                await persistWebseitePlans(plans);
+                renderWebseitePublishPlanner();
+            });
+        });
+
+        listEl.querySelectorAll('[data-plan-toggle]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-plan-toggle');
+                const p = plans.find(x => x.id === id);
+                if (!p) return;
+                p.paused = !p.paused;
+                await persistWebseitePlans(plans);
+                renderWebseitePublishPlanner();
+            });
+        });
+
+        listEl.querySelectorAll('[data-plan-del]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-plan-del');
+                plans = plans.filter(x => x.id !== id);
+                await persistWebseitePlans(plans);
+                renderWebseitePublishPlanner();
+            });
+        });
+    }
+
+    document.getElementById('wtPublishPlanForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+        if (okBox) okBox.style.display = 'none';
+
+        const versionKey = document.getElementById('wtPlanSourceVersion')?.value || 'standard_original';
+        const planTitle = (document.getElementById('wtPlanTitleInput')?.value || '').trim();
+        const startAt = startMode === 'scheduled'
+            ? new Date(document.getElementById('wtPlanStartAt')?.value || '').getTime()
+            : Date.now();
+        const endAt = durationMode === 'range'
+            ? new Date(document.getElementById('wtPlanEndAt')?.value || '').getTime()
+            : null;
+
+        if (!startAt || isNaN(startAt)) {
+            errBox.textContent = 'Bitte wählen Sie ein gültiges Start-Datum und eine Uhrzeit.';
+            errBox.style.display = 'block';
+            return;
+        }
+        if (durationMode === 'range') {
+            if (!endAt || isNaN(endAt) || endAt <= startAt) {
+                errBox.textContent = 'Das End-Datum muss nach dem Startzeitpunkt liegen.';
+                errBox.style.display = 'block';
+                return;
+            }
+        }
+
+        const afterVersionKey = afterMode === 'specific'
+            ? (document.getElementById('wtPlanAfterVersion')?.value || '')
+            : '';
+
+        let cachedBuilderHtml = '';
+        if (versionKey.startsWith('builder:') && window.FKWebsiteBuilder && window.FKWebsiteBuilder.getBuilderHtmlForVersion) {
+            cachedBuilderHtml = window.FKWebsiteBuilder.getBuilderHtmlForVersion(Number(versionKey.split(':')[1]));
+        }
+
+        const newPlan = {
+            id: 'plan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            title: planTitle || versionTitleByKey(versionKey),
+            versionKey,
+            startMode,
+            startAt,
+            durationType: durationMode,
+            endAt,
+            afterAction: durationMode === 'range' ? afterMode : 'none',
+            afterVersionKey,
+            previousVersionKey: activeKey,
+            cachedBuilderHtml,
+            paused: false,
+            createdAt: Date.now()
+        };
+
+        plans.push(newPlan);
+        await persistWebseitePlans(plans);
+
+        if (okBox) {
+            okBox.textContent = startMode === 'now'
+                ? `„${newPlan.title}“ wurde sofort übernommen!`
+                : `Veröffentlichung „${newPlan.title}“ wurde für ${formatPlanDateTime(startAt)} geplant.`;
+            okBox.style.display = 'block';
+        }
+        renderPlansList();
+    });
+
+    document.getElementById('wtPlanRefreshBtn').addEventListener('click', () => renderWebseitePublishPlanner());
+
+    // Cloud-Sync für geplante Veröffentlichungen
+    if (window.FKCloud && window.FKCloud.getWebseiteSchedules) {
+        window.FKCloud.getWebseiteSchedules().then(cloudPlans => {
+            if (Array.isArray(cloudPlans) && cloudPlans.length && !plans.length) {
+                plans = cloudPlans;
+                try { localStorage.setItem(WEBSEITE_PLANS_KEY, JSON.stringify(plans)); } catch (_) {}
+                renderPlansList();
+            }
+        }).catch(() => {});
+    }
+
+    renderPlansList();
+    updateSubmitLabel();
+}
 
 window.renderBankDetails = function() {
     placeholderText.innerHTML = `
@@ -335,6 +1343,15 @@ window.saveBankDetails = function() {
 };
 
 window.showView = function(target) {
+    if (target === 'home') {
+        activePlatform = null;
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        updateRightMenuForPlatform(null);
+        renderHomeStartScreen();
+        return;
+    }
+
     const items = document.querySelectorAll('.right-menu-item');
     items.forEach(item => {
         item.classList.remove('active');
@@ -361,6 +1378,69 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderDataSummary();
+    } else if (target === 'webseite-daten') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebseiteDataSummary();
+    } else if (target === 'webseite-inhalte') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebseiteContentEditor();
+    } else if (target === 'webseite-vorschau') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebseitePreview();
+    } else if (target === 'webseite-planer') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebseitePublishPlanner();
+    } else if (target === 'inhalte-daten') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            window.FKAndroidContentEditor.renderAndroidDataSummary(placeholderText, (nextTarget, catKey) => {
+                if (nextTarget === 'inhalte-editor') {
+                    window._pendingAndroidCat = catKey || 'news';
+                }
+                showView(nextTarget);
+            });
+        }
+    } else if (target === 'inhalte-editor') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            const cat = window._pendingAndroidCat || null;
+            window._pendingAndroidCat = null;
+            window.FKAndroidContentEditor.openAndroidContentEditor(placeholderText, cat);
+        }
+    } else if (target === 'inhalte-cloud') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
+        }
+    } else if (target === 'android-daten') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            window.FKAndroidContentEditor.renderAndroidAppOverview(placeholderText, {
+                onOpenBuild: () => showView('android-build'),
+                onOpenCloud: () => showView('android-cloud'),
+                onOpenInhalte: () => selectPlatform('inhalte')
+            });
+        }
+    } else if (target === 'android-build') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            window.FKAndroidContentEditor.renderAndroidBuildEditor(placeholderText, () => selectPlatform('inhalte'));
+        }
+    } else if (target === 'android-cloud') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAndroidContentEditor) {
+            window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
+        }
     } else {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -372,21 +1452,19 @@ function renderDashboard() {
     const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const checkInsToday = ALL_MEMBERS.filter(m => m.lastCheckIn && m.lastCheckIn.includes(today)).length;
 
-    // Einfache Logik für "Neue Mitglieder diesen Monat"
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
     const newMembersThisMonth = ALL_MEMBERS.filter(m => {
         if (!m.memberSince) return false;
-        // Erwartet "DD. MMMM YY" oder ähnliches von window.FKCloud.formatMemberSince
-        // Da wir es in script.js mapen: added: u.memberSince || "—"
-        // Vereinfachte Prüfung:
         return m.added.includes(new Date().toLocaleDateString('de-DE', { month: 'long' }));
     }).length;
 
     const unreadChats = ALL_CHATS.filter(c => c.unread > 0).length;
+    const iosNotice = activePlatform === 'ios'
+        ? `<div class="ios-info-banner"><strong>Hinweis (iOS App):</strong> Die iOS App wurde bisher noch nicht entwickelt – die Verwaltungsstruktur entspricht in der Theorie der Android App.</div>`
+        : '';
 
     placeholderText.innerHTML = `
         <div class="dashboard-view">
+            ${iosNotice}
             <h2 style="color: red; margin-bottom: 30px; text-align: left;">Dashboard Themen</h2>
             <div class="dashboard-grid">
                 <div class="dash-card">
@@ -1087,7 +2165,7 @@ function renderKurse(studios) {
                                 <td>${c.instructor}</td>
                                 <td>${c.studio}</td>
                                 <td>
-                                    <div style="width: 100px; height: 10px; background: #eee; border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 5px;">
+                                    <div class="course-progress-track" style="width: 100px; height: 10px; background: #eee; border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 5px;">
                                         <div style="width: ${(c.participants / c.maxParticipants) * 100}%; height: 100%; background: ${c.participants >= c.maxParticipants ? 'red' : 'green'};"></div>
                                     </div>
                                     ${c.participants}/${c.maxParticipants}
@@ -1810,7 +2888,7 @@ window.showUserDetails = function(uidOrUsername, tab = 'Daten', subTab = null) {
                     <td><strong>Geburtsdatum</strong></td>
                     <td>${createEditBox(birthday, 'birthday')}</td>
                     <td><strong>UID (Cloud)</strong></td>
-                    <td><input type="text" value="${uid}" readonly style="background: #f0f0f0; border: none; font-family: monospace; font-size: 0.8rem;"></td>
+                    <td><input type="text" class="readonly-uid-input" value="${uid}" readonly style="background: #f0f0f0; border: none; font-family: monospace; font-size: 0.8rem;"></td>
                 </tr>
                 <tr>
                     <td><strong>Str. + Nr</strong></td>
@@ -2431,20 +3509,88 @@ document.addEventListener('click', (e) => {
     if (!profileMenu.contains(e.target) && !openProfile.contains(e.target) && !openProfile.contains(e.target.parentElement)) profileMenu.classList.remove('active');
 });
 
-if (themeSelect) {
-    themeSelect.addEventListener('change', (e) => {
-        if (e.target.value === 'dark') document.body.classList.add('dark-mode');
-        else document.body.classList.remove('dark-mode');
+function applyWebToolTheme(mode) {
+    localStorage.setItem('fk_webapp_theme', mode);
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+    document.documentElement.classList.toggle('dark-mode', isDark);
+    document.body.classList.toggle('dark-mode', isDark);
+    document.querySelectorAll('input[name="wtThemeMode"]').forEach(r => {
+        r.checked = (r.value === mode);
     });
 }
 
-// Auto-Login Check
+if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if ((localStorage.getItem('fk_webapp_theme') || 'light') === 'system') {
+            applyWebToolTheme('system');
+        }
+    });
+}
+
+function openAppearanceModal() {
+    sideMenu.classList.remove('active');
+    profileMenu.classList.remove('active');
+    if (switchAppPopup) switchAppPopup.classList.remove('on');
+    const currentMode = localStorage.getItem('fk_webapp_theme') || (document.body.classList.contains('dark-mode') ? 'dark' : 'light');
+    document.querySelectorAll('input[name="wtThemeMode"]').forEach(r => {
+        r.checked = (r.value === currentMode);
+    });
+    if (appearanceScrim) appearanceScrim.classList.add('on');
+    if (appearancePopup) appearancePopup.classList.add('on');
+}
+
+function openSwitchAppModal() {
+    sideMenu.classList.remove('active');
+    profileMenu.classList.remove('active');
+    if (appearancePopup) appearancePopup.classList.remove('on');
+    if (appearanceScrim) appearanceScrim.classList.add('on');
+    if (switchAppPopup) switchAppPopup.classList.add('on');
+}
+
+function closeAppearanceModal() {
+    if (appearanceScrim) appearanceScrim.classList.remove('on');
+    if (appearancePopup) appearancePopup.classList.remove('on');
+    if (switchAppPopup) switchAppPopup.classList.remove('on');
+}
+
+applyWebToolTheme(localStorage.getItem('fk_webapp_theme') || 'light');
+
+if (openAppearancePopupBtn) {
+    openAppearancePopupBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openAppearanceModal();
+    });
+}
+if (switchToWebAppBtn) {
+    switchToWebAppBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSwitchAppModal();
+    });
+}
+if (closeAppearancePopupBtn) closeAppearancePopupBtn.addEventListener('click', closeAppearanceModal);
+if (closeSwitchAppPopupBtn) closeSwitchAppPopupBtn.addEventListener('click', closeAppearanceModal);
+if (appearanceScrim) appearanceScrim.addEventListener('click', closeAppearanceModal);
+if (btnSaveTheme) {
+    btnSaveTheme.addEventListener('click', () => {
+        const sel = document.querySelector('input[name="wtThemeMode"]:checked');
+        applyWebToolTheme(sel ? sel.value : 'light');
+        closeAppearanceModal();
+    });
+}
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && appearanceScrim && appearanceScrim.classList.contains('on')) {
+        closeAppearanceModal();
+    }
+});
+
+// Cloud-Status & gespeicherter Nutzername beim Start prüfen
 window.addEventListener('DOMContentLoaded', () => {
+    updateCloudStatusBadge();
     const savedUser = localStorage.getItem('stayLoggedInUser');
-    if (savedUser && AUTHORIZED_USERS.includes(savedUser)) {
+    if (savedUser) {
         usernameInput.value = savedUser;
         if (stayLoggedInToggle) stayLoggedInToggle.checked = true;
-        performLogin();
     }
 });
 
