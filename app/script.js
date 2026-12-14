@@ -753,6 +753,7 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
+            <div class="right-menu-item" data-target="nutzer-warnungen">⚠ Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
         `;
     } else if (platform === 'android') {
         itemsHtml = `
@@ -1626,7 +1627,7 @@ window.showView = function(target) {
         if (window.FKAndroidContentEditor) {
             window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
         }
-    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern') {
+    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern' || target === 'nutzer-warnungen') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         if (window.FKUserManagement) {
@@ -1638,6 +1639,7 @@ window.showView = function(target) {
                 onNavigate: nextTarget => showView(nextTarget)
             };
             if (target === 'nutzer-kunden') window.FKUserManagement.renderCustomers(placeholderText, umCtx);
+            else if (target === 'nutzer-warnungen') window.FKUserManagement.renderWarnings(placeholderText, umCtx);
             else if (target === 'nutzer-intern') window.FKUserManagement.renderInternal(placeholderText, umCtx);
             else window.FKUserManagement.renderOverview(placeholderText, umCtx);
         }
