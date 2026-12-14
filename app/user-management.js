@@ -1124,6 +1124,7 @@
             <div>
             <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
+            </div>
           </div>
           <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
         </div>
