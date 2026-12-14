@@ -1121,11 +1121,11 @@
         <div class="um-modal-head">
           <div style="display:flex;align-items:center;gap:14px;flex:1;">
             ${isEdit ? `<div style="text-align:center;">
-              ${avatarHtml(c, 56)}
+              <span data-um-photo="${esc(c.profilePicUrl || "")}" data-um-photo-label="Community" title="Groß anzeigen" style="cursor:pointer;display:inline-block;">${avatarHtml(c, 56)}</span>
               <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#2563eb;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
             </div>
             ${curStatus === "member" ? `<div style="text-align:center;">
-              <span id="umInternalPhotoHead">${c.internalPhotoUrl
+              <span id="umInternalPhotoHead" data-um-photo="${esc(c.internalPhotoUrl || "")}" data-um-photo-label="Studio intern" title="Groß anzeigen" style="cursor:pointer;display:inline-block;">${c.internalPhotoUrl
                 ? `<img data-um-avatar="${esc(c.internalPhotoUrl)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
                 : `<span class="um-avatar is-cust" style="width:56px;height:56px;opacity:.45;">${esc(getInitials(c))}</span>`}</span>
               <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#b45309;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">STUDIO INTERN</div>
@@ -1213,7 +1213,7 @@
           ${isEdit && curStatus === "member" ? `
           <div class="um-form-section">Studiofoto (intern, nur Mitarbeiter)</div>
           <div style="display:flex;align-items:center;gap:16px;">
-            <span id="umInternalPhotoPreview">${c.internalPhotoUrl
+            <span id="umInternalPhotoPreview" data-um-photo="${esc(c.internalPhotoUrl || "")}" data-um-photo-label="Studio intern" title="Groß anzeigen" style="cursor:pointer;display:inline-block;">${c.internalPhotoUrl
               ? `<img data-um-avatar="${esc(c.internalPhotoUrl)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
               : `<span class="um-avatar is-cust" style="width:72px;height:72px;opacity:.45;">${esc(getInitials(c))}</span>`}</span>
             <div>
@@ -1264,7 +1264,8 @@
         ${isEdit ? `
         <div data-um-panel="community" style="display:none;padding:6px 2px;">
           <div class="um-form-section">Community-Nutzung (nur Metadaten)</div>
-          <p><strong>Freunde:</strong> ${friendList.length || c.friendCount || 0}</p>
+          <p><strong>Freunde:</strong> <span id="umFriendCount">${friendList.length || c.friendCount || 0}</span></p>
+          <div id="umFriendList">
           ${friendList.length ? friendList.map(fr => `
             <div ${fr.user ? `data-um-open-customer="${esc(fr.user.docId || fr.user.uid)}" title="Kundenkarte öffnen" style="cursor:pointer;"` : ""} style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
               ${fr.user ? avatarHtml(fr.user, 48) : avatarHtml({ view_username: fr.id }, 48)}
@@ -1273,6 +1274,7 @@
                 <div style="opacity:.75;font-size:13px;">Login-ID: ${esc(fr.user ? (fr.user.save_username || "—") : "—")} · befreundet seit: ${fr.since ? esc(formatTs(fr.since)) : "—"}</div>
               </div>
             </div>`).join("") : `<p style="opacity:.75;">Keine Freundesliste in der Cloud hinterlegt (nur Anzahl: ${c.friendCount || 0}).</p>`}
+          </div>
           <p><strong>Gruppen:</strong> ${groupIds.length}</p>
           ${groupIds.length ? `<ul>${groupIds.map(g => `<li>${esc(g)}</li>`).join("")}</ul>` : `<p style="opacity:.75;">Keine Gruppen in der Cloud hinterlegt.</p>`}
           <p style="opacity:.75;">Private Nachrichten werden hier bewusst nicht angezeigt. Sichtbar ist nur, wer mit wem verbunden ist, nicht, was geschrieben wurde.</p>
@@ -1293,6 +1295,55 @@
 
     document.body.appendChild(backdrop);
     resolveAvatarImages(backdrop);
+    // Foto groß anzeigen: rechteckiges Popup, Kreis berührt alle Ränder
+    backdrop.querySelectorAll("[data-um-photo]").forEach(el => {
+      el.addEventListener("click", async () => {
+        let url = el.getAttribute("data-um-photo") || "";
+        if (!url || url === "default") return;
+        if (url.startsWith("fkblob://") && global.FKCloud && global.FKCloud.resolveMediaRef) {
+          url = (await global.FKCloud.resolveMediaRef(url)) || url;
+        }
+        const lb = document.createElement("div");
+        lb.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:9999;";
+        lb.innerHTML = `<div style="background:#111;border-radius:14px;padding:14px;text-align:center;">
+          <div style="color:#fff;font-weight:700;margin-bottom:10px;">${esc(el.getAttribute("data-um-photo-label") || "")} · ${esc(getFullName(c))}</div>
+          <img src="${esc(url)}" alt="" style="width:min(70vmin,560px);height:min(70vmin,560px);border-radius:50%;object-fit:cover;display:block;">
+          <button type="button" class="onboarding-btn-secondary wt-preview-btn" style="margin-top:12px;">Schließen</button>
+        </div>`;
+        lb.addEventListener("click", () => lb.remove());
+        document.body.appendChild(lb);
+      });
+    });
+    // Freunde aus friendships laden (echte Liste statt nur Anzahl)
+    if (isEdit && global.FKCloud && typeof global.FKCloud.getFriendshipsAdmin === "function") {
+      global.FKCloud.getFriendshipsAdmin(c.uid).then(list => {
+        const wrap = document.getElementById("umFriendList");
+        const countEl = document.getElementById("umFriendCount");
+        if (!wrap || !Array.isArray(list)) return;
+        if (countEl) countEl.textContent = String(list.length);
+        if (!list.length) {
+          wrap.innerHTML = `<p style="opacity:.75;">Keine Freunde in der Cloud hinterlegt.</p>`;
+          return;
+        }
+        wrap.innerHTML = list.map(fr => {
+          const f = state.customers.find(x => x.uid === fr.uid || x.docId === fr.uid);
+          return `<div ${f ? `data-um-open-customer="${esc(f.docId || f.uid)}" title="Kundenkarte öffnen"` : ""} style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);${f ? "cursor:pointer;" : ""}">
+            ${f ? avatarHtml(f, 48) : avatarHtml({ view_username: fr.uid }, 48)}
+            <div>
+              <div><strong>${esc(f ? getFullName(f) : fr.uid)}</strong>${f && f.isOnline ? ` <span style="color:#16a34a;">● online</span>` : ""}</div>
+              <div style="opacity:.75;font-size:13px;">Login-ID: ${esc(f ? (f.save_username || "—") : "—")} · befreundet seit: ${fr.since ? esc(formatTs(fr.since)) : "—"}</div>
+            </div>
+          </div>`;
+        }).join("");
+        resolveAvatarImages(wrap);
+        wrap.querySelectorAll("[data-um-open-customer]").forEach(el2 => {
+          el2.addEventListener("click", () => {
+            const found = state.customers.find(x => (x.docId || x.uid) === el2.getAttribute("data-um-open-customer"));
+            if (found) openCustomerModal(found, ctx);
+          });
+        });
+      }).catch(() => {});
+    }
     backdrop.querySelectorAll("[data-um-open-customer]").forEach(el => {
       el.addEventListener("click", () => {
         const found = state.customers.find(x => (x.docId || x.uid) === el.getAttribute("data-um-open-customer"));
