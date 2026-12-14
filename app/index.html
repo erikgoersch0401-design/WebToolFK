@@ -4,6 +4,21 @@
     <meta charset="UTF-8">
     <title>FitnessKind</title>
     <link rel="stylesheet" href="style.css">
+<script>
+(function(){
+  // WebTool ist ein Desktop-Werkzeug: Handy/Tablet sind zu klein.
+  var ua = navigator.userAgent || "";
+  var isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+  if (isMobile || window.innerWidth < 1024) {
+    document.addEventListener("DOMContentLoaded", function(){
+      document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;padding:40px 24px;text-align:center;">'
+        + '<h2>FitnessKind WebTool</h2>'
+        + '<p>Das WebTool ist für Laptop und PC gebaut. Auf Handy und Tablet ist der Bildschirm zu klein für die Verwaltung.</p>'
+        + '<p>Bitte an einem größeren Bildschirm öffnen.</p></div>';
+    });
+  }
+})();
+</script>
 </head>
 <body>
 
