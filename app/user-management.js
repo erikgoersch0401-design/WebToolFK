@@ -53,6 +53,7 @@
     activeContainer: null,
     activeCtx: null,
     toastTimer: null,
+    live: { status: "off", error: "", lastEventAt: 0 },
     migration: {
       running: false,
       done: false,
@@ -227,14 +228,23 @@
   function startRealtimeSubscriptions() {
     if (!isCloudReady()) return;
     if (!state.unsubCustomers && typeof global.FKCloud.subscribeAllUsers === "function") {
+      state.live.status = "connecting";
       state.unsubCustomers = global.FKCloud.subscribeAllUsers(users => {
         if (Array.isArray(users)) {
           state.customers = users.filter(u => !u.isWebToolAdmin);
           state.lastSyncAt = Date.now();
           state.loaded = true;
+          state.live.status = "live";
+          state.live.error = "";
+          state.live.lastEventAt = Date.now();
           saveLocalCache();
           rerenderCurrent();
         }
+      }, err => {
+        state.live.status = "error";
+        state.live.error = err && err.message ? err.message : String(err || "Listener-Fehler");
+        state.unsubCustomers = null;
+        rerenderCurrent();
       });
     }
     if (!state.unsubInternals && typeof global.FKCloud.subscribeWebToolAdmins === "function") {
@@ -590,6 +600,7 @@
             <p class="webseite-subtitle">Mitglieder, Interessenten und Gäste (Firestore: <code>users</code> · verbindliche Quelle: <code>accountStatus</code>).</p>
           </div>
           <div class="ac-head-actions">
+            <span class="ac-cloud-pill ${state.live.status === "live" ? "is-online" : ""}" id="umLivePill">${state.live.status === "live" ? "● Live verbunden" : (state.live.status === "error" ? "⚠ Live-Fehler: " + esc(state.live.error) : "○ Live verbindet…")}</span>
             <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umCustRefreshBtn">↻ Aktualisieren</button>
             <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umNewCustomerBtn">+ Neuen Kunden anlegen</button>
           </div>
