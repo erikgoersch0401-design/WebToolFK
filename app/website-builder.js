@@ -76,7 +76,7 @@
     const fit = c.fit === "contain" ? "contain" : "cover";
     const posX = Number.isFinite(Number(c.posX)) ? Math.max(0, Math.min(100, Math.round(Number(c.posX) * 10) / 10)) : 50;
     const posY = Number.isFinite(Number(c.posY)) ? Math.max(0, Math.min(100, Math.round(Number(c.posY) * 10) / 10)) : 50;
-    const zoom = Number.isFinite(Number(c.zoom)) ? Math.max(1, Math.min(3, Math.round(Number(c.zoom) * 100) / 100)) : 1;
+    const zoom = Number.isFinite(Number(c.zoom)) ? Math.max(0.25, Math.min(3, Math.round(Number(c.zoom) * 100) / 100)) : 1;
     const bgColor = typeof c.bgColor === "string" && c.bgColor.trim() ? c.bgColor.trim() : "#141418";
     return { fit, posX, posY, zoom, bgColor };
   }
@@ -130,7 +130,7 @@
     imgEl.style.transformOrigin = `${c.posX}% ${c.posY}%`;
     imgEl.style.transform = c.zoom !== 1 ? `scale(${c.zoom})` : "";
     if (containerEl) {
-      containerEl.style.background = c.fit === "contain" ? c.bgColor : "";
+      containerEl.style.background = (c.fit === "contain" || c.zoom < 1) ? c.bgColor : "";
     }
   }
 
@@ -146,7 +146,7 @@
       const tr = c.zoom !== 1 ? `transform:scale(${c.zoom}) !important;` : "transform:none !important;";
       return `object-fit:${c.fit} !important;object-position:${c.posX}% ${c.posY}% !important;transform-origin:${c.posX}% ${c.posY}% !important;${tr}`;
     };
-    const bgRule = (c) => c.fit === "contain" ? `background:${c.bgColor} !important;` : "";
+    const bgRule = (c) => (c.fit === "contain" || c.zoom < 1) ? `background:${c.bgColor} !important;` : "";
     return `<style>` +
       `.${uidClass} img,.${uidClass}.hero-bg-media{${rule(norm.desktop)}}` +
       (bgRule(norm.desktop) ? `.${uidClass}{${bgRule(norm.desktop)}}` : "") +
@@ -311,7 +311,7 @@
               </div>
               <div class="wb-crop-zoom-row">
                 <button type="button" class="wb-mini-btn" id="wbCropZoomOut" title="Verkleinern">−</button>
-                <input type="range" id="wbCropZoom" min="100" max="300" step="1" value="100">
+                <input type="range" id="wbCropZoom" min="25" max="300" step="1" value="100">
                 <button type="button" class="wb-mini-btn" id="wbCropZoomIn" title="Vergrößern">+</button>
               </div>
             </div>
@@ -406,7 +406,7 @@
       zoomVal.textContent = `${Math.round(st.zoom * 100)}%`;
       posXVal.textContent = `${Math.round(st.posX)}%`;
       posYVal.textContent = `${Math.round(st.posY)}%`;
-      bgRow.style.display = st.fit === "contain" ? "flex" : "none";
+      bgRow.style.display = (st.fit === "contain" || st.zoom < 1) ? "flex" : "none";
       bgColorInp.value = st.bgColor;
       overlay.querySelectorAll("[data-fit]").forEach(b => {
         b.classList.toggle("active", b.getAttribute("data-fit") === st.fit);
@@ -470,11 +470,11 @@
     });
 
     zoomInp.addEventListener("input", e => {
-      curState().zoom = Math.max(1, Math.min(3, Number(e.target.value) / 100));
+      curState().zoom = Math.max(0.25, Math.min(3, Number(e.target.value) / 100));
       syncVisual();
     });
     document.getElementById("wbCropZoomOut").addEventListener("click", () => {
-      curState().zoom = Math.max(1, Math.round((curState().zoom - 0.1) * 100) / 100);
+      curState().zoom = Math.max(0.25, Math.round((curState().zoom - 0.1) * 100) / 100);
       syncVisual();
     });
     document.getElementById("wbCropZoomIn").addEventListener("click", () => {
@@ -568,7 +568,7 @@
     vpEl.addEventListener("wheel", e => {
       e.preventDefault();
       const step = e.deltaY < 0 ? 0.08 : -0.08;
-      curState().zoom = Math.max(1, Math.min(3, Math.round((curState().zoom + step) * 100) / 100));
+      curState().zoom = Math.max(0.25, Math.min(3, Math.round((curState().zoom + step) * 100) / 100));
       syncVisual();
     }, { passive: false });
 

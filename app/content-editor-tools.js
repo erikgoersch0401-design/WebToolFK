@@ -61,7 +61,7 @@
     const e = existing && typeof existing === "object" ? existing : {};
     return {
       fit: e.fit === "contain" ? "contain" : "cover",
-      zoom: Number(e.zoom) >= 1 && Number(e.zoom) <= 3 ? Number(e.zoom) : 1,
+      zoom: Number(e.zoom) >= 0.25 && Number(e.zoom) <= 3 ? Number(e.zoom) : 1,
       posX: Number.isFinite(Number(e.posX)) ? Math.max(0, Math.min(100, Number(e.posX))) : 50,
       posY: Number.isFinite(Number(e.posY)) ? Math.max(0, Math.min(100, Number(e.posY))) : 50,
       bgColor: String(e.bgColor || "#14141c"),
@@ -179,8 +179,12 @@
             </div>
 
             <div class="wb-field">
-              <label>Zoom für diesen Bereich: <strong id="acCropZoomLbl">100 %</strong></label>
-              <input type="range" id="acCropZoom" min="100" max="300" step="2" value="100">
+              <label>Zoom für diesen Bereich (Minus &amp; Plus): <strong id="acCropZoomLbl">100 %</strong></label>
+              <div class="wb-crop-zoom-row">
+                <button type="button" class="wb-mini-btn" id="acCropZoomOut" title="Verkleinern (−10 %)">−</button>
+                <input type="range" id="acCropZoom" min="25" max="300" step="1" value="100">
+                <button type="button" class="wb-mini-btn" id="acCropZoomIn" title="Vergrößern (+10 %)">+</button>
+              </div>
             </div>
             <div class="wb-field">
               <label>Horizontal (X): <strong id="acCropXLbl">50 %</strong></label>
@@ -397,7 +401,36 @@
       });
     });
 
-    document.getElementById("acCropZoom").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.zoom = Number(e.target.value) / 100; st.customized = true; updatePreview(); });
+    document.getElementById("acCropZoom").addEventListener("input", e => {
+      const st = cropMap[activeSlotKey];
+      st.zoom = Math.max(0.25, Math.min(3, Number(e.target.value) / 100));
+      st.customized = true;
+      updatePreview();
+    });
+    document.getElementById("acCropZoomOut")?.addEventListener("click", () => {
+      const st = cropMap[activeSlotKey];
+      st.zoom = Math.max(0.25, Math.round((st.zoom - 0.1) * 100) / 100);
+      st.customized = true;
+      document.getElementById("acCropZoom").value = String(Math.round(st.zoom * 100));
+      updatePreview();
+    });
+    document.getElementById("acCropZoomIn")?.addEventListener("click", () => {
+      const st = cropMap[activeSlotKey];
+      st.zoom = Math.min(3, Math.round((st.zoom + 0.1) * 100) / 100);
+      st.customized = true;
+      document.getElementById("acCropZoom").value = String(Math.round(st.zoom * 100));
+      updatePreview();
+    });
+    frame.addEventListener("wheel", e => {
+      if (!currentSrc) return;
+      e.preventDefault();
+      const st = cropMap[activeSlotKey];
+      const step = e.deltaY < 0 ? 0.08 : -0.08;
+      st.zoom = Math.max(0.25, Math.min(3, Math.round((st.zoom + step) * 100) / 100));
+      st.customized = true;
+      document.getElementById("acCropZoom").value = String(Math.round(st.zoom * 100));
+      updatePreview();
+    }, { passive: false });
     document.getElementById("acCropX").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.posX = Number(e.target.value); st.customized = true; updatePreview(); });
     document.getElementById("acCropY").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.posY = Number(e.target.value); st.customized = true; updatePreview(); });
     document.getElementById("acCropBg").addEventListener("input", e => { const st = cropMap[activeSlotKey]; st.bgColor = e.target.value; st.customized = true; updatePreview(); });

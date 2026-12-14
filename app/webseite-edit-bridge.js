@@ -523,7 +523,7 @@
     const fit = c.fit === "contain" ? "contain" : "cover";
     const posX = Number.isFinite(Number(c.posX)) ? Math.max(0, Math.min(100, Number(c.posX))) : 50;
     const posY = Number.isFinite(Number(c.posY)) ? Math.max(0, Math.min(100, Number(c.posY))) : 50;
-    const zoom = Number.isFinite(Number(c.zoom)) ? Math.max(1, Math.min(3, Number(c.zoom))) : 1;
+    const zoom = Number.isFinite(Number(c.zoom)) ? Math.max(0.25, Math.min(3, Number(c.zoom))) : 1;
     const bgColor = typeof c.bgColor === "string" && c.bgColor.trim() ? c.bgColor.trim() : "";
     return { fit, posX, posY, zoom, bgColor };
   }
@@ -557,7 +557,7 @@
       imgEl.style.removeProperty("transform");
     }
     if (containerEl) {
-      if (c.fit === "contain" && c.bgColor) {
+      if ((c.fit === "contain" || c.zoom < 1) && c.bgColor) {
         containerEl.style.setProperty("background", c.bgColor, "important");
       } else {
         containerEl.style.removeProperty("background");

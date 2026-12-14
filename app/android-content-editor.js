@@ -560,8 +560,9 @@
       const fit = crop.fit === "contain" ? "contain" : "cover";
       const posX = Number.isFinite(Number(crop.posX)) ? Number(crop.posX) : 50;
       const posY = Number.isFinite(Number(crop.posY)) ? Number(crop.posY) : 50;
-      const zoom = Number(crop.zoom) >= 1 && Number(crop.zoom) <= 3 ? Number(crop.zoom) : 1;
-      return `object-fit:${fit};object-position:${posX}% ${posY}%;transform-origin:${posX}% ${posY}%;transform:${zoom !== 1 ? `scale(${zoom})` : "none"};`;
+      const zoom = Number(crop.zoom) >= 0.25 && Number(crop.zoom) <= 3 ? Number(crop.zoom) : 1;
+      const bg = (fit === "contain" || zoom < 1) && crop.bgColor ? `background:${crop.bgColor};` : "";
+      return `${bg}object-fit:${fit};object-position:${posX}% ${posY}%;transform-origin:${posX}% ${posY}%;transform:${zoom !== 1 ? `scale(${zoom})` : "none"};`;
     }
 
     function openBannerStudioScaler(focusSlotKey) {
