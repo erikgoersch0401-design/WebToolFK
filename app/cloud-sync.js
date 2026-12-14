@@ -3566,6 +3566,26 @@
     },
 
     // ---- COMMUNITY: FREUNDE & ANFRAGEN (exakt wie MenuHelper.kt & FriendSearchHelper.kt) ----
+    // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
+    async getFriendshipsAdmin(uid) {
+      if (!init() || !uid) return [];
+      try {
+        const snap = await db.collection("friendships")
+          .where("uids", "array-contains", uid).get();
+        const out = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          if ((d.status || "") !== "accepted") return;
+          const other = (Array.isArray(d.uids) ? d.uids : []).find(id => id !== uid);
+          if (other) out.push({ uid: other, since: Number(d.timestamp || d.acceptedAt || d.createdAt || 0) });
+        });
+        return out;
+      } catch (err) {
+        console.warn("getFriendshipsAdmin:", err);
+        return [];
+      }
+    },
+
     subscribeFriendships(myUid, callbacks) {
       if (!init() || !myUid) return () => {};
       let runSeq = 0;
