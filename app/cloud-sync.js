@@ -3692,6 +3692,7 @@
           out.push({
             chatId: doc.id, uid,
             userName: (d.userNames && d.userNames[uid]) || uid,
+            userAvatar: (d.userAvatars && d.userAvatars[uid]) || "default",
             lastMessageText: d.lastMessageText || "",
             lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
           });

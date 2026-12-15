@@ -2967,15 +2967,86 @@
         const listEl = document.getElementById("umChatList");
         if (!listEl) return;
         if (!list.length) { listEl.innerHTML = `<p style="padding:12px;opacity:.75;">Noch keine Kundenservice-Nachrichten.</p>`; return; }
-        listEl.innerHTML = list.map(tk => `<div data-um-chat-id="${esc(tk.chatId)}" data-um-chat-uid="${esc(tk.uid)}" data-um-chat-name="${esc(tk.userName || tk.uid)}" style="padding:12px 76px 12px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
-          <strong>${esc(tk.userName || tk.uid)}</strong>
-          <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")}</div>
-          <div style="position:absolute;right:0;top:0;bottom:0;background:#111827;color:#fff;border-radius:12px 0 0 12px;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;display:flex;flex-direction:column;justify-content:center;">
-            <div style="font-size:11px;opacity:.85;">vor</div>
-            <div style="font-size:20px;font-weight:800;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).num : "–"}</div>
-            <div style="font-size:11px;opacity:.85;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).unit : ""}</div>
+        listEl.innerHTML = list.map(tk => {
+          const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+          const displayName = cust ? getFullName(cust) : (tk.userName && tk.userName !== tk.uid ? tk.userName : "Kunde");
+          const avatar = cust ? avatarHtml(cust, 44)
+            : (tk.userAvatar && tk.userAvatar !== "default"
+              ? `<img src="${esc(tk.userAvatar)}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none'">`
+              : `<div style="width:44px;height:44px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-weight:700;">${esc(displayName.slice(0, 1).toUpperCase())}</div>`);
+          return `<div data-um-chat-id="${esc(tk.chatId)}" data-um-chat-uid="${esc(tk.uid)}" data-um-chat-name="${esc(displayName)}" style="padding:12px 150px 12px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
+          <div style="display:flex;gap:12px;align-items:center;">
+            ${avatar}
+            <div>
+              <strong>${esc(displayName)}</strong>
+              <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")}</div>
+            </div>
           </div>
-        </div>`).join("");
+          <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
+            <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
+              <button type="button" data-um-chat-edit="${esc(tk.chatId)}" title="Oeffnen / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">✎</button>
+              <button type="button" data-um-chat-info="${esc(tk.chatId)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">ⓘ</button>
+              <button type="button" data-um-chat-trash="${esc(tk.chatId)}" title="Loeschen" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">🗑</button>
+            </div>
+            <div style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
+              <div style="font-size:11px;opacity:.85;">vor</div>
+              <div style="font-size:20px;font-weight:800;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).num : "–"}</div>
+              <div style="font-size:11px;opacity:.85;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).unit : ""}</div>
+            </div>
+          </div>
+        </div>`;
+        }).join("");
+        listEl.querySelectorAll("[data-um-chat-edit]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            btn.closest("[data-um-chat-id]")?.click();
+          });
+        });
+        listEl.querySelectorAll("[data-um-chat-info]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            const row = btn.closest("[data-um-chat-id]");
+            row?.click();
+            const detail = document.getElementById("umChatDetail");
+            const tk = list.find(x => x.chatId === btn.getAttribute("data-um-chat-info"));
+            if (detail && tk) {
+              const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+              detail.innerHTML = `<h3 style="margin-top:0;">Info zum Chat</h3>
+                <table style="width:100%;border-collapse:collapse;">
+                  ${[["Kunde", esc(row.getAttribute("data-um-chat-name"))],
+                     ["Login-ID", esc(cust ? (cust.save_username || "—") : "—")],
+                     ["Status", esc(cust ? getCustomerStatusLabel(getCustomerStatusKey(cust)) : "—")],
+                     ["Letzte Nachricht", esc(tk.lastMessageText || "")],
+                     ["Kanal", "App-Chat"]]
+                    .map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:10px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:10px;">${v}</td></tr>`).join("")}
+                </table>`;
+            }
+          });
+        });
+        listEl.querySelectorAll("[data-um-chat-trash]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            const row = btn.closest("[data-um-chat-id]");
+            const detail = document.getElementById("umChatDetail");
+            detail.innerHTML = `<h3 style="margin-top:0;">Chat wirklich loeschen?</h3>
+              <p><strong>${esc(row.getAttribute("data-um-chat-name"))}</strong></p>
+              <p style="opacity:.8;">Der Verlauf wird fuer den Kundenservice entfernt.</p>
+              <div style="display:flex;gap:10px;margin-top:16px;">
+                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatTrashYes">Ja, loeschen</button>
+                <button type="button" class="bs-chip-btn" id="umChatTrashNo">Abbrechen</button>
+              </div>`;
+            document.getElementById("umChatTrashNo")?.addEventListener("click", () => {
+              detail.innerHTML = `<p style="opacity:.75;">Abgebrochen, nichts geloescht.</p>`;
+            });
+            document.getElementById("umChatTrashYes")?.addEventListener("click", () => {
+              row.style.transition = "transform .45s ease, opacity .45s ease";
+              row.style.transform = "translateX(-110%)";
+              row.style.opacity = "0";
+              setTimeout(() => row.remove(), 460);
+              detail.innerHTML = `<p>✓ Chat entfernt.</p>`;
+            });
+          });
+        });
         listEl.querySelectorAll("[data-um-chat-id]").forEach(row => {
           row.addEventListener("click", () => {
             listEl.querySelectorAll("[data-um-chat-id]").forEach(r => {
