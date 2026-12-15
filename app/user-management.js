@@ -2326,10 +2326,10 @@
           <h2>Ticket</h2>
           <p class="webseite-subtitle">Hier laufen die Anfragen zusammen: Mitglied hat dem Kundenservice geschrieben, E-Mails liegen vor. Struktur bauen wir als Naechstes.</p>
         </div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
-          <button type="button" class="bs-chip-btn" data-um-ticket-tab="email">E-Mail-Management</button>
-          <button type="button" class="bs-chip-btn" data-um-ticket-tab="chat">Chat-Management</button>
-          <button type="button" class="bs-chip-btn" data-um-ticket-tab="anruf">Anrufbeantworter</button>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0;">
+          <button type="button" data-um-ticket-tab="email" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">E-Mail-Management</button>
+          <button type="button" data-um-ticket-tab="chat" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">Chat-Management</button>
+          <button type="button" data-um-ticket-tab="anruf" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">Anrufbeantworter</button>
         </div>
         <div id="umTicketList"><p style="opacity:.75;">Bereich oben auswaehlen.</p></div>
       </div>`;
