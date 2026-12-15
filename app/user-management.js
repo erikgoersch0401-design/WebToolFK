@@ -2622,7 +2622,13 @@
               if (!d2.ok) { detail.innerHTML = esc(d2.error || "Fehler"); return; }
               const tk = d2.ticket;
               detail.innerHTML = `
-                <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                  <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
+                  <span style="white-space:nowrap;">
+                    <button type="button" id="umMailAttachBtn" title="Anhaenge" style="width:40px;height:40px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:18px;">📎</button>
+                    <button type="button" id="umMailCollapseBtn" title="Mail ein-/ausklappen" style="width:40px;height:40px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:18px;">▾</button>
+                  </span>
+                </div>
                 <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit) · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
                 <div id="umMailBodyWrap" style="margin-top:14px;"></div>
                 <hr>
@@ -2652,6 +2658,27 @@
               } else {
                 bodyWrap.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;">${esc(tk.body)}</pre>`;
               }
+              let showingAttachments = false;
+              document.getElementById("umMailCollapseBtn")?.addEventListener("click", e => {
+                const wrap = document.getElementById("umMailBodyWrap");
+                const collapsed = wrap.style.display === "none";
+                wrap.style.display = collapsed ? "" : "none";
+                e.currentTarget.textContent = collapsed ? "▾" : "▸";
+              });
+              document.getElementById("umMailAttachBtn")?.addEventListener("click", () => {
+                const wrap = document.getElementById("umMailBodyWrap");
+                showingAttachments = !showingAttachments;
+                if (showingAttachments) {
+                  const list = (tk.attachments || []);
+                  wrap.dataset.prev = wrap.innerHTML;
+                  wrap.innerHTML = list.length ? list.map(a => `<div style="display:flex;justify-content:space-between;padding:12px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:8px;">
+                    <span>📎 <strong>${esc(a.name)}</strong></span>
+                    <span style="opacity:.75;">${esc(a.type)} · ${Math.max(1, Math.round(a.size / 1024))} KB</span></div>`).join("")
+                    : `<p style="opacity:.75;">Keine Anhaenge in dieser Mail.</p>`;
+                } else {
+                  wrap.innerHTML = wrap.dataset.prev || "";
+                }
+              });
               document.getElementById("umMailReplyBtn")?.addEventListener("click", async () => {
                 const body = document.getElementById("umMailReplyBody").value.trim();
                 const msg = document.getElementById("umMailReplyMsg");
