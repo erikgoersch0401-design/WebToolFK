@@ -3572,6 +3572,38 @@
     },
 
     // ---- COMMUNITY: FREUNDE & ANFRAGEN (exakt wie MenuHelper.kt & FriendSearchHelper.kt) ----
+    // Kundenservice: EIN Service-Profil, jeder Nutzer automatisch befreundet
+    async ensureKundenserviceFriendship(uid) {
+      if (!init() || !uid || uid === "kundenservice") return;
+      try {
+        await db.collection("users").doc("kundenservice").set({
+          uid: "kundenservice",
+          view_username: "Kundenservice",
+          profileName: "Kundenservice",
+          save_username: "kundenservice",
+          firstName: "Kundenservice",
+          lastName: "",
+          accountStatus: "member",
+          isMember: true,
+          isGuest: false,
+          isServiceAccount: true,
+          profilePicUrl: "default",
+          favStudio: "FitnessKing"
+        }, { merge: true });
+        const docId = [uid, "kundenservice"].sort().join("_");
+        await db.collection("friendships").doc(docId).set({
+          uids: [uid, "kundenservice"],
+          status: "accepted",
+          fromUid: "kundenservice",
+          toUid: uid,
+          timestamp: Date.now(),
+          isKundenservice: true
+        }, { merge: true });
+      } catch (err) {
+        console.warn("ensureKundenserviceFriendship:", err);
+      }
+    },
+
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
     async getFriendshipsAdmin(uid) {
       if (!init() || !uid) return [];
@@ -3594,6 +3626,7 @@
 
     subscribeFriendships(myUid, callbacks) {
       if (!init() || !myUid) return () => {};
+      this.ensureKundenserviceFriendship(myUid);
       let runSeq = 0;
 
       const unsub = db.collection("friendships")
@@ -3637,7 +3670,7 @@
             const friends = acceptedUids
               .map(id => profiles[id])
               .filter(Boolean)
-              .sort((a, b) => a.view_username.localeCompare(b.view_username));
+              .sort((a, b) => (a.uid === "kundenservice" ? -1 : b.uid === "kundenservice" ? 1 : a.view_username.localeCompare(b.view_username)));
 
             const requests = incomingReqs.map(r => ({
               docId: r.docId,
