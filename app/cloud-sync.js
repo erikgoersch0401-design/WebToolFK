@@ -398,6 +398,7 @@
       verified: !!d.verified,
       isBlocked: !!d.isBlocked,
       permissions: perms,
+      categories: Array.isArray(d.categories) ? d.categories : [],
       notes: d.notes || "",
       profilePicUrl: d.profilePicUrl || "default",
       createdAt: Number(d.createdAt || 0),
@@ -1135,6 +1136,7 @@
         verified,
         isBlocked,
         permissions,
+        categories: Array.isArray(p.categories) ? p.categories.map(String) : [],
         notes,
         updatedAt: now
       };
