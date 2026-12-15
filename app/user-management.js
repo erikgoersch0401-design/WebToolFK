@@ -2329,6 +2329,23 @@
     "yahoo.de": { name: "Yahoo", imap: "imap.mail.yahoo.com", imapPort: 993, smtp: "smtp.mail.yahoo.com", smtpPort: 465, hint: "Yahoo braucht ein App-Passwort aus den Kontoeinstellungen." },
     "icloud.com": { name: "iCloud", imap: "imap.mail.me.com", imapPort: 993, smtp: "smtp.mail.me.com", smtpPort: 587, hint: "iCloud braucht ein app-spezifisches Passwort: appleid.apple.com → Anmeldung und Sicherheit → App-spezifische Passwoerter." }
   };
+  function mailAge(dateStr) {
+    const then = new Date(dateStr).getTime();
+    if (!then) return { num: "–", unit: "" };
+    const diff = Math.max(0, Date.now() - then);
+    const units = [
+      [365 * 24 * 3600e3, "Jahren", "Jahr"], [30 * 24 * 3600e3, "Monaten", "Monat"],
+      [7 * 24 * 3600e3, "Wochen", "Woche"], [24 * 3600e3, "Tagen", "Tag"],
+      [3600e3, "Stunden", "Stunde"], [60e3, "Minuten", "Minute"]
+    ];
+    for (const [ms, plural, singular] of units) {
+      if (diff >= ms) {
+        const num = Math.min(999, Math.floor(diff / ms));
+        return { num: String(num), unit: num === 1 ? singular : plural };
+      }
+    }
+    return { num: "0", unit: "Minuten" };
+  }
   function renderEmailSetup(box) {
     box.innerHTML = `
       <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;">
@@ -2468,8 +2485,8 @@
                 </div>
                 <div data-um-mail-age="${esc(tk.date)}" style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
                   <div style="font-size:11px;opacity:.85;">vor</div>
-                  <div data-age-num style="font-size:20px;font-weight:800;">–</div>
-                  <div data-age-unit style="font-size:11px;opacity:.85;">–</div>
+                  <div data-age-num style="font-size:20px;font-weight:800;">${mailAge(tk.date).num}</div>
+                  <div data-age-unit style="font-size:11px;opacity:.85;">${mailAge(tk.date).unit}</div>
                 </div>
               </div></div>`).join("")
             : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
