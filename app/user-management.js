@@ -2453,7 +2453,7 @@
         const renderMailList = cat => {
           const list = document.getElementById("umMailList");
           const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
-          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 150px 10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
+          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 150px 10px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
               <div style="display:flex;justify-content:space-between;gap:8px;">
                 <strong>${esc(tk.subject || "(kein Betreff)")}</strong>
 
@@ -2531,12 +2531,27 @@
                 <strong>Gesendet am</strong><span>${esc(tk.date)}</span>
                 <strong>Ordner</strong><span>${esc(tk.category || "kunde")}</span>
                 <strong>Erste Zeile</strong><span>${esc(tk.snippet)}</span>
+                <strong>Alter</strong><span data-um-mail-counter="${esc(tk.date)}"></span>
               </div>${spamHint}`;
+            const counterEl = detail.querySelector("[data-um-mail-counter]");
+            if (counterEl) {
+              const then = new Date(tk.date).getTime();
+              const diff = Math.max(0, Date.now() - then);
+              const days = Math.floor(diff / 86400e3);
+              counterEl.textContent = days > 99 ? "vor 99+ Tagen"
+                : days >= 1 ? `vor ${days} ${days === 1 ? "Tag" : "Tagen"}`
+                : Math.floor(diff / 3600e3) >= 1 ? `vor ${Math.floor(diff / 3600e3)} Stunden`
+                : `vor ${Math.floor(diff / 60e3)} Minuten`;
+            }
           });
         });
         box.querySelectorAll("[data-um-mail-id]").forEach(row => {
           row.addEventListener("click", async () => {
-            box.querySelectorAll("[data-um-mail-id]").forEach(r => { r.style.outline = r === row ? "2px solid #dc2626" : ""; });
+            box.querySelectorAll("[data-um-mail-id]").forEach(r => {
+              r.style.borderTop = r === row ? "2px solid #dc2626" : "";
+              r.style.borderBottom = r === row ? "2px solid #dc2626" : "2px solid #9ca3af";
+              r.style.background = r === row ? "#fef2f2" : "";
+            });
             const detail = document.getElementById("umMailDetail");
             detail.innerHTML = "Lade…";
             try {
