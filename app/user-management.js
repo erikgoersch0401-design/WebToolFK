@@ -2335,7 +2335,8 @@
         <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn">E-Mail-Konto verbinden</button>
       </div>
       <div id="umMailConnectWrap" style="display:none;">
-      <div style="max-width:640px;">
+      <div style="position:relative;">
+        <button type="button" id="umMailConnectCloseBtn" style="position:absolute;top:0;right:0;font-size:20px;background:none;border:none;cursor:pointer;">✕</button>
         <h3>E-Mail-Konto verbinden</h3>
         <p style="opacity:.8;">E-Mail-Adresse eingeben, Anbieter wird automatisch erkannt. Server und Ports fuellt das System selbst aus.</p>
         <label><strong>E-Mail-Adresse</strong></label>
@@ -2362,17 +2363,24 @@
           <div id="umMailTickets" style="margin-top:10px;"></div>
         </div>
       </div>`;
+    const closeConnect = () => {
+      const wrap = document.getElementById("umMailConnectWrap");
+      if (wrap) wrap.style.display = "none";
+    };
+    document.getElementById("umMailConnectCloseBtn")?.addEventListener("click", closeConnect);
     document.getElementById("umMailConnectOpenBtn")?.addEventListener("click", () => {
       const wrap = document.getElementById("umMailConnectWrap");
       if (!wrap) return;
-      const open = wrap.style.display !== "none";
-      wrap.style.display = open ? "none" : "block";
-      if (!open) {
-        wrap.style.position = "fixed"; wrap.style.inset = "0"; wrap.style.background = "rgba(0,0,0,.45)";
-        wrap.style.zIndex = "9999"; wrap.style.overflowY = "auto"; wrap.style.padding = "40px 16px";
-        const inner = wrap.firstElementChild;
-        if (inner) { inner.style.background = "#fff"; inner.style.borderRadius = "16px"; inner.style.padding = "24px"; inner.style.margin = "0 auto"; inner.style.width = "min(920px,94vw)"; inner.style.height = "min(88vh,940px)"; inner.style.overflowY = "auto"; }
+      wrap.style.display = "flex";
+      wrap.style.position = "fixed"; wrap.style.inset = "0"; wrap.style.background = "rgba(0,0,0,.45)";
+      wrap.style.zIndex = "9999"; wrap.style.alignItems = "center"; wrap.style.justifyContent = "center";
+      const inner = wrap.firstElementChild;
+      if (inner) {
+        inner.style.background = "#fff"; inner.style.borderRadius = "16px"; inner.style.padding = "24px";
+        inner.style.width = "min(920px,94vw)"; inner.style.height = "min(88vh,940px)";
+        inner.style.overflowY = "auto"; inner.style.boxSizing = "border-box";
       }
+      wrap.onclick = e => { if (e.target === wrap) closeConnect(); };
     });
     const addr = document.getElementById("umMailAddr");
     addr?.addEventListener("input", () => {
