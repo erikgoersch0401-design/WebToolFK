@@ -2503,7 +2503,20 @@
               const res = await fetch("http://localhost:8765/api/mail/trash/" + encodeURIComponent(btn.getAttribute("data-um-mail-trash")), { method: "POST" });
               const d = await res.json();
               if (d.ok) {
-                btn.closest("[data-um-mail-id]")?.remove();
+                const row = btn.closest("[data-um-mail-id]");
+                if (row) {
+                  row.style.transition = "transform .45s ease, opacity .45s ease, height .45s ease, padding .45s ease";
+                  row.style.height = row.offsetHeight + "px";
+                  requestAnimationFrame(() => {
+                    row.style.transform = "translateX(-110%)";
+                    row.style.opacity = "0";
+                    setTimeout(() => {
+                      row.style.height = "0"; row.style.paddingTop = "0"; row.style.paddingBottom = "0";
+                      row.style.overflow = "hidden";
+                      setTimeout(() => row.remove(), 460);
+                    }, 460);
+                  });
+                }
                 detail.innerHTML = `<p>✓ Mail ist im Papierkorb.</p>`;
               } else detail.innerHTML = `<p>${esc(d.error || "Loeschen fehlgeschlagen")}</p>`;
             });
