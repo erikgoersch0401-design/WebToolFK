@@ -9148,8 +9148,8 @@ document.getElementById("btnOuSteckbrief").onclick = () => {
     : "";
   const socials = [];
   if (u.instagram) socials.push("<a class='dr-click' href='https://instagram.com/" + encodeURIComponent(u.instagram.replace(/^@/, "")) + "' target='_blank' rel='noopener' style='text-decoration:none;color:inherit'><b>Instagram</b><em>@" + escHtml(u.instagram.replace(/^@/, "")) + "</em></a>");
-  if (u.tiktok) socials.push("<div class='dr-click' style='cursor:default'><b>TikTok</b><em>@" + escHtml(u.tiktok.replace(/^@/, "")) + "</em></div>");
-  if (u.xPlatform) socials.push("<div class='dr-click' style='cursor:default'><b>X</b><em>@" + escHtml(u.xPlatform.replace(/^@/, "")) + "</em></div>");
+  if (u.tiktok) socials.push("<a class='dr-click' href='https://tiktok.com/@" + encodeURIComponent(u.tiktok.replace(/^@/, "")) + "' target='_blank' rel='noopener' style='text-decoration:none;color:inherit'><b>TikTok</b><em>@" + escHtml(u.tiktok.replace(/^@/, "")) + "</em></a>");
+  if (u.xPlatform) socials.push("<a class='dr-click' href='https://x.com/" + encodeURIComponent(u.xPlatform.replace(/^@/, "")) + "' target='_blank' rel='noopener' style='text-decoration:none;color:inherit'><b>X</b><em>@" + escHtml(u.xPlatform.replace(/^@/, "")) + "</em></a>");
   document.getElementById("ouSteckBody").innerHTML =
     statuses +
     "<div class='card-item' style='margin-bottom:12px'><b>Bio</b><div class='card-meta' style='margin-top:4px;white-space:pre-line'>" + escHtml(u.bio || "Noch keine Bio hinterlegt.") + "</div></div>" +
