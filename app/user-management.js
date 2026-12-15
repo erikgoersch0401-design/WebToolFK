@@ -2429,6 +2429,7 @@
             <div style="padding:6px 8px;opacity:.75;">In Bearbeitung</div>
             <div style="padding:6px 8px;opacity:.75;">Beantwortet</div>
             <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
+            <div style="padding:6px 8px;opacity:.75;">Papierkorb</div>
           </div>
           <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;"></div>
           <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
@@ -2438,8 +2439,15 @@
         const renderMailList = cat => {
           const list = document.getElementById("umMailList");
           const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
-          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;">
-              <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+                <span style="white-space:nowrap;">
+                  <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Bearbeiten / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;">✎</button>
+                  <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;">ⓘ</button>
+                  <button type="button" data-um-mail-trash="${esc(tk.id)}" title="In Papierkorb" style="background:none;border:none;cursor:pointer;font-size:16px;">🗑</button>
+                </span>
+              </div>
               <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
               <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div></div>`).join("")
             : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
@@ -2453,6 +2461,23 @@
           });
         });
         const bindMailRows = () => {
+        box.querySelectorAll("[data-um-mail-trash]").forEach(btn => {
+          btn.addEventListener("click", async e => {
+            e.stopPropagation();
+            if (!window.confirm("Mail in den Papierkorb verschieben? Sie landet auch in Gmail im Papierkorb.")) return;
+            const res = await fetch("http://localhost:8765/api/mail/trash/" + encodeURIComponent(btn.getAttribute("data-um-mail-trash")), { method: "POST" });
+            const d = await res.json();
+            if (d.ok) btn.closest("[data-um-mail-id]")?.remove();
+            else window.alert(d.error || "Loeschen fehlgeschlagen");
+          });
+        });
+        box.querySelectorAll("[data-um-mail-info]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-info"));
+            if (tk) window.alert(`Von: ${tk.from}\nBetreff: ${tk.subject}\nDatum: ${tk.date}\nOrdner: ${tk.category}`);
+          });
+        });
         box.querySelectorAll("[data-um-mail-id]").forEach(row => {
           row.addEventListener("click", async () => {
             box.querySelectorAll("[data-um-mail-id]").forEach(r => { r.style.outline = r === row ? "2px solid #dc2626" : ""; });
