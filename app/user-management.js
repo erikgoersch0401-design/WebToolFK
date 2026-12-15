@@ -982,7 +982,6 @@
           </div>
           <div class="ac-head-actions">
             <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umIntRefreshBtn">↻ Aktualisieren</button>
-            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umNewInternalBtn">+ Internen Nutzer anlegen</button>
           </div>
         </div>
 
