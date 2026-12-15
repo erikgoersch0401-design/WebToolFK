@@ -3604,6 +3604,21 @@
           timestamp: Date.now(),
           isKundenservice: true
         }, { merge: true });
+        const chatId = "kundenservice_" + uid;
+        const chatRef = db.collection("direct_chats").doc(chatId);
+        const chatSnap = await chatRef.get();
+        if (!chatSnap.exists) {
+          await chatRef.set({
+            uids: [uid, "kundenservice"],
+            users: [uid, "kundenservice"],
+            userNames: { kundenservice: "Kundenservice" },
+            userAvatars: { kundenservice: "default" },
+            lastMessageText: "Schreib uns, wir helfen dir.",
+            lastMessageTimestamp: Date.now(),
+            isKundenservice: true,
+            createdAt: Date.now()
+          });
+        }
       } catch (err) {
         console.warn("ensureKundenserviceFriendship:", err);
       }
@@ -3773,6 +3788,7 @@
     // ---- COMMUNITY: DIREKT-CHATS & GRUPPEN (exakt wie MessagesActivity / DirectChatActivity / GroupChatActivity) ----
     subscribeDirectChats(myUid, onUpdate) {
       if (!init() || !myUid) return () => {};
+      this.ensureKundenserviceFriendship(myUid);
       let runSeq = 0;
 
       const unsub = db.collection("direct_chats")
@@ -3821,7 +3837,7 @@
               });
             });
 
-            list.sort((a, b) => b.timestamp - a.timestamp);
+            list.sort((a, b) => (a.targetUid === "kundenservice" ? -1 : b.targetUid === "kundenservice" ? 1 : b.timestamp - a.timestamp));
             onUpdate(list);
           },
           err => console.warn("direct_chats listener:", err)
