@@ -102,9 +102,53 @@ const server = http.createServer(async (req, res) => {
       }
       return json(200, { ok: true, tickets });
     }
+    if (url.pathname.startsWith("/api/mail/ticket/")) {
+      const id = decodeURIComponent(url.pathname.slice("/api/mail/ticket/".length));
+      const full = await gmail(`/messages/${id}?format=full`);
+      const headers = full.payload && full.payload.headers;
+      let body = "";
+      const walk = part => {
+        if (!part) return;
+        if (part.mimeType === "text/plain" && part.body && part.body.data) {
+          body += Buffer.from(part.body.data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+        }
+        (part.parts || []).forEach(walk);
+      };
+      walk(full.payload);
+      return json(200, { ok: true, ticket: {
+        id: full.id, threadId: full.threadId,
+        from: header(headers, "From"), subject: header(headers, "Subject"),
+        date: header(headers, "Date"), body: body || full.snippet || ""
+      }});
+    }
+    if (url.pathname === "/api/mail/reply" && req.method === "POST") {
+      let raw = "";
+      req.on("data", c => { raw += c; });
+      await new Promise(r => req.on("end", r));
+      const data = JSON.parse(raw || "{}");
+      const token = await accessToken();
+      if (!token) return json(401, { ok: false, error: "Nicht verbunden" });
+      const mime = [
+        `To: ${data.to}`,
+        `Subject: ${data.subject || "Re:"}`,
+        "Content-Type: text/plain; charset=UTF-8",
+        "",
+        data.body || ""
+      ].join("\r\n");
+      const encoded = Buffer.from(mime, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const res2 = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ raw: encoded, threadId: data.threadId || undefined })
+      });
+      const out = await res2.json();
+      if (!res2.ok) return json(500, { ok: false, error: (out.error && out.error.message) || "Senden fehlgeschlagen" });
+      return json(200, { ok: true, id: out.id });
+    }
     return json(404, { ok: false, error: "Nicht gefunden" });
   } catch (err) {
     return json(500, { ok: false, error: String(err.message || err) });
   }
 });
 server.listen(PORT, () => console.log(`Mail-Dienst laeuft auf http://localhost:${PORT}`));
+// (Erweiterungen siehe unten im Code)
