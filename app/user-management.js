@@ -2441,7 +2441,7 @@
           const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
           list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 76px 10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
               <div style="display:flex;justify-content:space-between;gap:8px;">
-                <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+                <strong>${esc(tk.subject || "(kein Betreff)")}</strong>
                 <span style="white-space:nowrap;">
                   <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Bearbeiten / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;">✎</button>
                   <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;">ⓘ</button>
