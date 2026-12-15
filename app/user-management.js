@@ -3365,36 +3365,27 @@
         return { uploadFile: file, overlayJson, isHd, mediaMime: "application/pdf" };
       }
       if (!isVideo) {
-        // Bild: immer direkt aus der Original-File decodieren (verhindert schwarzes Canvas durch unfertiges DOM-<img>)
+        // Bild: nur neu rendern, wenn bearbeitet oder nicht HD; ueber Data-URL + Image decodieren (maximale Browser-Kompatibilitaet)
         if (!hasEdits && isHd) {
           return { uploadFile: file, overlayJson: "", isHd: true, mediaMime: file.type || "image/jpeg" };
         }
         try {
-          let sourceDrawable = null;
-          let nw = 0, nh = 0;
-          if (typeof createImageBitmap === "function") {
-            const bmp = await createImageBitmap(file);
-            sourceDrawable = bmp;
-            nw = bmp.width;
-            nh = bmp.height;
-          } else {
-            const tmpUrl = URL.createObjectURL(file);
-            try {
-              const imgObj = new Image();
-              await new Promise((res, rej) => {
-                imgObj.onload = res;
-                imgObj.onerror = rej;
-                imgObj.src = tmpUrl;
-              });
-              if (typeof imgObj.decode === "function") await imgObj.decode().catch(() => {});
-              sourceDrawable = imgObj;
-              nw = imgObj.naturalWidth || imgObj.width;
-              nh = imgObj.naturalHeight || imgObj.height;
-            } finally {
-              URL.revokeObjectURL(tmpUrl);
-            }
-          }
-          if (!sourceDrawable || nw <= 0 || nh <= 0) {
+          const dataUrl = await new Promise((res, rej) => {
+            const reader = new FileReader();
+            reader.onload = () => res(reader.result);
+            reader.onerror = rej;
+            reader.readAsDataURL(file);
+          });
+          const imgObj = new Image();
+          await new Promise((res, rej) => {
+            imgObj.onload = res;
+            imgObj.onerror = rej;
+            imgObj.src = String(dataUrl);
+          });
+          if (typeof imgObj.decode === "function") await imgObj.decode().catch(() => {});
+          const nw = imgObj.naturalWidth || imgObj.width;
+          const nh = imgObj.naturalHeight || imgObj.height;
+          if (!nw || !nh) {
             return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "image/jpeg" };
           }
           const maxDim = isHd ? 2560 : 1440;
@@ -3405,10 +3396,7 @@
           const oc = off.getContext("2d");
           oc.fillStyle = "#FFFFFF";
           oc.fillRect(0, 0, off.width, off.height);
-          oc.drawImage(sourceDrawable, 0, 0, off.width, off.height);
-          if (sourceDrawable && typeof sourceDrawable.close === "function") {
-            try { sourceDrawable.close(); } catch (_) {}
-          }
+          oc.drawImage(imgObj, 0, 0, off.width, off.height);
           if (hasEdits) drawOverlayCanvas(oc, off.width, off.height);
           const blob = await new Promise(res => off.toBlob(res, "image/jpeg", isHd ? 0.94 : 0.82));
           if (!blob || blob.size === 0) {
@@ -3425,9 +3413,13 @@
           return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "image/jpeg" };
         }
       }
-      // Video: bei Mute / Trim versuchen wir Browser-Capture-Export nach sauberem Seek, sonst Original + Metadaten
+      // Video: Wenn NUR Emojis/Text/Linien hinzugefuegt wurden (ohne Stumm/Zuschnitt),
+      // Original-MP4 behalten + mediaOverlayJson speichern (verhindert schwarzes .webm in Android!).
       const needsTrim = trimStart > 0.05 || (videoDuration > 0 && trimEnd < videoDuration - 0.05);
-      if ((isMuted || needsTrim || hasEdits) && typeof MediaRecorder !== "undefined") {
+      if (!isMuted && !needsTrim) {
+        return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "video/mp4" };
+      }
+      if ((isMuted || needsTrim) && typeof MediaRecorder !== "undefined") {
         try {
           const vid = wrap.querySelector("#umEdVideo");
           if (!vid || !vid.videoWidth || !vid.videoHeight) {
