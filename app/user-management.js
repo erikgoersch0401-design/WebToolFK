@@ -2336,7 +2336,18 @@
         <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Konto verbinden</button>
       </div>
       <div id="umMailSearchWrap" style="display:none;margin-bottom:14px;">
-        <input type="search" id="umMailSearch" placeholder="In E-Mails suchen: Absender, Betreff oder Inhalt…" style="width:100%;font-size:18px;padding:14px 18px;border:2px solid #dc2626;border-radius:14px;box-sizing:border-box;">
+        <div style="display:flex;gap:10px;">
+          <select id="umMailSearchScope" style="font-size:16px;padding:12px;border:2px solid #dc2626;border-radius:14px;">
+            <option value="alle">In allen Ordnern suchen</option>
+            <option value="ordner">Nur im aktuellen Ordner</option>
+            <option value="kunde">Nur Kunden</option>
+            <option value="newsletter">Nur Newsletter</option>
+            <option value="noreply">Nur No-Reply</option>
+            <option value="gewinnspiel">Nur Gewinnspiel</option>
+            <option value="spam">Nur Spam</option>
+          </select>
+          <input type="search" id="umMailSearch" placeholder="In E-Mails suchen: Absender, Betreff oder Inhalt…" style="flex:1;font-size:18px;padding:14px 18px;border:2px solid #dc2626;border-radius:14px;box-sizing:border-box;">
+        </div>
       </div>
       <div id="umMailTickets"></div>
       <div id="umMailConnectWrap" style="display:none;">
@@ -2475,11 +2486,27 @@
         box.querySelectorAll("[data-um-mail-trash]").forEach(btn => {
           btn.addEventListener("click", async e => {
             e.stopPropagation();
-            if (!window.confirm("Mail in den Papierkorb verschieben? Sie landet auch in Gmail im Papierkorb.")) return;
-            const res = await fetch("http://localhost:8765/api/mail/trash/" + encodeURIComponent(btn.getAttribute("data-um-mail-trash")), { method: "POST" });
-            const d = await res.json();
-            if (d.ok) btn.closest("[data-um-mail-id]")?.remove();
-            else window.alert(d.error || "Loeschen fehlgeschlagen");
+            const detail = document.getElementById("umMailDetail");
+            const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
+            detail.innerHTML = `
+              <h3 style="margin-top:0;">Mail wirklich loeschen?</h3>
+              <p><strong>${esc(tk ? tk.subject : "")}</strong></p>
+              <p style="opacity:.8;">Die Mail landet im Papierkorb, auch in Gmail. Dort bleibt sie 30 Tage und kann zurueckgeholt werden.</p>
+              <div style="display:flex;gap:10px;margin-top:16px;">
+                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailTrashYes">Ja, in Papierkorb</button>
+                <button type="button" class="bs-chip-btn" id="umMailTrashNo">Abbrechen</button>
+              </div>`;
+            document.getElementById("umMailTrashNo")?.addEventListener("click", () => {
+              detail.innerHTML = `<p style="opacity:.75;">Abgebrochen, nichts geloescht.</p>`;
+            });
+            document.getElementById("umMailTrashYes")?.addEventListener("click", async () => {
+              const res = await fetch("http://localhost:8765/api/mail/trash/" + encodeURIComponent(btn.getAttribute("data-um-mail-trash")), { method: "POST" });
+              const d = await res.json();
+              if (d.ok) {
+                btn.closest("[data-um-mail-id]")?.remove();
+                detail.innerHTML = `<p>✓ Mail ist im Papierkorb.</p>`;
+              } else detail.innerHTML = `<p>${esc(d.error || "Loeschen fehlgeschlagen")}</p>`;
+            });
           });
         });
         box.querySelectorAll("[data-um-mail-info]").forEach(btn => {
@@ -2551,12 +2578,29 @@
         if (connectBtn) connectBtn.style.display = "none";
         const searchWrap = document.getElementById("umMailSearchWrap");
         if (searchWrap) searchWrap.style.display = "block";
-        document.getElementById("umMailSearch")?.addEventListener("input", e => {
-          const q = e.target.value.trim().toLowerCase();
-          box.querySelectorAll("[data-um-mail-id]").forEach(row => {
-            row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
-          });
+        let currentCat = "kunde";
+        box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
+          el.addEventListener("click", () => { currentCat = el.getAttribute("data-um-mail-cat"); });
         });
+        const applySearch = () => {
+          const q = document.getElementById("umMailSearch").value.trim().toLowerCase();
+          const scope = document.getElementById("umMailSearchScope").value;
+          const cat = scope === "alle" ? "alle" : scope === "ordner" ? currentCat : scope;
+          renderMailList(cat);
+          const list = document.getElementById("umMailList");
+          const rows = Array.from(list.querySelectorAll("[data-um-mail-id]"));
+          if (!q) {
+            rows.sort((a, b) => a.textContent.localeCompare(b.textContent, "de"))
+              .forEach(r => list.appendChild(r));
+          } else {
+            rows.forEach(row => {
+              row.style.display = row.textContent.toLowerCase().includes(q) ? "" : "none";
+            });
+          }
+          updateAges();
+        };
+        document.getElementById("umMailSearch")?.addEventListener("input", applySearch);
+        document.getElementById("umMailSearchScope")?.addEventListener("change", applySearch);
         const updateAges = () => {
           box.querySelectorAll("[data-um-mail-age]").forEach(el => {
             const then = new Date(el.getAttribute("data-um-mail-age")).getTime();
