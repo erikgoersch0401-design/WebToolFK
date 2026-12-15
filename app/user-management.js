@@ -1919,7 +1919,19 @@
     // Kategorie abwaehlen: Standard-Rechte der Vorlage entfernen, manuelle bleiben
     backdrop.querySelectorAll("[data-um-category]").forEach(catCb => {
       catCb.addEventListener("change", () => {
-        if (catCb.checked) return;
+        const anyCat = backdrop.querySelectorAll("[data-um-category]:checked").length > 0;
+        if (!anyCat) {
+          backdrop.querySelectorAll("[data-um-perm]").forEach(cb => { cb.checked = false; delete cb.dataset.manual; });
+          return;
+        }
+        if (catCb.checked) {
+          const labelByKey2 = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
+          const pr2 = STAFF_PRESETS.find(x => x.label === labelByKey2[catCb.getAttribute("data-um-category")]);
+          if (pr2) backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+            if (pr2.perms[cb.getAttribute("data-um-perm")]) cb.checked = true;
+          });
+          return;
+        }
         const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
         const pr = STAFF_PRESETS.find(x => x.label === labelByKey[catCb.getAttribute("data-um-category")]);
         if (!pr) return;
