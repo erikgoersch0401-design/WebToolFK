@@ -282,14 +282,21 @@
       state.live.status = "connecting";
       state.unsubCustomers = global.FKCloud.subscribeAllUsers(users => {
         if (Array.isArray(users)) {
-          state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount && u.uid !== "kundenservice" && u.uid !== "admin");
+          const next = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount && u.uid !== "kundenservice" && u.uid !== "admin");
+          const strip = list => JSON.stringify(list.map(u => {
+            const c = Object.assign({}, u);
+            delete c.isTyping; delete c.isOnline; delete c.lastLoginAt;
+            return c;
+          }));
+          const onlyStatusChanged = state.customers.length && strip(state.customers) === strip(next);
+          state.customers = next;
           state.lastSyncAt = Date.now();
           state.loaded = true;
           state.live.status = "live";
           state.live.error = "";
           state.live.lastEventAt = Date.now();
           saveLocalCache();
-          rerenderCurrent();
+          if (!onlyStatusChanged) rerenderCurrent();
         }
       }, err => {
         state.live.status = "error";
@@ -3060,7 +3067,10 @@
             const name = row.getAttribute("data-um-chat-name");
             const detail = document.getElementById("umChatDetail");
             detail.innerHTML = `
-              <h3 style="margin-top:0;flex:0 0 auto;">${esc(name)}</h3>
+              <div style="flex:0 0 auto;">
+                <h3 style="margin:0;">${esc(name)}</h3>
+                <div id="umChatStatus" style="font-size:13px;opacity:.75;min-height:18px;"></div>
+              </div>
               <div id="umChatMsgs" style="flex:1 1 auto;overflow-y:auto;padding:8px 0;">Lade Verlauf…</div>
               <div style="flex:0 0 auto;">
                 <hr>
@@ -3071,6 +3081,14 @@
                   <span id="umChatMsg" style="align-self:center;"></span>
                 </div>
               </div>`;
+            if (global.FKCloud.subscribeUserStatus) {
+              global.FKCloud.subscribeUserStatus(uid, st => {
+                const el = document.getElementById("umChatStatus");
+                if (!el || !st) return;
+                el.textContent = st.isTyping ? "schreibt…" : st.isOnline ? "● online" : "offline";
+                el.style.color = st.isTyping ? "#dc2626" : st.isOnline ? "#16a34a" : "";
+              });
+            }
             if (global.FKCloud.subscribeChatMessages) {
               global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", msgs => {
                 const wrap = document.getElementById("umChatMsgs");
@@ -3088,7 +3106,8 @@
                   return sep + `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;">
                     <div style="max-width:300px;padding:12px;${bubble}">
                       ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice</div>` : ""}
-                      <div style="font-size:16px;">${esc(m.text)}</div>
+                      ${(m.mediaUrls || []).map(u => `<img src="${esc(u)}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;">`).join("")}
+                      <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
                       <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}${mine ? " ✓✓" : ""}</div>
                     </div></div>`;
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
