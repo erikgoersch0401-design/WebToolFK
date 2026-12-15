@@ -3155,7 +3155,7 @@
                     <div style="max-width:300px;padding:12px;${bubble}">
                       ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice</div>` : ""}
                       ${(m.mediaUrls || []).map(u => /\.mp4|\.mov|\.webm/i.test(u)
-                        ? `<video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;margin-bottom:6px;"></video>`
+                        ? `<video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;margin-bottom:6px;"></video><a href="${esc(u)}" download target="_blank" rel="noopener" style="display:block;font-size:12px;margin-bottom:6px;">Video herunterladen (falls Vorschau nicht spielt)</a>`
                         : /\.pdf/i.test(u)
                           ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:block;margin-bottom:6px;">📎 PDF oeffnen</a>`
                           : `<img src="${esc(u)}" data-media="${esc(u)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;cursor:zoom-in;">`).join("")}
