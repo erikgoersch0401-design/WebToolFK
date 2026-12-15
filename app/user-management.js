@@ -1123,6 +1123,20 @@
     document.getElementById("umCentralBtn")?.addEventListener("click", () => showSectionPopup("umCentralSection", "Zentrale Steckbriefe bearbeiten"));
     container.querySelectorAll("[data-um-central]").forEach(btn => {
       btn.addEventListener("click", async () => {
+        // Ausgewaehlte Kategorie rot umrahmen, andere nicht
+        container.querySelectorAll("[data-um-central]").forEach(b => {
+          b.style.outline = b === btn ? "2px solid #dc2626" : "";
+          b.style.outlineOffset = b === btn ? "2px" : "";
+        });
+        // Nicht gespeicherte Eingaben werden verworfen + Warnung
+        const prevName = document.getElementById("umCentralName");
+        if (prevName && prevName.dataset.dirty === "1") {
+          const warn = document.createElement("div");
+          warn.textContent = "⚠ Nicht gespeicherte Änderungen wurden verworfen.";
+          warn.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#b45309;color:#fff;padding:10px 16px;border-radius:10px;z-index:9999;font-weight:600;";
+          document.body.appendChild(warn);
+          setTimeout(() => warn.remove(), 3500);
+        }
         const key = btn.getAttribute("data-um-central");
         const cat = STAFF_CATEGORIES.find(c => c.key === key);
         const box = document.getElementById("umCentralEditor");
@@ -1152,15 +1166,30 @@
             </div>
           </div>`;
         resolveAvatarImages(box);
+        ["umCentralName", "umCentralBio", "umCentralInsta", "umCentralTiktok", "umCentralX"].forEach(id => {
+          document.getElementById(id)?.addEventListener("input", () => {
+            const n = document.getElementById("umCentralName");
+            if (n) n.dataset.dirty = "1";
+          });
+        });
         const fileInp = document.getElementById("umCentralPhotoFile");
         document.getElementById("umCentralPhotoBtn")?.addEventListener("click", () => fileInp && fileInp.click());
         fileInp?.addEventListener("change", async () => {
           const file = fileInp.files && fileInp.files[0];
           if (!file || !global.FKCloud) return;
+          if (file.type === "image/gif" || /\.gif$/i.test(file.name || "")) {
+            const msg = document.getElementById("umCentralMsg");
+            if (msg) msg.textContent = "⚠ GIFs sind hier nicht erlaubt, nur Bilder.";
+            fileInp.value = "";
+            return;
+          }
           const url = await global.FKCloud.uploadCentralPhoto(key, file);
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = url ? "✓ Foto gespeichert" : "Foto-Upload fehlgeschlagen";
-          if (url) btn.click();
+          if (url) {
+            // Live im WebTool anzeigen, ohne Neuladen
+            box.querySelectorAll("img").forEach(img => { img.src = url; img.style.display = "block"; });
+          }
         });
         document.getElementById("umCentralSaveBtn")?.addEventListener("click", async () => {
           if (!global.FKCloud) return;
@@ -1175,6 +1204,8 @@
           });
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = "✓ Gespeichert";
+          const n = document.getElementById("umCentralName");
+          if (n) n.dataset.dirty = "";
         });
       });
     });
