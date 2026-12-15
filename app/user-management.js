@@ -986,6 +986,11 @@
           </div>
         </div>
 
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
+          <strong>Internen Nutzer anlegen als:</strong>
+          ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-new-cat="${cat.key}">+ ${esc(cat.label)}</button>`).join("")}
+          <button type="button" class="bs-chip-btn" data-um-new-cat="admin">+ Admin</button>
+        </div>
         <div class="um-toolbar">
           <div class="um-filter-pills" role="tablist" aria-label="Intern-Filter">
             <button type="button" class="um-filter-pill${state.intFilter === "all" ? " active" : ""}" data-um-ifilter="all">Alle Intern (${s.internalsTotal})</button>
@@ -1080,6 +1085,9 @@
 
     document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
     document.getElementById("umNewInternalBtn")?.addEventListener("click", () => openInternalModal(null, ctx));
+    container.querySelectorAll("[data-um-new-cat]").forEach(btn => {
+      btn.addEventListener("click", () => openInternalModal(null, ctx, btn.getAttribute("data-um-new-cat")));
+    });
 
     container.querySelectorAll("[data-um-ifilter]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1739,11 +1747,17 @@
   // =========================================================================
   // 5. MODAL: INTERNEN NUTZER (MITARBEITER / ADMIN) ANLEGEN / BEARBEITEN
   // =========================================================================
-  function openInternalModal(existing, ctx) {
+  function openInternalModal(existing, ctx, presetCategory) {
     document.getElementById("umModalBackdrop")?.remove();
     const isEdit = !!existing;
     const a = existing || {};
-    const curRole = isEdit ? (a.role === "staff" ? "staff" : "studio_admin") : "staff";
+    const curRole = isEdit ? (a.role === "staff" ? "staff" : "studio_admin") : (presetCategory === "admin" ? "studio_admin" : "staff");
+    if (!isEdit && presetCategory && presetCategory !== "admin") {
+      const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
+      const pr = STAFF_PRESETS.find(x => x.label === labelByKey[presetCategory]);
+      a.categories = [presetCategory];
+      if (pr) { a.permissions = Object.assign({}, pr.perms); a.staffTitle = pr.label; }
+    }
     const studios = ["Alle Studios"].concat(getKnownStudios(ctx));
     const curStudio = a.studio || "Alle Studios";
     const defaultPerms = curRole === "studio_admin"
