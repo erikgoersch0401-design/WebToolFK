@@ -1018,15 +1018,23 @@
 
         <div class="um-table-wrap">
           ${filtered.length ? `
-            <table class="um-table">
+            <table class="um-table" id="umInternalTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umInternalTable th,#umInternalTable td{border-right:1px solid #d1d5db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umInternalTable th:last-child,#umInternalTable td:last-child{border-right:none;}#umInternalTable thead th{border-bottom:2px solid #9ca3af;}</style>
+              <colgroup>
+                <col data-um-icol="name" style="width:300px;">
+                <col data-um-icol="rolle" style="width:160px;">
+                <col data-um-icol="rechte" style="width:240px;">
+                <col data-um-icol="kontakt" style="width:220px;">
+                <col data-um-icol="login" style="width:140px;">
+                <col data-um-icol="verwalten" style="width:210px;">
+              </colgroup>
               <thead>
                 <tr>
-                  <th>Mitarbeiter / Admin</th>
-                  <th>Rolle &amp; Status</th>
-                  <th>Berechtigungen &amp; Studio</th>
-                  <th>Kontakt</th>
-                  <th>Letzter Login</th>
-                  <th class="um-col-actions">Verwalten</th>
+                  <th style="position:relative;">Mitarbeiter / Admin<span data-um-iresize="name" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Rolle &amp; Status<span data-um-iresize="rolle" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Berechtigungen &amp; Studio<span data-um-iresize="rechte" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Kontakt<span data-um-iresize="kontakt" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Letzter Login<span data-um-iresize="login" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th class="um-col-actions" style="text-align:left;">Verwalten</th>
                 </tr>
               </thead>
               <tbody>
@@ -1072,8 +1080,8 @@
                       <td>
                         <div class="um-cell-sub">${formatTs(a.lastLoginAt || a.createdAt)}</div>
                       </td>
-                      <td class="um-col-actions">
-                        <div class="um-row-actions">
+                      <td class="um-col-actions" style="text-align:left;">
+                        <div class="um-row-actions" style="justify-content:flex-start;">
                           <button type="button" class="um-act-btn" data-um-iedit="${esc(id)}" title="Bearbeiten">✎ Bearbeiten</button>
                           <button type="button" class="um-act-btn ${a.isBlocked ? "is-ok" : "is-warn"}" data-um-iblock="${esc(id)}" ${isProtected && !a.isBlocked ? "disabled title='Eigenes Konto oder letzter aktiver Admin geschützt'" : `title="${a.isBlocked ? "Entsperren" : "Sperren"}"`}>${a.isBlocked ? "🔓" : "🔒"}</button>
                           <button type="button" class="um-act-btn is-danger" data-um-idel="${esc(id)}" ${isProtected ? "disabled title='Eigenes Konto oder letzter aktiver Admin kann nicht gelöscht werden'" : "title='Internes Konto löschen'"}>🗑</button>
@@ -1095,6 +1103,40 @@
     `;
 
     document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    (() => {
+      const table = document.getElementById("umInternalTable");
+      if (!table) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem("fk_um_icol_widths") || "{}");
+        table.querySelectorAll("col[data-um-icol]").forEach(col => {
+          const w = saved[col.getAttribute("data-um-icol")];
+          if (w) col.style.width = w + "px";
+        });
+      } catch (_) {}
+      const MIN_W = { name: 200, rolle: 130, rechte: 170, kontakt: 160, login: 110, verwalten: 190 };
+      table.querySelectorAll("[data-um-iresize]").forEach(handle => {
+        handle.addEventListener("mousedown", ev => {
+          ev.preventDefault();
+          const key = handle.getAttribute("data-um-iresize");
+          const col = table.querySelector(`col[data-um-icol="${key}"]`);
+          if (!col) return;
+          const startX = ev.clientX;
+          const startW = col.getBoundingClientRect().width;
+          const move = e2 => { col.style.width = Math.max(MIN_W[key] || 90, startW + (e2.clientX - startX)) + "px"; };
+          const up = () => {
+            document.removeEventListener("mousemove", move);
+            document.removeEventListener("mouseup", up);
+            try {
+              const saved = JSON.parse(localStorage.getItem("fk_um_icol_widths") || "{}");
+              saved[key] = Math.round(col.getBoundingClientRect().width);
+              localStorage.setItem("fk_um_icol_widths", JSON.stringify(saved));
+            } catch (_) {}
+          };
+          document.addEventListener("mousemove", move);
+          document.addEventListener("mouseup", up);
+        });
+      });
+    })();
     const showSectionPopup = (sectionId, title) => {
       const section = document.getElementById(sectionId);
       if (!section) return;
