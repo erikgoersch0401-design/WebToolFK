@@ -1139,8 +1139,10 @@
               <input type="text" id="umCentralName" value="${esc((prof && prof.view_username) || cat.label)}" style="width:100%;">
               <label style="display:block;margin-top:8px;"><strong>Biografie</strong></label>
               <textarea id="umCentralBio" rows="3" style="width:100%;">${esc((prof && prof.bio) || "")}</textarea>
-              <label style="display:block;margin-top:8px;"><strong>Instagram (nur Name, ohne @)</strong></label>
-              <input type="text" id="umCentralInsta" value="${esc(((prof && prof.instagram) || "").replace(/^@/, ""))}" placeholder="z. B. fitnesskind" style="width:100%;">
+              <label style="display:block;margin-top:8px;"><strong>Social Media-Nutzernamen (nur Name, ohne @)</strong></label>
+              <input type="text" id="umCentralInsta" value="${esc(((prof && prof.instagram) || "").replace(/^@/, ""))}" placeholder="Instagram" style="width:100%;">
+              <input type="text" id="umCentralTiktok" value="${esc(((prof && prof.tiktok) || "").replace(/^@/, ""))}" placeholder="TikTok" style="width:100%;margin-top:8px;">
+              <input type="text" id="umCentralX" value="${esc(((prof && prof.twitter) || "").replace(/^@/, ""))}" placeholder="X" style="width:100%;margin-top:8px;">
               <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
                 <button type="button" class="bs-chip-btn" id="umCentralPhotoBtn">Community-Foto hochladen</button>
                 <input type="file" id="umCentralPhotoFile" accept="image/*" style="display:none;">
@@ -1167,7 +1169,9 @@
             uid: key, view_username: name, profileName: name,
             save_username: key, firstName: name, lastName: "",
             bio: document.getElementById("umCentralBio").value.trim(),
-            instagram: document.getElementById("umCentralInsta").value.trim().replace(/^@/, "")
+            instagram: document.getElementById("umCentralInsta").value.trim().replace(/^@/, ""),
+            tiktok: document.getElementById("umCentralTiktok").value.trim().replace(/^@/, ""),
+            twitter: document.getElementById("umCentralX").value.trim().replace(/^@/, "")
           });
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = "✓ Gespeichert";
