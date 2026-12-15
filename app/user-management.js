@@ -2331,6 +2331,10 @@
   };
   function renderEmailSetup(box) {
     box.innerHTML = `
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn">E-Mail-Konto verbinden</button>
+      </div>
+      <div id="umMailConnectWrap" style="display:none;">
       <div style="max-width:640px;">
         <h3>E-Mail-Konto verbinden</h3>
         <p style="opacity:.8;">E-Mail-Adresse eingeben, Anbieter wird automatisch erkannt. Server und Ports fuellt das System selbst aus.</p>
@@ -2352,11 +2356,24 @@
           <span id="umMailMsg" style="align-self:center;"></span>
         </div>
         <p style="opacity:.7;font-size:13px;margin-top:12px;">Das Passwort wird sicher gespeichert und nie im Klartext angezeigt. Nur Admins kommen an die Einrichtung.</p>
+      </div>
         <div style="margin-top:18px;">
           <button type="button" class="bs-chip-btn" id="umMailLoadBtn">E-Mail-Tickets laden</button>
           <div id="umMailTickets" style="margin-top:10px;"></div>
         </div>
       </div>`;
+    document.getElementById("umMailConnectOpenBtn")?.addEventListener("click", () => {
+      const wrap = document.getElementById("umMailConnectWrap");
+      if (!wrap) return;
+      const open = wrap.style.display !== "none";
+      wrap.style.display = open ? "none" : "block";
+      if (!open) {
+        wrap.style.position = "fixed"; wrap.style.inset = "0"; wrap.style.background = "rgba(0,0,0,.45)";
+        wrap.style.zIndex = "9999"; wrap.style.overflowY = "auto"; wrap.style.padding = "40px 16px";
+        const inner = wrap.firstElementChild;
+        if (inner) { inner.style.background = "#fff"; inner.style.borderRadius = "16px"; inner.style.padding = "24px"; inner.style.margin = "0 auto"; inner.style.width = "min(920px,94vw)"; inner.style.height = "min(88vh,940px)"; inner.style.overflowY = "auto"; }
+      }
+    });
     const addr = document.getElementById("umMailAddr");
     addr?.addEventListener("input", () => {
       const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
@@ -2470,17 +2487,17 @@
     });
   }
 
-  function renderTickets(container, ctx) {
+  function renderTickets(container, ctx, startTab) {
     state.activeView = "ticket";
     state.activeContainer = container;
     state.activeCtx = ctx || {};
     container.innerHTML = `
       <div class="webseite-view um-view">
         <div class="ac-hero-head"><div>
-          <h2>Ticket</h2>
+          <h2 id="umTicketTitle">E-Mail-Management</h2>
           <p class="webseite-subtitle">Hier laufen die Anfragen zusammen: Mitglied hat dem Kundenservice geschrieben, E-Mails liegen vor. Struktur bauen wir als Naechstes.</p>
         </div></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0;">
+        <div style="display:none;">
           <button type="button" data-um-ticket-tab="email" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">E-Mail-Management</button>
           <button type="button" data-um-ticket-tab="chat" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">Chat-Management</button>
           <button type="button" data-um-ticket-tab="anruf" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">Anrufbeantworter</button>
@@ -2502,6 +2519,13 @@
         if (tab === "chat") loadTicketChats();
       });
     });
+    const titles = { email: "E-Mail-Management", chat: "Chat-Management", anruf: "Anrufbeantworter" };
+    const titleEl = document.getElementById("umTicketTitle");
+    if (titleEl) titleEl.textContent = titles[startTab || "email"] || "E-Mail-Management";
+    setTimeout(() => {
+      const btn = container.querySelector(`[data-um-ticket-tab="${startTab || "email"}"]`);
+      if (btn) btn.click();
+    }, 0);
     const loadTicketChats = () => {
     if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
       global.FKCloud.getKundenserviceTickets().then(list => {
