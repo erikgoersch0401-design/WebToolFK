@@ -2462,7 +2462,7 @@
             <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
             <div data-um-mail-trash-folder="1" style="padding:8px;border-radius:8px;cursor:pointer;">Papierkorb</div>
           </div>
-          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;"></div>
+          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;scrollbar-width:thin;"></div>
           <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
             <p style="opacity:.75;">Mail links auswaehlen.</p>
           </div>
@@ -2539,7 +2539,20 @@
                     setTimeout(() => {
                       row.style.height = "0"; row.style.paddingTop = "0"; row.style.paddingBottom = "0";
                       row.style.overflow = "hidden";
-                      setTimeout(() => row.remove(), 460);
+                      setTimeout(() => {
+                        row.remove();
+                        const tk2 = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
+                        if (tk2) {
+                          data.tickets = data.tickets.filter(x => x.id !== tk2.id);
+                          box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
+                            const key = el.getAttribute("data-um-mail-cat");
+                            const label = el.textContent.replace(/\s*\(\d+\)$/, "");
+                            const n = key === "alle" ? data.tickets.length
+                              : data.tickets.filter(x => (x.category || "kunde") === key).length;
+                            el.textContent = `${label} (${n})`;
+                          });
+                        }
+                      }, 460);
                     }, 460);
                   });
                 }
@@ -2682,6 +2695,11 @@
           const q = document.getElementById("umMailSearch").value.trim().toLowerCase();
           const scope = document.getElementById("umMailSearchScope").value;
           const cat = scope === "alle" ? "alle" : scope === "ordner" ? currentCat : scope;
+          box.querySelectorAll("[data-um-mail-cat]").forEach(x => {
+            const sel = x.getAttribute("data-um-mail-cat") === cat;
+            x.style.background = sel ? "#fee2e2" : "";
+            x.style.fontWeight = sel ? "700" : "";
+          });
           renderMailList(cat);
           const list = document.getElementById("umMailList");
           const rows = Array.from(list.querySelectorAll("[data-um-mail-id]"));
