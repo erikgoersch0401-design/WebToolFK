@@ -3684,7 +3684,7 @@
     async getKundenserviceTickets() {
       if (!init()) return [];
       try {
-        const snap = await db.collection("direct_chats").where("isKundenservice", "==", true).get();
+        const snap = await db.collection("direct_chats").where("uids", "array-contains", "kundenservice").get();
         const out = [];
         snap.forEach(doc => {
           const d = doc.data() || {};
@@ -3697,7 +3697,11 @@
             lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
           });
         });
-        return out.sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
+        const byUid = {};
+        out.forEach(tk => {
+          if (!byUid[tk.uid] || tk.lastMessageTimestamp > byUid[tk.uid].lastMessageTimestamp) byUid[tk.uid] = tk;
+        });
+        return Object.values(byUid).sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
       } catch (err) {
         console.warn("getKundenserviceTickets:", err);
         return [];
