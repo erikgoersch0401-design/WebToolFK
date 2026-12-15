@@ -2558,7 +2558,7 @@
                 <strong>E-Mail-Adresse</strong><span>${esc(addr)}</span>
                 <strong>Art</strong><span>${esc(senderType)}</span>
                 <strong>Betreff</strong><span>${esc(tk.subject || "(kein Betreff)")}</span>
-                <strong>Gesendet am</strong><span>${esc(tk.date)}</span>
+                <strong>Gesendet am</strong><span>${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit)</span>
                 <strong>Ordner</strong><span>${esc(tk.category || "kunde")}</span>
                 <strong>Erste Zeile</strong><span>${esc(tk.snippet)}</span>
                 <strong>Alter</strong><span data-um-mail-counter="${esc(tk.date)}"></span>
@@ -2591,7 +2591,7 @@
               const tk = d2.ticket;
               detail.innerHTML = `
                 <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
-                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(tk.date)} · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
+                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit) · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
                 <div id="umMailBodyWrap" style="margin-top:14px;"></div>
                 <hr>
                 <label><strong>Antworten</strong></label>
