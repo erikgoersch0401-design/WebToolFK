@@ -1101,12 +1101,12 @@
         if (!box || !cat) return;
         const prof = (global.FKCloud && global.FKCloud.getCentralProfile) ? await global.FKCloud.getCentralProfile(key) : null;
         box.innerHTML = `
-          <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;">
-            <span style="text-align:center;">
-              ${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default" }, 72)}
+          <div style="max-width:420px;margin:0 auto;border:1px solid #d1d5db;border-radius:16px;padding:20px;text-align:center;">
+            <span style="text-align:center;display:inline-block;">
+              ${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default" }, 110)}
               <div style="font-size:9px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
             </span>
-            <div style="flex:1;min-width:280px;">
+            <div style="text-align:left;margin-top:14px;">
               <label><strong>Anzeigename</strong></label>
               <input type="text" id="umCentralName" value="${esc((prof && prof.view_username) || cat.label)}" style="width:100%;">
               <label style="display:block;margin-top:8px;"><strong>Biografie</strong></label>
