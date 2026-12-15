@@ -2714,10 +2714,18 @@
                 showingAttachments = !showingAttachments;
                 if (showingAttachments) {
                   const list = (tk.attachments || []);
-                  wrap.innerHTML = list.length ? list.map(a => `<div style="display:flex;justify-content:space-between;padding:12px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:8px;">
+                  wrap.innerHTML = list.length ? list.map(a => `<div data-um-attach="${esc(a.attachmentId)}" data-um-attach-name="${esc(a.name)}" data-um-attach-type="${esc(a.type)}" style="display:flex;justify-content:space-between;padding:12px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:8px;cursor:pointer;">
                     <span>📎 <strong>${esc(a.name)}</strong></span>
-                    <span style="opacity:.75;">${esc(a.type)} · ${Math.max(1, Math.round(a.size / 1024))} KB</span></div>`).join("")
+                    <span style="opacity:.75;">${esc(a.type)} · ${Math.max(1, Math.round(a.size / 1024))} KB · oeffnet in neuem Tab</span></div>`).join("")
                     : `<p style="opacity:.75;">Keine Anhaenge in dieser Mail.</p>`;
+                  wrap.querySelectorAll("[data-um-attach]").forEach(item => {
+                    item.addEventListener("click", () => {
+                      const name = item.getAttribute("data-um-attach-name");
+                      if (!window.confirm(`Der Anhang "${name}" oeffnet sich in einem neuen Tab.\n\nWillst du das wirklich?`)) return;
+                      const url = `http://localhost:8765/api/mail/attachment/${encodeURIComponent(tk.id)}/${encodeURIComponent(item.getAttribute("data-um-attach"))}?name=${encodeURIComponent(name)}&type=${encodeURIComponent(item.getAttribute("data-um-attach-type"))}`;
+                      window.open(url, "_blank", "noopener");
+                    });
+                  });
                 } else {
                   renderBody();
                 }

@@ -129,7 +129,7 @@ const server = http.createServer(async (req, res) => {
         if (!part) return;
         if (part.mimeType === "text/plain" && part.body && part.body.data) body += decode(part.body.data);
         if (part.mimeType === "text/html" && part.body && part.body.data) html += decode(part.body.data);
-        if (part.filename) attachments.push({ name: part.filename, type: part.mimeType, size: (part.body && part.body.size) || 0 });
+        if (part.filename) attachments.push({ name: part.filename, type: part.mimeType, size: (part.body && part.body.size) || 0, attachmentId: (part.body && part.body.attachmentId) || "" });
         (part.parts || []).forEach(walk);
       };
       walk(full.payload);
@@ -173,6 +173,18 @@ const server = http.createServer(async (req, res) => {
       const out = await res2.json().catch(() => ({}));
       if (!res2.ok) return json(500, { ok: false, error: (out.error && out.error.message) || "Loeschen fehlgeschlagen" });
       return json(200, { ok: true });
+    }
+    if (url.pathname.startsWith("/api/mail/attachment/")) {
+      const parts = url.pathname.split("/");
+      const messageId = decodeURIComponent(parts[4] || "");
+      const attachmentId = decodeURIComponent(parts[5] || "");
+      const data = await gmail(`/messages/${messageId}/attachments/${attachmentId}`);
+      const buf = Buffer.from((data.data || "").replace(/-/g, "+").replace(/_/g, "/"), "base64");
+      res.writeHead(200, {
+        "Content-Type": url.searchParams.get("type") || "application/octet-stream",
+        "Content-Disposition": `inline; filename="${encodeURIComponent(url.searchParams.get("name") || "anhang")}"`
+      });
+      return res.end(buf);
     }
     return json(404, { ok: false, error: "Nicht gefunden" });
   } catch (err) {
