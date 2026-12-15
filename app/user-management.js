@@ -1773,7 +1773,7 @@
       <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Internen Nutzer bearbeiten" : "Internen Nutzer anlegen"}">
         <div class="um-modal-head">
           <div>
-            <h3>${isEdit ? `Internes Konto bearbeiten · ${esc(getFullName(a))}` : "Neuen internen Nutzer anlegen"}</h3>
+            <h3>${isEdit ? `Internes Konto bearbeiten · ${esc(getFullName(a))}` : (presetCategory && presetCategory !== "admin" ? `Neuen internen Nutzer zu ${esc(({ studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" })[presetCategory] || "")} hinzufügen` : presetCategory === "admin" ? "Neuen Admin hinzufügen" : "Neuen internen Nutzer anlegen")}</h3>
             <small>WebTool-Zugang (Firestore: webtool_admins) · getrennt von Kundenkonten</small>
           </div>
           <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
@@ -1798,7 +1798,7 @@
             </label>
           </div>
 
-          <div class="um-preset-bar" id="umStaffPresetBar" style="${curRole === "studio_admin" ? "display:none;" : ""}">
+          <div class="um-preset-bar" id="umStaffPresetBar" style="${curRole === "studio_admin" || presetCategory ? "display:none;" : ""}">
             <span class="um-preset-lbl">Schnell-Vorlage:</span>
             ${STAFF_PRESETS.map((pr, idx) => `<button type="button" class="bs-chip-btn" data-um-preset="${idx}">${esc(pr.label)}</button>`).join("")}
           </div>
