@@ -2499,10 +2499,19 @@
             renderMailList(el.getAttribute("data-um-mail-cat"));
           });
         });
+        const markSelected = id => {
+          box.querySelectorAll("[data-um-mail-id]").forEach(r => {
+            const sel = r.getAttribute("data-um-mail-id") === id;
+            r.style.borderTop = sel ? "2px solid #dc2626" : "";
+            r.style.borderBottom = sel ? "2px solid #dc2626" : "2px solid #9ca3af";
+            r.style.background = sel ? "#fef2f2" : "";
+          });
+        };
         const bindMailRows = () => {
         box.querySelectorAll("[data-um-mail-trash]").forEach(btn => {
           btn.addEventListener("click", async e => {
             e.stopPropagation();
+            markSelected(btn.getAttribute("data-um-mail-trash"));
             const detail = document.getElementById("umMailDetail");
             const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
             detail.innerHTML = `
@@ -2542,6 +2551,7 @@
         box.querySelectorAll("[data-um-mail-info]").forEach(btn => {
           btn.addEventListener("click", e => {
             e.stopPropagation();
+            markSelected(btn.getAttribute("data-um-mail-info"));
             const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-info"));
             if (!tk) return;
             const detail = document.getElementById("umMailDetail");
@@ -2569,15 +2579,23 @@
               const then = new Date(tk.date).getTime();
               const diff = Math.max(0, Date.now() - then);
               const days = Math.floor(diff / 86400e3);
-              counterEl.textContent = days > 99 ? "vor 99+ Tagen"
-                : days >= 1 ? `vor ${days} ${days === 1 ? "Tag" : "Tagen"}`
-                : Math.floor(diff / 3600e3) >= 1 ? `vor ${Math.floor(diff / 3600e3)} Stunden`
-                : `vor ${Math.floor(diff / 60e3)} Minuten`;
+              counterEl.textContent = days > 99 ? "99+ Tagen"
+                : days >= 1 ? `${days} ${days === 1 ? "Tag" : "Tagen"}`
+                : Math.floor(diff / 3600e3) >= 1 ? `${Math.floor(diff / 3600e3)} Stunden`
+                : `${Math.floor(diff / 60e3)} Minuten`;
             }
+          });
+        });
+        box.querySelectorAll("[data-um-mail-edit]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            markSelected(btn.getAttribute("data-um-mail-edit"));
+            btn.closest("[data-um-mail-id]")?.click();
           });
         });
         box.querySelectorAll("[data-um-mail-id]").forEach(row => {
           row.addEventListener("click", async () => {
+            markSelected(row.getAttribute("data-um-mail-id"));
             box.querySelectorAll("[data-um-mail-id]").forEach(r => {
               r.style.borderTop = r === row ? "2px solid #dc2626" : "";
               r.style.borderBottom = r === row ? "2px solid #dc2626" : "2px solid #9ca3af";
