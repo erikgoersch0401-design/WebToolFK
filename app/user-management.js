@@ -2414,26 +2414,45 @@
         const data = await res.json();
         if (!data.ok) { box.innerHTML = esc(data.error || "Fehler"); return; }
         if (!data.tickets.length) { box.innerHTML = "Keine Mails im Posteingang."; return; }
-        box.innerHTML = `<div style="display:grid;grid-template-columns:180px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:480px;">
+        const cats = [
+          ["kunde", "Kunden"], ["newsletter", "Newsletter"], ["noreply", "No-Reply"],
+          ["gewinnspiel", "Gewinnspiel"], ["spam", "Spam"], ["alle", "Alle"]
+        ];
+        const counts = {};
+        data.tickets.forEach(tk => { counts[tk.category || "kunde"] = (counts[tk.category || "kunde"] || 0) + 1; });
+        box.innerHTML = `<div style="display:grid;grid-template-columns:200px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:480px;">
           <div style="border-right:1px solid #d1d5db;padding:12px;">
             <div style="font-weight:700;margin-bottom:8px;">Ordner</div>
-            <div style="padding:6px 8px;border-radius:8px;background:#fee2e2;font-weight:700;">Posteingang (${data.tickets.length})</div>
+            ${cats.map(([key, label]) => `<div data-um-mail-cat="${key}" style="padding:8px;border-radius:8px;cursor:pointer;${key === "kunde" ? "background:#fee2e2;font-weight:700;" : ""}">${label} (${key === "alle" ? data.tickets.length : (counts[key] || 0)})</div>`).join("")}
+            <hr>
             <div style="padding:6px 8px;opacity:.75;">Offen</div>
             <div style="padding:6px 8px;opacity:.75;">In Bearbeitung</div>
             <div style="padding:6px 8px;opacity:.75;">Beantwortet</div>
             <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
-            <div style="padding:6px 8px;opacity:.75;">Archiv</div>
           </div>
-          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;">
-            ${data.tickets.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;">
-              <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
-              <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
-              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div></div>`).join("")}
-          </div>
+          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;"></div>
           <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
             <p style="opacity:.75;">Mail links auswaehlen.</p>
           </div>
         </div>`;
+        const renderMailList = cat => {
+          const list = document.getElementById("umMailList");
+          const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
+          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;">
+              <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+              <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
+              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div></div>`).join("")
+            : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
+          bindMailRows();
+        };
+        box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
+          el.addEventListener("click", () => {
+            box.querySelectorAll("[data-um-mail-cat]").forEach(x => { x.style.background = ""; x.style.fontWeight = ""; });
+            el.style.background = "#fee2e2"; el.style.fontWeight = "700";
+            renderMailList(el.getAttribute("data-um-mail-cat"));
+          });
+        });
+        const bindMailRows = () => {
         box.querySelectorAll("[data-um-mail-id]").forEach(row => {
           row.addEventListener("click", async () => {
             box.querySelectorAll("[data-um-mail-id]").forEach(r => { r.style.outline = r === row ? "2px solid #dc2626" : ""; });
@@ -2470,6 +2489,8 @@
             } catch (_) { detail.innerHTML = "Mail-Dienst nicht erreichbar."; }
           });
         });
+        };
+        renderMailList("kunde");
       } catch (_) {
         box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
       }

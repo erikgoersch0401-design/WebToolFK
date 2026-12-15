@@ -53,6 +53,17 @@ function header(headers, name) {
   return h ? h.value : "";
 }
 
+function classifyMail(from, subject, snippet, labels) {
+  const text = `${from} ${subject} ${snippet}`.toLowerCase();
+  const addr = (from.match(/<([^>]+)>/) || [null, from])[1].toLowerCase();
+  if (labels.includes("SPAM")) return "spam";
+  if (/no[-_.]?reply|noreply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten/.test(addr)) return "noreply";
+  if (/gewinnspiel|gewonnen|glueckwunsch.*preis|preis gewonnen|lotterie|jackpot|casino|wetten/.test(text)) return "gewinnspiel";
+  if (/newsletter|abbestellen|unsubscribe|im browser ansehen|view in browser/.test(text)) return "newsletter";
+  if (/^[a-z0-9]{16,}@/.test(addr) || /(mailer|bulk|marketing|promo|angebot|sale|rabatt|gutschein)/.test(addr)) return "newsletter";
+  return "kunde";
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -93,11 +104,15 @@ const server = http.createServer(async (req, res) => {
       for (const m of list.messages || []) {
         const full = await gmail(`/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`);
         const headers = full.payload && full.payload.headers;
+        const from = header(headers, "From");
+        const subject = header(headers, "Subject");
+        const snippet = full.snippet || "";
         tickets.push({
           id: full.id, threadId: full.threadId,
-          from: header(headers, "From"), subject: header(headers, "Subject"),
-          date: header(headers, "Date"), snippet: full.snippet || "",
-          unread: (full.labelIds || []).includes("UNREAD")
+          from, subject,
+          date: header(headers, "Date"), snippet,
+          unread: (full.labelIds || []).includes("UNREAD"),
+          category: classifyMail(from, subject, snippet, full.labelIds || [])
         });
       }
       return json(200, { ok: true, tickets });
