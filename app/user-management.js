@@ -1912,6 +1912,23 @@
       rad.addEventListener("change", () => syncRoleUI(rad.value));
     });
 
+    // Manuell geaenderte Rechte merken: bleiben beim Kategorie-Abwaehlen erhalten
+    backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+      cb.addEventListener("change", () => { cb.dataset.manual = "1"; });
+    });
+    // Kategorie abwaehlen: Standard-Rechte der Vorlage entfernen, manuelle bleiben
+    backdrop.querySelectorAll("[data-um-category]").forEach(catCb => {
+      catCb.addEventListener("change", () => {
+        if (catCb.checked) return;
+        const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
+        const pr = STAFF_PRESETS.find(x => x.label === labelByKey[catCb.getAttribute("data-um-category")]);
+        if (!pr) return;
+        backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+          const k = cb.getAttribute("data-um-perm");
+          if (pr.perms[k] && cb.dataset.manual !== "1") cb.checked = false;
+        });
+      });
+    });
     backdrop.querySelectorAll("[data-um-preset]").forEach(btn => {
       btn.addEventListener("click", () => {
         const pr = STAFF_PRESETS[Number(btn.getAttribute("data-um-preset"))];
