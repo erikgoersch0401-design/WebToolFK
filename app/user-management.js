@@ -985,6 +985,15 @@
           </div>
         </div>
 
+        ${ctx && ctx.currentUser && ctx.currentUser.role !== "staff" ? `
+        <div style="border:1px solid #d1d5db;border-radius:12px;padding:14px;margin:12px 0;">
+          <strong>Zentrale Profile (nur Admins)</strong>
+          <p style="opacity:.75;margin:4px 0 10px;">Community-Foto und Biografie der zentralen Kategorie-Profile, zum Beispiel Kundenservice. Kein Studiofoto. Gesteuert wird zentral hier im WebTool, nicht ueber die Apps.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-central="${cat.key}">✎ ${esc(cat.label)}-Profil</button>`).join("")}
+          </div>
+          <div id="umCentralEditor" style="margin-top:12px;"></div>
+        </div>` : ""}
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
           <strong>Internen Nutzer anlegen als:</strong>
           ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-new-cat="${cat.key}">+ ${esc(cat.label)}</button>`).join("")}
@@ -1084,6 +1093,56 @@
 
     document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
     document.getElementById("umNewInternalBtn")?.addEventListener("click", () => openInternalModal(null, ctx));
+    container.querySelectorAll("[data-um-central]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const key = btn.getAttribute("data-um-central");
+        const cat = STAFF_CATEGORIES.find(c => c.key === key);
+        const box = document.getElementById("umCentralEditor");
+        if (!box || !cat) return;
+        const prof = (global.FKCloud && global.FKCloud.getCentralProfile) ? await global.FKCloud.getCentralProfile(key) : null;
+        box.innerHTML = `
+          <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;">
+            <span style="text-align:center;">
+              ${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default" }, 72)}
+              <div style="font-size:9px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
+            </span>
+            <div style="flex:1;min-width:280px;">
+              <label><strong>Anzeigename</strong></label>
+              <input type="text" id="umCentralName" value="${esc((prof && prof.view_username) || cat.label)}" style="width:100%;">
+              <label style="display:block;margin-top:8px;"><strong>Biografie</strong></label>
+              <textarea id="umCentralBio" rows="3" style="width:100%;">${esc((prof && prof.bio) || "")}</textarea>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" class="bs-chip-btn" id="umCentralPhotoBtn">Community-Foto hochladen</button>
+                <input type="file" id="umCentralPhotoFile" accept="image/*" style="display:none;">
+                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umCentralSaveBtn">Profil speichern</button>
+                <span id="umCentralMsg" style="align-self:center;"></span>
+              </div>
+            </div>
+          </div>`;
+        resolveAvatarImages(box);
+        const fileInp = document.getElementById("umCentralPhotoFile");
+        document.getElementById("umCentralPhotoBtn")?.addEventListener("click", () => fileInp && fileInp.click());
+        fileInp?.addEventListener("change", async () => {
+          const file = fileInp.files && fileInp.files[0];
+          if (!file || !global.FKCloud) return;
+          const url = await global.FKCloud.uploadCentralPhoto(key, file);
+          const msg = document.getElementById("umCentralMsg");
+          if (msg) msg.textContent = url ? "✓ Foto gespeichert" : "Foto-Upload fehlgeschlagen";
+          if (url) btn.click();
+        });
+        document.getElementById("umCentralSaveBtn")?.addEventListener("click", async () => {
+          if (!global.FKCloud) return;
+          const name = document.getElementById("umCentralName").value.trim() || cat.label;
+          await global.FKCloud.saveCentralProfile(key, {
+            uid: key, view_username: name, profileName: name,
+            save_username: key, firstName: name, lastName: "",
+            bio: document.getElementById("umCentralBio").value.trim()
+          });
+          const msg = document.getElementById("umCentralMsg");
+          if (msg) msg.textContent = "✓ Gespeichert";
+        });
+      });
+    });
     container.querySelectorAll("[data-um-new-cat]").forEach(btn => {
       btn.addEventListener("click", () => openInternalModal(null, ctx, btn.getAttribute("data-um-new-cat")));
     });

@@ -2426,6 +2426,36 @@
 
     // Studiofoto (intern): nur Mitarbeiter, nur WebTool, getrennt vom
     // Community-Profilbild. Eigener Storage-Ordner internal_photos/.
+    // Zentrale Profile je Kategorie (Kundenservice etc.): nur Admins im WebTool pflegen
+    async getCentralProfile(key) {
+      if (!init() || !key) return null;
+      try {
+        const snap = await db.collection("users").doc(String(key)).get();
+        return snap.exists ? snap.data() : null;
+      } catch (_) { return null; }
+    },
+    async saveCentralProfile(key, fields) {
+      if (!init() || !key) return false;
+      await db.collection("users").doc(String(key)).set(
+        Object.assign({}, fields, { isServiceAccount: true, updatedAt: Date.now() }),
+        { merge: true });
+      return true;
+    },
+    async uploadCentralPhoto(key, fileOrBlob) {
+      if (!init() || !storage || !fileOrBlob || !key) return null;
+      try {
+        const ref = storage.ref().child("profile_pics/" + key + ".jpg");
+        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        const url = await ref.getDownloadURL();
+        await db.collection("users").doc(String(key)).set(
+          { profilePicUrl: url, updatedAt: Date.now() }, { merge: true });
+        return url;
+      } catch (err) {
+        console.warn("Central photo upload warning:", err);
+        return null;
+      }
+    },
+
     async uploadInternalPhoto(uid, fileOrBlob) {
       if (!init() || !storage || !fileOrBlob || !uid) return null;
       try {
@@ -3581,7 +3611,9 @@
         const me = await db.collection("users").doc(uid).get();
         const md = me.exists ? (me.data() || {}) : {};
         if (md.isWebToolAdmin || md.isStaff || md.role === "staff" || md.role === "studio_admin") return;
-        await db.collection("users").doc("kundenservice").set({
+        const ksRef = db.collection("users").doc("kundenservice");
+        const ksSnap = await ksRef.get();
+        if (!ksSnap.exists) await ksRef.set({
           uid: "kundenservice",
           view_username: "Kundenservice",
           profileName: "Kundenservice",
@@ -3593,6 +3625,30 @@
           isGuest: false,
           isServiceAccount: true,
           profilePicUrl: "default",
+          bio: "Dein Kundenservice. Schreib uns, wir helfen dir.",
+          email: "",
+          isOnline: true,
+          showStatus: true,
+          isDiscoverable: false,
+          isAdmin: false,
+          accountStatusConflict: false,
+          accountStatusConflictReason: "",
+          favoriteStudio: "Bergheim",
+          currentStudio: "",
+          studios: ["Bergheim"],
+          membershipTier: "",
+          ownTrainingPlans: [],
+          savedTrainingPlans: [],
+          subscribedTrainingPlans: [],
+          friendCount: 0,
+          friendRequestsReceivedCount: 0,
+          friendRequestsPendingCount: 0,
+          friendRequestsRejectedCount: 0,
+          checkInsTotal: 0,
+          checkOutsTotal: 0,
+          createdAt: Date.now(),
+          account_since_date: Date.now(),
+          contractAcceptedAt: 0,
           favStudio: "FitnessKing"
         }, { merge: true });
         const docId = [uid, "kundenservice"].sort().join("_");
