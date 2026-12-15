@@ -706,15 +706,25 @@
 
         <div class="um-table-wrap">
           ${filtered.length ? `
-            <table class="um-table">
+            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;">
+              <colgroup>
+                <col data-um-col="fotos" style="width:120px;">
+                <col data-um-col="name" style="width:280px;">
+                <col data-um-col="status" style="width:150px;">
+                <col data-um-col="studio" style="width:190px;">
+                <col data-um-col="kontakt" style="width:220px;">
+                <col data-um-col="seit" style="width:120px;">
+                <col data-um-col="verwalten" style="width:210px;">
+              </colgroup>
               <thead>
                 <tr>
-                  <th>Kunde</th>
-                  <th>Status (accountStatus)</th>
-                  <th>Studio &amp; Vertrag</th>
-                  <th>Kontakt</th>
-                  <th>Dabei seit</th>
-                  <th class="um-col-actions">Verwalten</th>
+                  <th style="position:relative;">Fotos<span data-um-resize="fotos" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Name<span data-um-resize="name" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Status<span data-um-resize="status" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Studio &amp; Vertrag<span data-um-resize="studio" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Kontakt<span data-um-resize="kontakt" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Dabei seit<span data-um-resize="seit" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th class="um-col-actions" style="text-align:left;">Verwalten</th>
                 </tr>
               </thead>
               <tbody>
@@ -725,14 +735,10 @@
                   const isConf = !!(c.accountStatusConflict || st === "unmigrated");
                   return `
                     <tr class="${c.isBlocked ? "is-blocked-row" : ""}${isConf ? " is-conflict-row" : ""}">
+                      <td>${dualPhotoHtml(c)}</td>
                       <td>
-                        <div class="um-user-cell">
-                          ${dualPhotoHtml(c)}
-                          <div>
-                            <div class="um-user-name">${esc(getFullName(c))}</div>
-                            <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
-                          </div>
-                        </div>
+                        <div class="um-user-name">${esc(getFullName(c))}</div>
+                        <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
                       </td>
                       <td>
                         <div class="um-badge-stack">
@@ -752,8 +758,8 @@
                       <td>
                         <div class="um-cell-sub">${esc(c.memberSince || "—")}</div>
                       </td>
-                      <td class="um-col-actions">
-                        <div class="um-row-actions">
+                      <td class="um-col-actions" style="text-align:left;">
+                        <div class="um-row-actions" style="justify-content:flex-start;">
                           <button type="button" class="um-act-btn" data-um-cedit="${esc(id)}" title="Bearbeiten">✎ Bearbeiten</button>
                           <button type="button" class="um-act-btn ${c.isBlocked ? "is-ok" : "is-warn"}" data-um-cblock="${esc(id)}" title="${c.isBlocked ? "Entsperren" : "Sperren"}">${c.isBlocked ? "🔓" : "🔒"}</button>
                           <button type="button" class="um-act-btn is-danger" data-um-cdel="${esc(id)}" title="Kunde löschen">🗑</button>
@@ -774,6 +780,40 @@
       </div>
     `;
 
+    // Spaltenbreiten: ziehen + merken
+    (() => {
+      const table = document.getElementById("umCustomerTable");
+      if (!table) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem("fk_um_col_widths") || "{}");
+        table.querySelectorAll("col[data-um-col]").forEach(col => {
+          const w = saved[col.getAttribute("data-um-col")];
+          if (w) col.style.width = w + "px";
+        });
+      } catch (_) {}
+      table.querySelectorAll("[data-um-resize]").forEach(handle => {
+        handle.addEventListener("mousedown", ev => {
+          ev.preventDefault();
+          const key = handle.getAttribute("data-um-resize");
+          const col = table.querySelector(`col[data-um-col="${key}"]`);
+          if (!col) return;
+          const startX = ev.clientX;
+          const startW = col.getBoundingClientRect().width;
+          const move = e2 => { col.style.width = Math.max(60, startW + (e2.clientX - startX)) + "px"; };
+          const up = () => {
+            document.removeEventListener("mousemove", move);
+            document.removeEventListener("mouseup", up);
+            try {
+              const saved = JSON.parse(localStorage.getItem("fk_um_col_widths") || "{}");
+              saved[key] = Math.round(col.getBoundingClientRect().width);
+              localStorage.setItem("fk_um_col_widths", JSON.stringify(saved));
+            } catch (_) {}
+          };
+          document.addEventListener("mousemove", move);
+          document.addEventListener("mouseup", up);
+        });
+      });
+    })();
     document.getElementById("umCustRefreshBtn")?.addEventListener("click", async () => {
       await refreshFromCloud(ctx, false);
       await runAccountStatusMigration(ctx, true);
