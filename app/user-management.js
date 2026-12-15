@@ -706,7 +706,7 @@
 
         <div class="um-table-wrap">
           ${filtered.length ? `
-            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umCustomerTable th,#umCustomerTable td{border-right:1px solid #d1d5db;}#umCustomerTable th:last-child,#umCustomerTable td:last-child{border-right:none;}#umCustomerTable thead th{border-bottom:2px solid #9ca3af;}</style>
+            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umCustomerTable th,#umCustomerTable td{border-right:1px solid #d1d5db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umCustomerTable td .um-user-sub,#umCustomerTable td .um-cell-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umCustomerTable th:last-child,#umCustomerTable td:last-child{border-right:none;}#umCustomerTable thead th{border-bottom:2px solid #9ca3af;}</style>
               <colgroup>
                 <col data-um-col="fotos" style="width:120px;">
                 <col data-um-col="name" style="width:280px;">
@@ -799,7 +799,8 @@
           if (!col) return;
           const startX = ev.clientX;
           const startW = col.getBoundingClientRect().width;
-          const move = e2 => { col.style.width = Math.max(60, startW + (e2.clientX - startX)) + "px"; };
+          const MIN_W = { fotos: 112, name: 170, status: 130, studio: 140, kontakt: 160, seit: 95, verwalten: 190 };
+          const move = e2 => { col.style.width = Math.max(MIN_W[key] || 90, startW + (e2.clientX - startX)) + "px"; };
           const up = () => {
             document.removeEventListener("mousemove", move);
             document.removeEventListener("mouseup", up);
