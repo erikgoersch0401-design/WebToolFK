@@ -3743,10 +3743,16 @@
               sender: d.sender || "",
               text: d.text || d.message || d.content || "",
               mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
+              audioUrl: d.audioUrl || "",
               reactions: d.reactions && typeof d.reactions === "object" ? d.reactions : {},
               mediaOverlayJson: d.mediaOverlayJson || "",
               mediaMime: d.mediaMime || "",
               isHd: !!d.isHd,
+              replyToId: d.replyToId || "",
+              replyToSender: d.replyToSender || "",
+              replyToText: d.replyToText || "",
+              isStarred: !!d.isStarred,
+              starredBy: Array.isArray(d.starredBy) ? d.starredBy : [],
               status: typeof d.status === "number" ? d.status : 1,
               time: formatTimeShort(d.timestamp),
               timestamp: d.timestamp || 0
@@ -3760,13 +3766,19 @@
       if (!init() || !url) return;
       const nowMs = Date.now();
       const opts = extra && typeof extra === "object" ? extra : {};
+      const isAudio = !!(opts.isAudio || (opts.mediaMime && opts.mediaMime.startsWith("audio/")));
       const msg = {
         sender: "Kundenservice", senderUid: "kundenservice",
         staffName: staffName || "Kundenservice", text: caption || "",
-        timestamp: nowMs, status: 1, mediaUrls: [url],
+        timestamp: nowMs, status: 1,
+        mediaUrls: isAudio ? [] : [url],
+        audioUrl: isAudio ? url : "",
         isHd: !!opts.isHd,
         mediaMime: opts.mediaMime || "",
         mediaOverlayJson: opts.mediaOverlayJson || "",
+        replyToId: opts.replyToId || "",
+        replyToSender: opts.replyToSender || "",
+        replyToText: opts.replyToText || "",
         reactions: {}
       };
       if (String(chatId).startsWith("service_")) {
@@ -3776,7 +3788,7 @@
         const FV = global.firebase.firestore.FieldValue;
         await db.collection("direct_chats").doc(chatId).set({
           lastUpdate: FV.serverTimestamp(),
-          lastMessageText: caption || "Medien",
+          lastMessageText: caption || (isAudio ? "🎤 Sprachnachricht" : "Medien"),
           lastMessageSender: "Kundenservice",
           lastMessageSenderUid: "kundenservice",
           lastMessageTimestamp: nowMs
@@ -3784,17 +3796,21 @@
       }
     },
 
-    async toggleChatMessageReaction(params) {
-      if (!init() || !params || !params.messageId || !params.emoji) return;
-      const actor = String(params.actorUid || "kundenservice");
-      const FV = global.firebase.firestore.FieldValue;
-      const ref = params.sourceCol === "service"
+    resolveChatMessageRef(params) {
+      return params.sourceCol === "service"
         ? db.collection("service_requests").doc(String(params.customerUid)).collection("messages").doc(String(params.messageId))
         : db.collection("direct_chats").doc(
             String(params.chatId || "").startsWith("service_")
               ? [String(params.customerUid), "kundenservice"].sort().join("_")
               : String(params.chatId)
           ).collection("messages").doc(String(params.messageId));
+    },
+
+    async toggleChatMessageReaction(params) {
+      if (!init() || !params || !params.messageId || !params.emoji) return;
+      const actor = String(params.actorUid || "kundenservice");
+      const FV = global.firebase.firestore.FieldValue;
+      const ref = this.resolveChatMessageRef(params);
       const snap = await ref.get();
       const cur = snap.exists && snap.data() && snap.data().reactions ? snap.data().reactions[actor] : null;
       await ref.update({
@@ -3802,27 +3818,47 @@
       });
     },
 
-    async sendKundenserviceReply(chatId, customerUid, staffName, text) {
+    async toggleChatMessageStar(params) {
+      if (!init() || !params || !params.messageId) return;
+      const actor = String(params.actorUid || "kundenservice");
+      const FV = global.firebase.firestore.FieldValue;
+      const ref = this.resolveChatMessageRef(params);
+      const snap = await ref.get();
+      const data = snap.exists ? (snap.data() || {}) : {};
+      const starred = !!data.isStarred || (Array.isArray(data.starredBy) && data.starredBy.includes(actor));
+      await ref.update({
+        isStarred: !starred,
+        starredBy: starred ? FV.arrayRemove(actor) : FV.arrayUnion(actor)
+      });
+    },
+
+    async deleteChatMessage(params) {
+      if (!init() || !params || !params.messageId) return;
+      await this.resolveChatMessageRef(params).delete();
+    },
+
+    async sendKundenserviceReply(chatId, customerUid, staffName, text, extra) {
       if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
       const nowMs = Date.now();
+      const opts = extra && typeof extra === "object" ? extra : {};
       const FV = global.firebase.firestore.FieldValue;
-      if (String(chatId).startsWith("service_")) {
-        await db.collection("service_requests").doc(customerUid).collection("messages").add({
-          sender: "Kundenservice", senderUid: "kundenservice",
-          staffName: staffName || "Kundenservice", text,
-          timestamp: nowMs, status: 1, mediaUrls: []
-        });
-        return;
-      }
-      await db.collection("direct_chats").doc(chatId).collection("messages").add({
+      const msg = {
         sender: "Kundenservice",
         senderUid: "kundenservice",
         staffName: staffName || "Kundenservice",
         text,
         timestamp: nowMs,
         status: 1,
-        mediaUrls: []
-      });
+        mediaUrls: [],
+        replyToId: opts.replyToId || "",
+        replyToSender: opts.replyToSender || "",
+        replyToText: opts.replyToText || ""
+      };
+      if (String(chatId).startsWith("service_")) {
+        await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
+        return;
+      }
+      await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
       await db.collection("direct_chats").doc(chatId).set({
         lastMessageText: text,
         lastMessageSender: "Kundenservice",
@@ -4140,6 +4176,7 @@
       const ext = (file.name && file.name.includes("."))
         ? file.name.split(".").pop().toLowerCase()
         : file.type === "application/pdf" ? "pdf"
+        : file.type && file.type.startsWith("audio/") ? "webm"
         : file.type && file.type.startsWith("video/") ? "mp4" : "jpg";
       const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext);
       const task = ref.put(file, { contentType: file.type || "image/jpeg" });
@@ -4202,10 +4239,16 @@
                 sender: d.sender || "",
                 text: d.text || d.message || d.content || d.body || "",
                 mediaUrls: mediaUrls,
+                audioUrl: d.audioUrl || "",
                 reactions: d.reactions && typeof d.reactions === "object" ? d.reactions : {},
                 mediaOverlayJson: d.mediaOverlayJson || "",
                 mediaMime: d.mediaMime || "",
                 isHd: !!d.isHd,
+                replyToId: d.replyToId || "",
+                replyToSender: d.replyToSender || "",
+                replyToText: d.replyToText || "",
+                isStarred: !!d.isStarred,
+                starredBy: Array.isArray(d.starredBy) ? d.starredBy : [],
                 status: typeof d.status === "number" ? d.status : 1,
                 time: formatTimeShort(d.timestamp),
                 timestamp: d.timestamp || 0
