@@ -753,7 +753,7 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
-            <div class="right-menu-item" data-target="nutzer-ticket">🎫 Ticket</div>
+            <div class="right-menu-item" data-target="nutzer-ticket">Ticket</div>
             <div class="right-menu-item" data-target="nutzer-warnungen">⚠ Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
         `;
     } else if (platform === 'android') {
