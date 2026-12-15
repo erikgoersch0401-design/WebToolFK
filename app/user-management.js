@@ -2390,11 +2390,63 @@
         const res = await fetch("http://localhost:8765/api/mail/tickets");
         const data = await res.json();
         if (!data.ok) { box.innerHTML = esc(data.error || "Fehler"); return; }
-        box.innerHTML = data.tickets.length ? data.tickets.map(tk => `<div style="padding:10px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
-          <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
-          <div style="opacity:.75;font-size:13px;">${esc(tk.from)} · ${esc(tk.date)}</div>
-          <div style="opacity:.85;">${esc(tk.snippet)}</div></div>`).join("")
-          : "Keine Mails im Posteingang.";
+        if (!data.tickets.length) { box.innerHTML = "Keine Mails im Posteingang."; return; }
+        box.innerHTML = `<div style="display:grid;grid-template-columns:180px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:480px;">
+          <div style="border-right:1px solid #d1d5db;padding:12px;">
+            <div style="font-weight:700;margin-bottom:8px;">Ordner</div>
+            <div style="padding:6px 8px;border-radius:8px;background:#fee2e2;font-weight:700;">Posteingang (${data.tickets.length})</div>
+            <div style="padding:6px 8px;opacity:.75;">Offen</div>
+            <div style="padding:6px 8px;opacity:.75;">In Bearbeitung</div>
+            <div style="padding:6px 8px;opacity:.75;">Beantwortet</div>
+            <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
+            <div style="padding:6px 8px;opacity:.75;">Archiv</div>
+          </div>
+          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;">
+            ${data.tickets.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;">
+              <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+              <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
+              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div></div>`).join("")}
+          </div>
+          <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
+            <p style="opacity:.75;">Mail links auswaehlen.</p>
+          </div>
+        </div>`;
+        box.querySelectorAll("[data-um-mail-id]").forEach(row => {
+          row.addEventListener("click", async () => {
+            box.querySelectorAll("[data-um-mail-id]").forEach(r => { r.style.outline = r === row ? "2px solid #dc2626" : ""; });
+            const detail = document.getElementById("umMailDetail");
+            detail.innerHTML = "Lade…";
+            try {
+              const res2 = await fetch("http://localhost:8765/api/mail/ticket/" + encodeURIComponent(row.getAttribute("data-um-mail-id")));
+              const d2 = await res2.json();
+              if (!d2.ok) { detail.innerHTML = esc(d2.error || "Fehler"); return; }
+              const tk = d2.ticket;
+              detail.innerHTML = `
+                <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
+                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(tk.date)}</div>
+                <pre style="white-space:pre-wrap;font-family:inherit;margin-top:14px;">${esc(tk.body)}</pre>
+                <hr>
+                <label><strong>Antworten</strong></label>
+                <textarea id="umMailReplyBody" rows="5" style="width:100%;"></textarea>
+                <div style="display:flex;gap:8px;margin-top:10px;">
+                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailReplyBtn">Antwort senden</button>
+                  <span id="umMailReplyMsg" style="align-self:center;"></span>
+                </div>`;
+              document.getElementById("umMailReplyBtn")?.addEventListener("click", async () => {
+                const body = document.getElementById("umMailReplyBody").value.trim();
+                const msg = document.getElementById("umMailReplyMsg");
+                if (!body) { msg.textContent = "Bitte Antwort eingeben."; return; }
+                const to = (tk.from.match(/<([^>]+)>/) || [null, tk.from])[1];
+                const res3 = await fetch("http://localhost:8765/api/mail/reply", {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ to, subject: "Re: " + (tk.subject || ""), body, threadId: tk.threadId })
+                });
+                const d3 = await res3.json();
+                msg.textContent = d3.ok ? "✓ Gesendet" : (d3.error || "Senden fehlgeschlagen");
+              });
+            } catch (_) { detail.innerHTML = "Mail-Dienst nicht erreichbar."; }
+          });
+        });
       } catch (_) {
         box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
       }
