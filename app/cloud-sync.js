@@ -3697,6 +3697,25 @@
             lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
           });
         });
+        try {
+          const srSnap = await db.collection("service_requests").get();
+          for (const doc of srSnap.docs) {
+            const msgs = await db.collection("service_requests").doc(doc.id)
+              .collection("messages").orderBy("timestamp", "desc").limit(1).get();
+            let lastText = "", lastTs = 0;
+            msgs.forEach(m => {
+              const md = m.data() || {};
+              lastText = md.text || "";
+              lastTs = Number(md.timestamp || 0);
+            });
+            out.push({
+              chatId: "service_" + doc.id, uid: doc.id,
+              userName: doc.id, userAvatar: "default",
+              lastMessageText: lastText, lastMessageTimestamp: lastTs,
+              serviceRequest: true
+            });
+          }
+        } catch (err) { console.warn("service_requests:", err); }
         const byUid = {};
         out.forEach(tk => {
           if (!byUid[tk.uid] || tk.lastMessageTimestamp > byUid[tk.uid].lastMessageTimestamp) byUid[tk.uid] = tk;
@@ -3708,10 +3727,38 @@
       }
     },
 
+    subscribeServiceMessages(customerUid, onUpdate) {
+      if (!init() || !customerUid) return () => {};
+      return db.collection("service_requests").doc(customerUid).collection("messages")
+        .orderBy("timestamp", "asc")
+        .onSnapshot(snap => {
+          const msgs = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const mine = d.senderUid === "kundenservice" || d.sender === "Kundenservice";
+            msgs.push({
+              id: doc.id, from: mine ? "me" : "other",
+              sender: d.sender || "", text: d.text || "",
+              mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
+              time: formatTimeShort(d.timestamp), timestamp: d.timestamp || 0
+            });
+          });
+          onUpdate(msgs);
+        }, err => console.warn("service messages:", err));
+    },
+
     async sendKundenserviceReply(chatId, customerUid, staffName, text) {
       if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
       const nowMs = Date.now();
       const FV = global.firebase.firestore.FieldValue;
+      if (String(chatId).startsWith("service_")) {
+        await db.collection("service_requests").doc(customerUid).collection("messages").add({
+          sender: "Kundenservice", senderUid: "kundenservice",
+          staffName: staffName || "Kundenservice", text,
+          timestamp: nowMs, status: 1, mediaUrls: []
+        });
+        return;
+      }
       await db.collection("direct_chats").doc(chatId).collection("messages").add({
         sender: "Kundenservice",
         senderUid: "kundenservice",

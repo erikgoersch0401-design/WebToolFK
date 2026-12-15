@@ -3089,8 +3089,7 @@
                 el.style.color = st.isTyping ? "#dc2626" : st.isOnline ? "#16a34a" : "";
               });
             }
-            if (global.FKCloud.subscribeChatMessages) {
-              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", msgs => {
+            const onMsgs = msgs => {
                 const wrap = document.getElementById("umChatMsgs");
                 if (!wrap) return;
                 let lastDay = "";
@@ -3112,7 +3111,11 @@
                     </div></div>`;
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
                 wrap.scrollTop = wrap.scrollHeight;
-              });
+            };
+            if (String(chatId).startsWith("service_") && global.FKCloud.subscribeServiceMessages) {
+              global.FKCloud.subscribeServiceMessages(uid, onMsgs);
+            } else if (global.FKCloud.subscribeChatMessages) {
+              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", onMsgs);
             }
             document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
               const text = document.getElementById("umChatReply").value.trim();
