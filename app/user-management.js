@@ -1748,7 +1748,8 @@
     const curStudio = a.studio || "Alle Studios";
     const defaultPerms = curRole === "studio_admin"
       ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
-      : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+      : (isEdit ? { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false }
+                : { webapp: false, inhalte: false, webseite: false, kunden: false, intern: false, finanzen: false });
     const perms = Object.assign({}, defaultPerms, a.permissions || {});
 
     const backdrop = document.createElement("div");
