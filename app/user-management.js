@@ -2483,7 +2483,25 @@
           btn.addEventListener("click", e => {
             e.stopPropagation();
             const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-info"));
-            if (tk) window.alert(`Von: ${tk.from}\nBetreff: ${tk.subject}\nDatum: ${tk.date}\nOrdner: ${tk.category}`);
+            if (!tk) return;
+            const detail = document.getElementById("umMailDetail");
+            const addr = (tk.from.match(/<([^>]+)>/) || [null, tk.from])[1];
+            const domain = (addr.split("@")[1] || "").toLowerCase();
+            const privateDomains = ["gmail.com","gmx.de","gmx.net","web.de","t-online.de","vodafone.de","outlook.com","hotmail.com","yahoo.de","icloud.com"];
+            const senderType = privateDomains.includes(domain) ? "Private E-Mail-Adresse" : `Unternehmen / Organisation (${domain})`;
+            const spamHint = ["spam","gewinnspiel","newsletter","noreply"].includes(tk.category)
+              ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-top:12px;"><strong>Hinweis:</strong> Diese Mail wurde als ${esc(tk.category)} einsortiert und wirkt nicht wie eine echte Kundenanfrage.</div>` : "";
+            detail.innerHTML = `
+              <h3 style="margin-top:0;">Info zur E-Mail</h3>
+              <div style="display:grid;grid-template-columns:150px 1fr;gap:8px 14px;">
+                <strong>Absender</strong><span>${esc(tk.from)}</span>
+                <strong>E-Mail-Adresse</strong><span>${esc(addr)}</span>
+                <strong>Art</strong><span>${esc(senderType)}</span>
+                <strong>Betreff</strong><span>${esc(tk.subject || "(kein Betreff)")}</span>
+                <strong>Gesendet am</strong><span>${esc(tk.date)}</span>
+                <strong>Ordner</strong><span>${esc(tk.category || "kunde")}</span>
+                <strong>Erste Zeile</strong><span>${esc(tk.snippet)}</span>
+              </div>${spamHint}`;
           });
         });
         box.querySelectorAll("[data-um-mail-id]").forEach(row => {
