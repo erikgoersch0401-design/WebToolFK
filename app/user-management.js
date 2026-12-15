@@ -282,7 +282,7 @@
       state.live.status = "connecting";
       state.unsubCustomers = global.FKCloud.subscribeAllUsers(users => {
         if (Array.isArray(users)) {
-          state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
+          state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount && u.uid !== "kundenservice" && u.uid !== "admin");
           state.lastSyncAt = Date.now();
           state.loaded = true;
           state.live.status = "live";
@@ -325,7 +325,7 @@
           typeof cloud.getAllUsersAdmin === "function" ? cloud.getAllUsersAdmin() : Promise.resolve(null),
           typeof cloud.getAllWebToolAdmins === "function" ? cloud.getAllWebToolAdmins() : Promise.resolve(null)
         ]);
-        if (Array.isArray(users)) state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
+        if (Array.isArray(users)) state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount && u.uid !== "kundenservice" && u.uid !== "admin");
         if (Array.isArray(admins) && (admins.length > 0 || !state.internals.length)) {
           state.internals = admins;
           ensureCurrentAdminSeeded(ctx);
@@ -382,7 +382,7 @@
       if (typeof global.FKCloud.getAllUsersAdmin === "function") {
         const freshUsers = await global.FKCloud.getAllUsersAdmin();
         if (Array.isArray(freshUsers)) {
-          state.customers = freshUsers.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
+          state.customers = freshUsers.filter(u => !u.isWebToolAdmin && !u.isServiceAccount && u.uid !== "kundenservice" && u.uid !== "admin");
           state.lastSyncAt = Date.now();
           state.loaded = true;
           saveLocalCache();
@@ -1100,7 +1100,7 @@
       if (!section) return;
       const bd = document.createElement("div");
       bd.className = "um-modal-backdrop";
-      bd.innerHTML = `<div class="um-modal-sheet" role="dialog" aria-modal="true" style="width:min(760px,94vw);max-height:88vh;overflow-y:auto;">
+      bd.innerHTML = `<div class="um-modal-sheet" role="dialog" aria-modal="true" style="width:min(920px,94vw);height:min(88vh,940px);overflow-y:auto;">
         <div class="um-modal-head"><div><h3>${esc(title)}</h3></div>
         <button type="button" class="um-modal-close" aria-label="Schließen">✕</button></div>
         <div class="um-modal-form" id="umSectionPopupBody"></div></div>`;
