@@ -3076,7 +3076,9 @@
                 <hr>
                 <label><strong>Antworten als Kundenservice</strong></label>
                 <textarea id="umChatReply" rows="4" style="width:100%;"></textarea>
+                <input type="file" id="umChatFile" accept="image/*,video/*,application/pdf" style="display:none;">
                 <div style="display:flex;gap:8px;margin-top:10px;">
+                  <button type="button" class="bs-chip-btn" id="umChatAttachBtn" title="Bild, Video oder PDF anhaengen">📎 Datei</button>
                   <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatSendBtn">Antwort senden</button>
                   <span id="umChatMsg" style="align-self:center;"></span>
                 </div>
@@ -3105,7 +3107,11 @@
                   return sep + `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;">
                     <div style="max-width:300px;padding:12px;${bubble}">
                       ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice</div>` : ""}
-                      ${(m.mediaUrls || []).map(u => `<img src="${esc(u)}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;">`).join("")}
+                      ${(m.mediaUrls || []).map(u => /\.mp4|\.mov|\.webm/i.test(u)
+                        ? `<video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;margin-bottom:6px;"></video>`
+                        : /\.pdf/i.test(u)
+                          ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:block;margin-bottom:6px;">📎 PDF oeffnen</a>`
+                          : `<img src="${esc(u)}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;">`).join("")}
                       <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
                       <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}${mine ? " ✓✓" : ""}</div>
                     </div></div>`;
@@ -3124,6 +3130,20 @@
                   e.target.value.trim() ? uid : null
                 );
               }
+            });
+            document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
+              document.getElementById("umChatFile")?.click();
+            });
+            document.getElementById("umChatFile")?.addEventListener("change", async e => {
+              const file = e.target.files && e.target.files[0];
+              const msg = document.getElementById("umChatMsg");
+              if (!file) return;
+              msg.textContent = "Lade Datei hoch…";
+              try {
+                const url = await global.FKCloud.uploadChatImage(chatId, file);
+                await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", file.name);
+                msg.textContent = url ? "✓ Datei gesendet" : "Upload fehlgeschlagen";
+              } catch (err) { msg.textContent = String(err.message || err); }
             });
             document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
               const text = document.getElementById("umChatReply").value.trim();

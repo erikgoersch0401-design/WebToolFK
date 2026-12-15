@@ -3738,7 +3738,7 @@
             const mine = d.senderUid === "kundenservice" || d.sender === "Kundenservice";
             msgs.push({
               id: doc.id, from: mine ? "me" : "other",
-              sender: d.sender || "", text: d.text || "",
+              sender: d.sender || "", text: d.text || d.message || d.content || "",
               mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
               time: formatTimeShort(d.timestamp), timestamp: d.timestamp || 0
             });
@@ -4052,7 +4052,10 @@
 
     subscribeUserStatus(targetUid, onChange) {
       if (!init() || !targetUid) return () => {};
-      return db.collection("users").doc(String(targetUid)).onSnapshot(
+      let unsub = () => {};
+      db.collection("users").where("uid", "==", String(targetUid)).limit(1).get().then(q => {
+        const ref = !q.empty ? q.docs[0].ref : db.collection("users").doc(String(targetUid));
+        unsub = ref.onSnapshot(
         doc => {
           if (!doc.exists) { onChange(null); return; }
           const d = doc.data() || {};
@@ -4064,7 +4067,9 @@
           });
         },
         () => {}
-      );
+        );
+      }).catch(() => {});
+      return () => unsub();
     },
 
     async setTypingStatus(myUser, targetUidOrNull) {
