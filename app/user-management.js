@@ -3012,7 +3012,7 @@
         <div id="umChatList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:680px;">
           <p style="padding:12px;opacity:.75;">Lade Kundenservice-Chats…</p>
         </div>
-        <div id="umChatDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;height:calc(100vh - 180px);min-height:0;">
+        <div id="umChatDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;height:calc(100dvh - 260px);max-height:calc(100dvh - 260px);min-height:0;">
           <p style="opacity:.75;">Chat links auswaehlen. Jeder Kunde hat seinen eigenen Verlauf, getrennt nach Kundenkonto.</p>
         </div>
       </div>`;
