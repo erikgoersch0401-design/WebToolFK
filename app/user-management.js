@@ -3131,7 +3131,7 @@
                 );
               }
             });
-            document.getElementById("umChatMessages")?.addEventListener("click", e => {
+            document.getElementById("umChatMsgs")?.addEventListener("click", e => {
               const img = e.target.closest(".um-media-thumb");
               if (img) openPhotoLightbox(img.getAttribute("data-media"), "Datei", name);
             });

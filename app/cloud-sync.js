@@ -4098,7 +4098,11 @@
     async uploadChatImage(chatId, file) {
       if (!init() || !storage || !file) return "";
       try {
-        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + ".jpg");
+        const ext = (file.name && file.name.includes("."))
+          ? file.name.split(".").pop().toLowerCase()
+          : file.type === "application/pdf" ? "pdf"
+          : file.type && file.type.startsWith("video/") ? "mp4" : "jpg";
+        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext);
         await ref.put(file, { contentType: file.type || "image/jpeg" });
         return await ref.getDownloadURL();
       } catch (err) {
