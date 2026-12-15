@@ -2628,8 +2628,9 @@
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex:0 0 auto;">
                   <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
                   <span style="white-space:nowrap;">
-                    <button type="button" id="umMailAttachBtn" title="Anhaenge" style="width:40px;height:40px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:18px;">📎</button>
-                    <button type="button" id="umMailCollapseBtn" title="Mail ein-/ausklappen" style="width:40px;height:40px;border-radius:50%;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:18px;">▾</button>
+                    <button type="button" id="umMailBodyBtn" title="E-Mail-Inhalt" style="width:44px;height:44px;border-radius:50%;border:2px solid #dc2626;background:#111827;color:#fff;cursor:pointer;font-size:20px;">🗎</button>
+                    <button type="button" id="umMailAttachBtn" title="Anhaenge" style="width:44px;height:44px;border-radius:50%;border:2px solid #9ca3af;background:#e5e7eb;color:#6b7280;cursor:pointer;font-size:20px;opacity:.55;">📎</button>
+                    <button type="button" id="umMailCollapseBtn" title="Mail ein-/ausklappen" style="width:44px;height:44px;border-radius:50%;border:2px solid #111827;background:#111827;color:#fff;cursor:pointer;font-size:20px;">▾</button>
                   </span>
                 </div>
                 <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit) · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
@@ -2693,7 +2694,22 @@
                 wrap.style.display = collapsed ? "" : "none";
                 e.currentTarget.textContent = collapsed ? "▾" : "▸";
               });
+              const setViewButtons = attachmentsActive => {
+                const bodyBtn = document.getElementById("umMailBodyBtn");
+                const attachBtn = document.getElementById("umMailAttachBtn");
+                const active = "border:2px solid #dc2626;background:#111827;color:#fff;opacity:1;";
+                const inactive = "border:2px solid #9ca3af;background:#e5e7eb;color:#6b7280;opacity:.55;";
+                if (bodyBtn) bodyBtn.style.cssText = `width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:20px;${attachmentsActive ? inactive : active}`;
+                if (attachBtn) attachBtn.style.cssText = `width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:20px;${attachmentsActive ? active : inactive}`;
+              };
+              document.getElementById("umMailBodyBtn")?.addEventListener("click", () => {
+                if (!showingAttachments) return;
+                showingAttachments = false;
+                setViewButtons(false);
+                renderBody();
+              });
               document.getElementById("umMailAttachBtn")?.addEventListener("click", () => {
+                setViewButtons(!showingAttachments);
                 const wrap = document.getElementById("umMailBodyWrap");
                 showingAttachments = !showingAttachments;
                 if (showingAttachments) {
