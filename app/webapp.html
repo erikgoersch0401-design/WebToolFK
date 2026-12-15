@@ -2861,6 +2861,9 @@ Handelsregister: AG Koblenz HRB 6791; St-Nr: 22/651/2396/4</div></details>
     <div class="comm-sec-title red hidden" id="frReqTitle">Anfragen (<span id="reqTabCount">0</span>)</div>
     <div class="comm-list-box hidden" id="fr2"></div>
 
+    <div class="comm-sec-title hidden" id="frKsTitle">Kundenservice</div>
+    <div class="comm-list-box hidden" id="frKs"></div>
+
     <div class="comm-sec-title" id="frListTitle">Deine Freunde</div>
     <div class="comm-list-box" id="fr1"></div>
 
@@ -8962,9 +8965,18 @@ function renderFriendsPage() {
       f2.appendChild(row);
     });
 
-    // 2. Deine Freunde (item_friendlist_search.xml)
+    // 2. Kundenservice eigene Kategorie, darunter Deine Freunde
+    const ksBox = document.getElementById("frKs");
+    const ksTitle = document.getElementById("frKsTitle");
+    const ksFriends = cloudFriends.filter(u => u.uid === "kundenservice");
+    const realFriends = cloudFriends.filter(u => u.uid !== "kundenservice");
+    if (ksBox && ksTitle) {
+      ksBox.innerHTML = "";
+      ksBox.classList.toggle("hidden", !ksFriends.length);
+      ksTitle.classList.toggle("hidden", !ksFriends.length);
+    }
     f1.innerHTML = "";
-    if (!cloudFriends.length) {
+    if (!realFriends.length) {
       f1.innerHTML = "<p style='color:var(--mut);text-align:center;padding:22px 14px;margin:0'>Noch keine Freunde in deiner Liste.</p>";
     }
     cloudFriends.forEach(u => {
@@ -8983,7 +8995,7 @@ function renderFriendsPage() {
         "<button type='button' class='comm-ico-btn red' data-msg title='Chat öffnen'><svg viewBox='0 0 24 24'><use href='#i-chat'/></svg></button>";
       row.querySelector("[data-open-prof]").onclick = () => { closeOverlays(); openOtherUserProfile(u); };
       row.querySelector("[data-msg]").onclick = () => { closeOverlays(); openOrCreateDirectChat(u); };
-      f1.appendChild(row);
+      if (u.uid === "kundenservice" && ksBox) ksBox.appendChild(row); else f1.appendChild(row);
     });
     return;
   }
