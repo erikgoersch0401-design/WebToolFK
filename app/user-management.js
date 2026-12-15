@@ -1148,7 +1148,7 @@
   const modalHistory = { stack: [], index: -1 };
   function passwordProblems(pw) {
     const problems = [];
-    if (!pw || pw.length < 8) problems.push("mindestens 8 Zeichen");
+    if (!pw || pw.length < 6) problems.push("mindestens 6 Zeichen");
     if (!/[A-Z]/.test(pw || "")) problems.push("ein Großbuchstabe");
     if (!/[a-z]/.test(pw || "")) problems.push("ein Kleinbuchstabe");
     if (!(/\d/.test(pw || "") || /[^A-Za-z0-9]/.test(pw || ""))) problems.push("eine Zahl oder ein Sonderzeichen");
@@ -1156,7 +1156,7 @@
   }
   function passwordChecklistHtml(idPrefix) {
     return `<div id="${idPrefix}PwCheck" style="font-size:13px;margin-top:6px;line-height:1.6;">
-      <div data-pw-rule="len">○ mindestens 8 Zeichen</div>
+      <div data-pw-rule="len">○ mindestens 6 Zeichen</div>
       <div data-pw-rule="upper">○ ein Großbuchstabe</div>
       <div data-pw-rule="lower">○ ein Kleinbuchstabe</div>
       <div data-pw-rule="numspec">○ eine Zahl oder ein Sonderzeichen</div>
@@ -1169,7 +1169,7 @@
     const upd = () => {
       const v = pw.value || "", v2 = pw2 ? (pw2.value || "") : "";
       const rules = {
-        len: v.length >= 8, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
+        len: v.length >= 6, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
         numspec: /\d/.test(v) || /[^A-Za-z0-9]/.test(v),
         match: !!v && v === v2
       };
