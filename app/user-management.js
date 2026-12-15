@@ -2439,7 +2439,7 @@
         const renderMailList = cat => {
           const list = document.getElementById("umMailList");
           const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
-          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
+          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 76px 10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
               <div style="display:flex;justify-content:space-between;gap:8px;">
                 <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
                 <span style="white-space:nowrap;">
@@ -2449,7 +2449,12 @@
                 </span>
               </div>
               <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
-              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div></div>`).join("")
+              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div>
+              <div data-um-mail-age="${esc(tk.date)}" style="position:absolute;right:0;top:50%;transform:translateY(-50%);background:#111827;color:#fff;border-radius:12px 0 0 12px;padding:6px 8px;text-align:center;line-height:1.15;min-width:52px;">
+                <div style="font-size:10px;opacity:.85;">vor</div>
+                <div data-age-num style="font-size:16px;font-weight:800;">–</div>
+                <div data-age-unit style="font-size:10px;opacity:.85;">–</div>
+              </div></div>`).join("")
             : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
           bindMailRows();
         };
@@ -2516,6 +2521,27 @@
         });
         };
         renderMailList("kunde");
+        const updateAges = () => {
+          box.querySelectorAll("[data-um-mail-age]").forEach(el => {
+            const then = new Date(el.getAttribute("data-um-mail-age")).getTime();
+            if (!then) return;
+            let diff = Math.max(0, Date.now() - then);
+            const units = [
+              [365 * 24 * 3600e3, "Jahren", "Jahr"], [30 * 24 * 3600e3, "Monaten", "Monat"],
+              [7 * 24 * 3600e3, "Wochen", "Woche"], [24 * 3600e3, "Tagen", "Tag"],
+              [3600e3, "Stunden", "Stunde"], [60e3, "Minuten", "Minute"]
+            ];
+            let num = 0, unit = "Minuten";
+            for (const [ms, plural, singular] of units) {
+              if (diff >= ms) { num = Math.min(999, Math.floor(diff / ms)); unit = num === 1 ? singular : plural; break; }
+            }
+            const n = el.querySelector("[data-age-num]"); const u = el.querySelector("[data-age-unit]");
+            if (n) n.textContent = String(num);
+            if (u) u.textContent = unit;
+          });
+        };
+        updateAges();
+        setInterval(updateAges, 30000);
       } catch (_) {
         box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
       }
