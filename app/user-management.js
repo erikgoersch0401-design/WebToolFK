@@ -31,6 +31,10 @@
       perms: { webapp: false, inhalte: true, webseite: true, kunden: false, intern: false, finanzen: false }
     },
     {
+      label: "Kundenservice",
+      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, finanzen: false }
+    },
+    {
       label: "Empfang & Service",
       perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, finanzen: false }
     }
@@ -1142,6 +1146,44 @@
   // =========================================================================
   // Verlauf wie im Browser: Zurueck/Vor durch angeklickte Kundenkarten
   const modalHistory = { stack: [], index: -1 };
+  function passwordProblems(pw) {
+    const problems = [];
+    if (!pw || pw.length < 8) problems.push("mindestens 8 Zeichen");
+    if (!/[A-Z]/.test(pw || "")) problems.push("ein Großbuchstabe");
+    if (!/[a-z]/.test(pw || "")) problems.push("ein Kleinbuchstabe");
+    if (!(/\d/.test(pw || "") || /[!@#$%^&*(),.?":{}|<>]/.test(pw || ""))) problems.push("eine Zahl oder ein Sonderzeichen");
+    return problems;
+  }
+  function passwordChecklistHtml(idPrefix) {
+    return `<div id="${idPrefix}PwCheck" style="font-size:13px;margin-top:6px;line-height:1.6;">
+      <div data-pw-rule="len">○ mindestens 8 Zeichen</div>
+      <div data-pw-rule="upper">○ ein Großbuchstabe</div>
+      <div data-pw-rule="lower">○ ein Kleinbuchstabe</div>
+      <div data-pw-rule="numspec">○ eine Zahl oder ein Sonderzeichen</div>
+      <div data-pw-rule="match">○ beide Passwörter identisch</div>
+    </div>`;
+  }
+  function bindPasswordChecklist(pwId, pw2Id, checkId) {
+    const pw = document.getElementById(pwId), pw2 = document.getElementById(pw2Id), box = document.getElementById(checkId);
+    if (!pw || !box) return;
+    const upd = () => {
+      const v = pw.value || "", v2 = pw2 ? (pw2.value || "") : "";
+      const rules = {
+        len: v.length >= 8, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
+        numspec: /\d/.test(v) || /[!@#$%^&*(),.?":{}|<>]/.test(v),
+        match: !!v && v === v2
+      };
+      box.querySelectorAll("[data-pw-rule]").forEach(el => {
+        const ok = rules[el.getAttribute("data-pw-rule")];
+        el.textContent = (ok ? "✓ " : "○ ") + el.textContent.slice(2);
+        el.style.color = ok ? "#16a34a" : "#6b7280";
+        el.style.fontWeight = ok ? "700" : "400";
+      });
+    };
+    pw.addEventListener("input", upd);
+    if (pw2) pw2.addEventListener("input", upd);
+    upd();
+  }
   function openCustomerModal(existing, ctx, navMode) {
     if (existing && navMode !== "back" && navMode !== "forward") {
       const id = existing.docId || existing.uid;
@@ -1257,11 +1299,16 @@
           </div>
 
           <div class="wb-field">
-            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort * (mind. 4 Zeichen)"}</label>
+            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort *"}</label>
             <div class="um-pw-wrap">
               <input type="password" id="umCustPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Passwort eingeben…"}" autocomplete="new-password">
               <button type="button" class="um-pw-eye" data-um-eye="umCustPassword" title="Passwort anzeigen">👁</button>
             </div>
+            <div class="um-pw-wrap" style="margin-top:8px;">
+              <input type="password" id="umCustPassword2" ${isEdit ? "" : "required"} placeholder="Passwort wiederholen…" autocomplete="new-password">
+              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword2" title="Passwort anzeigen">👁</button>
+            </div>
+            ${passwordChecklistHtml("umCust")}
           </div>
 
           <div class="um-form-section">Persönliche Daten &amp; Kontakt</div>
@@ -1368,6 +1415,7 @@
 
     document.body.appendChild(backdrop);
     resolveAvatarImages(backdrop);
+    bindPasswordChecklist("umCustPassword", "umCustPassword2", "umCustPwCheck");
     // Foto groß anzeigen: rechteckiges Popup, Kreis berührt alle Ränder
     backdrop.querySelectorAll("[data-um-photo]").forEach(el => {
       el.addEventListener("click", async () => {
@@ -1558,8 +1606,13 @@
       };
 
       if (!payload.loginId) { showErr("Bitte einen Nutzernamen (Login-ID) eingeben."); return; }
-      if (!isEdit && payload.password.length < 4) { showErr("Das Passwort muss mindestens 4 Zeichen lang sein."); return; }
-      if (isEdit && payload.newPassword && payload.newPassword.length < 4) { showErr("Das neue Passwort muss mindestens 4 Zeichen lang sein."); return; }
+      const custPw = isEdit ? payload.newPassword : payload.password;
+      const custPw2 = document.getElementById("umCustPassword2")?.value || "";
+      if (!isEdit || custPw) {
+        const problems = passwordProblems(custPw);
+        if (problems.length) { showErr("Passwort ungenügend, es fehlt: " + problems.join(", ") + "."); return; }
+        if (custPw !== custPw2) { showErr("Die beiden Passwörter sind nicht identisch."); return; }
+      }
 
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Wird gespeichert…"; }
 
@@ -1754,7 +1807,10 @@
 
           <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
           <div class="um-grid-2">
-            <div class="wb-field"><label>Vorname *</label><input type="text" id="umIntFirst" required value="${esc(a.firstName || "")}"></div>
+            <div>
+              <div class="wb-field"><label>Vorname *</label><input type="text" id="umIntFirst" required value="${esc(a.firstName || "")}"></div>
+              <div class="wb-field" style="margin-top:8px;"><label>Personalnummer (optional)</label><input type="text" id="umIntPersonnelNo" value="${esc(a.personnelNumber || "")}"></div>
+            </div>
             <div class="wb-field"><label>Nachname *</label><input type="text" id="umIntLast" required value="${esc(a.lastName || "")}"></div>
           </div>
           <div class="um-grid-2">
@@ -1762,15 +1818,23 @@
             <div class="wb-field"><label>Profilname (Anzeigename)</label><input type="text" id="umIntProfileName" placeholder="z. B. Lisa (Trainerin)" value="${esc(a.profileName || a.view_username || "")}"></div>
           </div>
           <div class="wb-field">
-            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort * (mind. 6 Zeichen)"}</label>
+            <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort *"}</label>
             <div class="um-pw-wrap">
-              <input type="password" id="umIntPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Mind. 6 Zeichen…"}" autocomplete="new-password">
+              <input type="password" id="umIntPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Passwort eingeben…"}" autocomplete="new-password">
               <button type="button" class="um-pw-eye" data-um-eye="umIntPassword" title="Passwort anzeigen">👁</button>
             </div>
+            <div class="um-pw-wrap" style="margin-top:8px;">
+              <input type="password" id="umIntPassword2" ${isEdit ? "" : "required"} placeholder="Passwort wiederholen…" autocomplete="new-password">
+              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword2" title="Passwort anzeigen">👁</button>
+            </div>
+            ${passwordChecklistHtml("umInt")}
           </div>
           <div class="um-grid-2">
             <div class="wb-field"><label>E-Mail *</label><input type="email" id="umIntEmail" required value="${esc(a.email || "")}"></div>
-            <div class="wb-field"><label>Telefon</label><input type="text" id="umIntPhone" value="${esc(a.phone || "")}"></div>
+            <div class="wb-field"><label>Telefon (Mobil)</label><input type="text" id="umIntPhone" value="${esc(a.phone || "")}"></div>
+          </div>
+          <div class="um-grid-2">
+            <div class="wb-field"><label>Festnetz (optional)</label><input type="text" id="umIntLandline" value="${esc(a.phoneLandline || "")}"></div>
           </div>
           <div class="wb-field">
             <label>Interne Notiz</label>
@@ -1801,6 +1865,7 @@
     const close = () => backdrop.remove();
     backdrop.addEventListener("click", ev => { if (ev.target === backdrop) close(); });
     document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
+    bindPasswordChecklist("umIntPassword", "umIntPassword2", "umIntPwCheck");
     document.getElementById("umIntCancelBtn")?.addEventListener("click", close);
     bindModalEyeButtons(backdrop);
 
@@ -1876,8 +1941,10 @@
         profileName: intProfileName,
         view_username: intProfileName,
         password: document.getElementById("umIntPassword").value,
+        personnelNumber: document.getElementById("umIntPersonnelNo").value.trim(),
         email: document.getElementById("umIntEmail").value.trim(),
         phone: document.getElementById("umIntPhone").value.trim(),
+        phoneLandline: document.getElementById("umIntLandline").value.trim(),
         notes: document.getElementById("umIntNotes").value.trim(),
         verified: document.getElementById("umIntVerified").checked,
         isBlocked: document.getElementById("umIntBlocked").checked
@@ -1887,13 +1954,17 @@
         showErr("Bitte Vorname, Nachname, Nutzername (Login-ID) und E-Mail ausfüllen.");
         return;
       }
-      if (!isEdit && payload.password.length < 6) {
-        showErr("Das Passwort muss mindestens 6 Zeichen lang sein.");
-        return;
-      }
-      if (isEdit && payload.password && payload.password.length < 6) {
-        showErr("Das neue Passwort muss mindestens 6 Zeichen lang sein.");
-        return;
+      const intPw2 = document.getElementById("umIntPassword2").value;
+      if (!isEdit || payload.password) {
+        const problems = passwordProblems(payload.password);
+        if (problems.length) {
+          showErr("Passwort ungenügend, es fehlt: " + problems.join(", ") + ".");
+          return;
+        }
+        if (payload.password !== intPw2) {
+          showErr("Die beiden Passwörter sind nicht identisch.");
+          return;
+        }
       }
 
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Wird gespeichert…"; }
