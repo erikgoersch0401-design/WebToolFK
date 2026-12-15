@@ -2911,6 +2911,53 @@
     });
   }
 
+
+  function openMediaViewer(url, fromName, chatId, uid) {
+    const old = document.getElementById("umMediaViewer");
+    if (old) old.remove();
+    const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(url);
+    const isPdf = /\.pdf(\?|$)/i.test(url);
+    const wrap = document.createElement("div");
+    wrap.id = "umMediaViewer";
+    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;";
+    wrap.innerHTML = `
+      <div style="display:flex;align-items:center;gap:16px;padding:12px 18px;color:#fff;background:rgba(0,0,0,.6);">
+        <strong>${esc(fromName || "Datei")}</strong>
+        <span style="opacity:.8;font-size:13px;">Erhalten am ${new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</span>
+        <span style="flex:1;"></span>
+        <a href="${esc(url)}" download target="_blank" rel="noopener" style="color:#fff;">⬇ Download</a>
+        <button type="button" id="umMediaInfo" style="background:none;border:none;color:#fff;cursor:pointer;">ⓘ Info</button>
+        <button type="button" id="umMediaClose" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">✕</button>
+      </div>
+      <div id="umMediaInfoBox" style="display:none;color:#fff;padding:8px 18px;font-size:13px;background:rgba(0,0,0,.6);">
+        Datei von ${esc(fromName || "")} · Typ ${isVideo ? "Video" : isPdf ? "PDF" : "Bild"}
+      </div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;">
+        ${isVideo ? `<video src="${esc(url)}" controls autoplay style="max-width:100%;max-height:100%;"></video>`
+          : isPdf ? `<iframe src="${esc(url)}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
+          : `<img src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
+      </div>
+      <div style="display:flex;gap:10px;padding:12px 18px;background:rgba(0,0,0,.6);">
+        <input id="umMediaCaption" type="text" placeholder="Nachricht schreiben…"
+          style="flex:1;border-radius:24px;border:none;padding:12px 18px;font-size:15px;">
+        <button type="button" id="umMediaSend" class="onboarding-btn-primary wt-preview-btn">Senden</button>
+      </div>`;
+    document.body.appendChild(wrap);
+    wrap.querySelector("#umMediaClose").addEventListener("click", () => wrap.remove());
+    wrap.querySelector("#umMediaInfo").addEventListener("click", () => {
+      const box = wrap.querySelector("#umMediaInfoBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    });
+    wrap.querySelector("#umMediaSend").addEventListener("click", async () => {
+      const input = wrap.querySelector("#umMediaCaption");
+      const text = input.value.trim();
+      if (!text) return;
+      await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", text);
+      input.value = "";
+      wrap.remove();
+    });
+  }
+
   function renderTickets(container, ctx, startTab) {
     state.activeView = "ticket";
     state.activeContainer = container;
@@ -3133,7 +3180,7 @@
             });
             document.getElementById("umChatMsgs")?.addEventListener("click", e => {
               const img = e.target.closest(".um-media-thumb");
-              if (img) openPhotoLightbox(img.getAttribute("data-media"), "Datei", name);
+              if (img) openMediaViewer(img.getAttribute("data-media"), name, chatId, uid);
             });
             document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
               document.getElementById("umChatFile")?.click();
