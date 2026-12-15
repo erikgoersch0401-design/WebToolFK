@@ -123,18 +123,20 @@ const server = http.createServer(async (req, res) => {
       const full = await gmail(`/messages/${id}?format=full`);
       const headers = full.payload && full.payload.headers;
       let body = "", html = "";
+      const attachments = [];
       const decode = d => Buffer.from(d.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
       const walk = part => {
         if (!part) return;
         if (part.mimeType === "text/plain" && part.body && part.body.data) body += decode(part.body.data);
         if (part.mimeType === "text/html" && part.body && part.body.data) html += decode(part.body.data);
+        if (part.filename) attachments.push({ name: part.filename, type: part.mimeType, size: (part.body && part.body.size) || 0 });
         (part.parts || []).forEach(walk);
       };
       walk(full.payload);
       return json(200, { ok: true, ticket: {
         id: full.id, threadId: full.threadId,
         from: header(headers, "From"), subject: header(headers, "Subject"),
-        date: header(headers, "Date"), body: body || full.snippet || "", html
+        date: header(headers, "Date"), body: body || full.snippet || "", html, attachments
       }});
     }
     if (url.pathname === "/api/mail/reply" && req.method === "POST") {
