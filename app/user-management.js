@@ -3434,35 +3434,146 @@
       });
   }
 
-  function openMediaViewer(url, fromName, chatId, uid, overlayJson) {
+  function formatBytesReadable(bytes) {
+    const b = Number(bytes || 0);
+    if (!Number.isFinite(b) || b <= 0) return "Unbekannt";
+    if (b < 1024) return `${b} Bytes`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1).replace(".", ",")} KB (${b.toLocaleString("de-DE")} Bytes)`;
+    return `${(b / (1024 * 1024)).toFixed(2).replace(".", ",")} MB (${b.toLocaleString("de-DE")} Bytes)`;
+  }
+
+  function extractStorageFileName(url, fallbackExt) {
+    try {
+      const clean = decodeURIComponent(String(url || "").split("?")[0]);
+      const last = clean.split("/").pop() || "";
+      if (last) return last;
+    } catch (_) {}
+    return `fitnesskind_${Date.now()}.${fallbackExt || "dat"}`;
+  }
+
+  function openMediaViewer(url, metaOrName, chatId, uid, overlayArg) {
     const old = document.getElementById("umMediaViewer");
     if (old) old.remove();
-    const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(url);
-    const isPdf = /\.pdf(\?|$)/i.test(url);
+    const meta = (metaOrName && typeof metaOrName === "object")
+      ? metaOrName
+      : { fromName: metaOrName || "Medien", overlayJson: overlayArg || "" };
+    const fromName = meta.fromName || "Medien";
+    const overlayJson = meta.overlayJson || overlayArg || "";
+    const isVideo = (meta.mediaMime && meta.mediaMime.startsWith("video/")) || /\.(mp4|mov|webm)(\?|$)/i.test(url);
+    const isPdf = meta.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(url);
+    const ext = isVideo ? (url.includes(".webm") ? "webm" : "mp4") : isPdf ? "pdf" : "jpg";
+    const fileName = extractStorageFileName(url, ext);
+    const dateMs = Number(meta.timestamp || 0);
+    const formattedDate = dateMs > 0
+      ? new Date(dateMs).toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) + " Uhr"
+      : new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) + " Uhr";
+    const reactionList = meta.reactions && typeof meta.reactions === "object"
+      ? Object.values(meta.reactions).filter(Boolean)
+      : [];
+    const reactionCounts = {};
+    reactionList.forEach(em => { reactionCounts[em] = (reactionCounts[em] || 0) + 1; });
+    const reactionSummary = Object.keys(reactionCounts).length
+      ? Object.keys(reactionCounts).map(em => `${em} ${reactionCounts[em]}`).join("  ")
+      : "Keine";
+    let overlaySummary = "Keine";
+    if (overlayJson) {
+      try {
+        const ov = JSON.parse(overlayJson);
+        const parts = [];
+        if (Array.isArray(ov.strokes) && ov.strokes.length) parts.push(`${ov.strokes.length} Linie(n)`);
+        if (Array.isArray(ov.items) && ov.items.length) parts.push(`${ov.items.length} Text/Emoji(s)`);
+        if (parts.length) overlaySummary = parts.join(", ");
+      } catch (_) {}
+    }
+
     const wrap = document.createElement("div");
     wrap.id = "umMediaViewer";
-    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:9999;display:flex;flex-direction:column;";
+    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:9999;display:flex;flex-direction:column;color:#fff;";
+    const iconBtnCss = "width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;color:#fff;border-radius:50%;cursor:pointer;transition:background .15s;";
     wrap.innerHTML = `
-      <div style="display:flex;align-items:center;gap:14px;padding:12px 18px;color:#fff;background:#111B21;border-bottom:1px solid rgba(255,255,255,.12);">
-        <button type="button" id="umMediaClose" title="Schließen" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:2px 6px;">←</button>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 16px;color:#fff;background:#111B21;border-bottom:1px solid rgba(255,255,255,.12);">
+        <button type="button" id="umMediaClose" title="Schließen" style="${iconBtnCss}">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
         <div style="display:flex;flex-direction:column;min-width:0;">
-          <strong style="font-size:15px;">${esc(fromName || "Medien")}</strong>
-          <span style="opacity:.75;font-size:12px;">${new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</span>
+          <strong style="font-size:15px;">${esc(fromName)}</strong>
+          <span style="opacity:.75;font-size:12px;">${esc(formattedDate)}</span>
         </div>
         <span style="flex:1;"></span>
-        <button type="button" id="umMediaDownloadBtn" title="Herunterladen" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;font-size:13px;">⬇ Download</button>
-        <button type="button" id="umMediaFullscreenBtn" title="Vollbild umschalten" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:16px;padding:6px 10px;cursor:pointer;font-size:13px;">⛶ Vollbild</button>
-        <button type="button" id="umMediaInfo" title="Info" style="background:none;border:none;color:#fff;cursor:pointer;font-size:16px;">ⓘ</button>
+        <button type="button" id="umMediaDownloadBtn" title="Herunterladen" style="${iconBtnCss}">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button type="button" id="umMediaFullscreenBtn" title="Vollbild umschalten" style="${iconBtnCss}">
+          <svg id="umFsIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button type="button" id="umMediaInfo" title="Datei-Informationen" style="${iconBtnCss}">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </button>
       </div>
-      <div id="umMediaInfoBox" style="display:none;color:#fff;padding:8px 18px;font-size:13px;background:#111B21;">
-        Datei von ${esc(fromName || "")} · Typ ${isVideo ? "Video" : isPdf ? "PDF" : "Bild"}
-      </div>
-      <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;">
+      <div id="umMediaStage" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;">
         <div style="position:relative;display:inline-flex;max-width:100%;max-height:100%;width:${isPdf ? "100%" : "auto"};height:${isPdf ? "100%" : "auto"};">
-          ${isVideo ? `<video src="${esc(url)}" controls autoplay controlsList="nodownload" style="max-width:100%;max-height:100%;outline:none;"></video>`
+          ${isVideo ? `<video id="umViewerVideo" src="${esc(url)}" controls autoplay controlsList="nodownload" style="max-width:100%;max-height:100%;outline:none;"></video>`
             : isPdf ? `<iframe src="${esc(url)}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
-            : `<img src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
+            : `<img id="umViewerImg" src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
           ${renderOverlaySvgHtml(overlayJson)}
+        </div>
+      </div>
+      <div id="umMediaInfoScreen" style="display:none;flex:1;overflow-y:auto;padding:24px 16px;align-items:center;justify-content:center;">
+        <div style="width:100%;max-width:560px;margin:0 auto;background:#111B21;border:1px solid rgba(255,255,255,.14);border-radius:16px;overflow:hidden;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);">
+            <strong style="font-size:16px;">Datei-Informationen</strong>
+            <button type="button" id="umMediaInfoBack" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:14px;padding:5px 12px;cursor:pointer;font-size:12px;">Zurück zum Medium</button>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:14px;">
+            <tbody>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;width:42%;font-weight:600;">${meta.isMine ? "Gesendet am" : "Erhalten am"}</td>
+                <td style="padding:11px 18px;">${esc(formattedDate)}</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Absender</td>
+                <td style="padding:11px 18px;">${esc(fromName)}</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Dateityp</td>
+                <td style="padding:11px 18px;">${isVideo ? `Video (${ext.toUpperCase()})` : isPdf ? "PDF-Dokument" : `Bild (${ext.toUpperCase()})`}</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Dateigröße</td>
+                <td id="umInfoFileSize" style="padding:11px 18px;">Wird ermittelt…</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Auflösung</td>
+                <td id="umInfoDimensions" style="padding:11px 18px;">${isPdf ? "Dokument" : "Wird geladen…"}</td>
+              </tr>
+              ${isVideo ? `
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Videolänge</td>
+                <td id="umInfoDuration" style="padding:11px 18px;">Wird geladen…</td>
+              </tr>` : ""}
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Qualität</td>
+                <td style="padding:11px 18px;">${meta.isHd ? "HD (Hohe Qualität)" : "Standard"}</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Reaktionen</td>
+                <td style="padding:11px 18px;">${esc(reactionSummary)}</td>
+              </tr>
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Bearbeitungen</td>
+                <td style="padding:11px 18px;">${esc(overlaySummary)}</td>
+              </tr>
+              ${meta.text ? `
+              <tr style="border-bottom:1px solid rgba(255,255,255,.08);">
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Bildunterschrift</td>
+                <td style="padding:11px 18px;">${esc(meta.text)}</td>
+              </tr>` : ""}
+              <tr>
+                <td style="padding:11px 18px;color:#9CA3AF;font-weight:600;">Dateiname</td>
+                <td style="padding:11px 18px;word-break:break-all;font-size:12px;opacity:.85;">${esc(fileName)}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
       <div style="display:flex;gap:10px;padding:12px 18px;background:#111B21;border-top:1px solid rgba(255,255,255,.12);">
@@ -3471,13 +3582,69 @@
         <button type="button" id="umMediaSend" class="onboarding-btn-primary wt-preview-btn">Senden</button>
       </div>`;
     document.body.appendChild(wrap);
+
+    // Dateigröße asynchron über HEAD (mit Fallback auf GET-Blob-Größe) ermitteln
+    const sizeCell = wrap.querySelector("#umInfoFileSize");
+    fetch(url, { method: "HEAD" })
+      .then(r => {
+        const len = r.headers.get("content-length");
+        if (len && Number(len) > 0) {
+          sizeCell.textContent = formatBytesReadable(Number(len));
+          return null;
+        }
+        return fetch(url).then(res => res.blob());
+      })
+      .then(blob => {
+        if (blob && sizeCell.textContent === "Wird ermittelt…") {
+          sizeCell.textContent = formatBytesReadable(blob.size);
+        }
+      })
+      .catch(() => {
+        if (sizeCell.textContent === "Wird ermittelt…") sizeCell.textContent = "Nicht verfügbar";
+      });
+
+    const dimCell = wrap.querySelector("#umInfoDimensions");
+    const durCell = wrap.querySelector("#umInfoDuration");
+    const vidEl = wrap.querySelector("#umViewerVideo");
+    const imgEl = wrap.querySelector("#umViewerImg");
+    if (vidEl) {
+      const updateVidMeta = () => {
+        if (dimCell && vidEl.videoWidth) dimCell.textContent = `${vidEl.videoWidth} × ${vidEl.videoHeight} px`;
+        if (durCell && Number.isFinite(vidEl.duration) && vidEl.duration > 0) {
+          const s = Math.round(vidEl.duration);
+          durCell.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")} (${vidEl.duration.toFixed(1).replace(".", ",")}s)`;
+        }
+      };
+      vidEl.addEventListener("loadedmetadata", updateVidMeta);
+      if (vidEl.readyState >= 1) updateVidMeta();
+    } else if (imgEl) {
+      const updateImgMeta = () => {
+        if (dimCell && imgEl.naturalWidth) dimCell.textContent = `${imgEl.naturalWidth} × ${imgEl.naturalHeight} px`;
+      };
+      imgEl.addEventListener("load", updateImgMeta);
+      if (imgEl.complete) updateImgMeta();
+    }
+
+    let infoOpen = false;
+    const stageEl = wrap.querySelector("#umMediaStage");
+    const infoScreenEl = wrap.querySelector("#umMediaInfoScreen");
+    const infoBtn = wrap.querySelector("#umMediaInfo");
+    const setInfoVisible = show => {
+      infoOpen = !!show;
+      stageEl.style.display = infoOpen ? "none" : "flex";
+      infoScreenEl.style.display = infoOpen ? "flex" : "none";
+      infoBtn.style.background = infoOpen ? "rgba(220,38,38,.35)" : "transparent";
+      if (vidEl && infoOpen && !vidEl.paused) vidEl.pause();
+    };
+    infoBtn.addEventListener("click", () => setInfoVisible(!infoOpen));
+    wrap.querySelector("#umMediaInfoBack").addEventListener("click", () => setInfoVisible(false));
+
     wrap.querySelector("#umMediaClose").addEventListener("click", () => {
       if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
       wrap.remove();
     });
     wrap.querySelector("#umMediaDownloadBtn").addEventListener("click", () => {
-      const ext = isVideo ? "mp4" : isPdf ? "pdf" : "jpg";
-      triggerMediaDownload(url, `fitnesskind_${Date.now()}.${ext}`);
+      triggerMediaDownload(url, fileName);
     });
     wrap.querySelector("#umMediaFullscreenBtn").addEventListener("click", () => {
       if (document.fullscreenElement === wrap) {
@@ -3485,10 +3652,6 @@
       } else if (wrap.requestFullscreen) {
         wrap.requestFullscreen().catch(() => {});
       }
-    });
-    wrap.querySelector("#umMediaInfo").addEventListener("click", () => {
-      const box = wrap.querySelector("#umMediaInfoBox");
-      box.style.display = box.style.display === "none" ? "block" : "none";
     });
     wrap.querySelector("#umMediaSend").addEventListener("click", async () => {
       const input = wrap.querySelector("#umMediaCaption");
@@ -3682,13 +3845,26 @@
               });
             }
             let pendingChatUploads = [];
+            let renderedMsgMetaMap = {};
             const onMsgs = msgs => {
                 const wrap = document.getElementById("umChatMsgs");
                 if (!wrap) return;
                 const combined = msgs.concat(pendingChatUploads);
+                renderedMsgMetaMap = {};
                 let lastDay = "";
-                wrap.innerHTML = combined.length ? combined.map(m => {
+                wrap.innerHTML = combined.length ? combined.map((m, mIdx) => {
                   const mine = m.from === "me";
+                  const msgKey = m.id || m.localTempId || ("idx_" + mIdx);
+                  renderedMsgMetaMap[msgKey] = {
+                    fromName: mine ? "Kundenservice" : name,
+                    timestamp: m.timestamp || 0,
+                    isHd: !!m.isHd,
+                    mediaMime: m.mediaMime || "",
+                    reactions: m.reactions || {},
+                    overlayJson: m.mediaOverlayJson || "",
+                    text: m.text || "",
+                    isMine: mine
+                  };
                   const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
                   const sep = day && day !== lastDay
                     ? `<div style="text-align:center;margin:12px 0;"><span style="background:#6b7280;color:#fff;padding:2px 10px;border-radius:6px;font-size:12px;">${esc(day)}</span></div>` : "";
@@ -3723,7 +3899,7 @@
                         const isP = m.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
                         const ov = renderOverlaySvgHtml(m.mediaOverlayJson);
                         return isV
-                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}">
+                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}">
                                <video src="${esc(u)}" preload="metadata" muted playsinline style="max-width:260px;border-radius:10px;display:block;pointer-events:none;"></video>
                                ${ov}
                                <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);border-radius:10px;">
@@ -3732,9 +3908,9 @@
                              </div>`
                           : isP
                             ? `<div style="position:relative;margin-bottom:6px;display:flex;gap:6px;align-items:center;">
-                                 <button type="button" class="um-media-thumb" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}" style="padding:6px 10px;background:#f3f4f6;color:#111;border:none;border-radius:8px;cursor:pointer;font-weight:600;">📎 PDF öffnen</button>
+                                 <button type="button" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}" style="padding:6px 10px;background:#f3f4f6;color:#111;border:none;border-radius:8px;cursor:pointer;font-weight:600;">📎 PDF öffnen</button>
                                </div>`
-                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
+                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
                       }).join("")}
                       <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
                       ${uploadBlock}
@@ -3807,7 +3983,11 @@
                 return;
               }
               const mediaBox = e.target.closest(".um-media-thumb");
-              if (mediaBox) openMediaViewer(mediaBox.getAttribute("data-media"), mediaBox.getAttribute("data-sender") || name, chatId, uid, mediaBox.getAttribute("data-overlay") || "");
+              if (mediaBox) {
+                const msgKey = mediaBox.getAttribute("data-msg-key") || "";
+                const meta = renderedMsgMetaMap[msgKey] || { fromName: name };
+                openMediaViewer(mediaBox.getAttribute("data-media"), meta, chatId, uid);
+              }
             });
             document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
               document.getElementById("umChatFile")?.click();
