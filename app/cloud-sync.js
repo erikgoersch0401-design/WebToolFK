@@ -3681,6 +3681,28 @@
       }
     },
 
+    async getKundenserviceTickets() {
+      if (!init()) return [];
+      try {
+        const snap = await db.collection("direct_chats").where("isKundenservice", "==", true).get();
+        const out = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          const uid = (Array.isArray(d.uids) ? d.uids : []).find(u => u !== "kundenservice") || "";
+          out.push({
+            chatId: doc.id, uid,
+            userName: (d.userNames && d.userNames[uid]) || uid,
+            lastMessageText: d.lastMessageText || "",
+            lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
+          });
+        });
+        return out.sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
+      } catch (err) {
+        console.warn("getKundenserviceTickets:", err);
+        return [];
+      }
+    },
+
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
     async getFriendshipsAdmin(uid) {
       if (!init() || !uid) return [];

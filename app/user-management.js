@@ -2314,6 +2314,31 @@
     el.style.display = w.total > 0 ? "inline-flex" : "none";
     el.style.background = w.red > 0 ? "#dc2626" : "#eab308";
   }
+  function renderTickets(container, ctx) {
+    state.activeView = "ticket";
+    state.activeContainer = container;
+    state.activeCtx = ctx || {};
+    container.innerHTML = `
+      <div class="webseite-view um-view">
+        <div class="ac-hero-head"><div>
+          <h2>Ticket</h2>
+          <p class="webseite-subtitle">Hier laufen die Anfragen zusammen: Mitglied hat dem Kundenservice geschrieben, E-Mails liegen vor. Struktur bauen wir als Naechstes.</p>
+        </div></div>
+        <div id="umTicketList"><p style="opacity:.75;">Lade Kundenservice-Chats…</p></div>
+      </div>`;
+    if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
+      global.FKCloud.getKundenserviceTickets().then(list => {
+        const box = document.getElementById("umTicketList");
+        if (!box) return;
+        if (!list.length) { box.innerHTML = `<p style="opacity:.75;">Noch keine Kundenservice-Nachrichten.</p>`; return; }
+        box.innerHTML = list.map(tk => `<div style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
+          <div style="flex:1;"><strong>${esc(tk.userName || tk.uid)}</strong>
+          <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")} · ${tk.lastMessageTimestamp ? esc(formatTs(tk.lastMessageTimestamp)) : ""}</div></div>
+        </div>`).join("");
+      }).catch(() => {});
+    }
+  }
+
   function renderWarnings(container, ctx) {
     state.activeView = "warnungen";
     state.activeContainer = container;
@@ -2410,6 +2435,7 @@
     renderOverview,
     renderCustomers,
     renderWarnings,
+    renderTickets,
     getWarningCounts,
     renderInternal,
     refreshFromCloud,
