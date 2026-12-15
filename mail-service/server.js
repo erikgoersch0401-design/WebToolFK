@@ -160,6 +160,17 @@ const server = http.createServer(async (req, res) => {
       if (!res2.ok) return json(500, { ok: false, error: (out.error && out.error.message) || "Senden fehlgeschlagen" });
       return json(200, { ok: true, id: out.id });
     }
+    if (url.pathname.startsWith("/api/mail/trash/") && req.method === "POST") {
+      const id = decodeURIComponent(url.pathname.slice("/api/mail/trash/".length));
+      const token = await accessToken();
+      if (!token) return json(401, { ok: false, error: "Nicht verbunden" });
+      const res2 = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/trash`, {
+        method: "POST", headers: { Authorization: "Bearer " + token }
+      });
+      const out = await res2.json().catch(() => ({}));
+      if (!res2.ok) return json(500, { ok: false, error: (out.error && out.error.message) || "Loeschen fehlgeschlagen" });
+      return json(200, { ok: true });
+    }
     return json(404, { ok: false, error: "Nicht gefunden" });
   } catch (err) {
     return json(500, { ok: false, error: String(err.message || err) });
