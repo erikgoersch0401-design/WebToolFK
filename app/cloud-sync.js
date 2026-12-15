@@ -3627,6 +3627,7 @@
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
     async getFriendshipsAdmin(uid) {
       if (!init() || !uid) return [];
+      await this.ensureKundenserviceFriendship(uid);
       try {
         const snap = await db.collection("friendships")
           .where("uids", "array-contains", uid).get();
