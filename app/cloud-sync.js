@@ -3575,7 +3575,12 @@
     // Kundenservice: EIN Service-Profil, jeder Nutzer automatisch befreundet
     async ensureKundenserviceFriendship(uid) {
       if (!init() || !uid || uid === "kundenservice") return;
+      // Mitarbeiter brauchen keinen Kundenservice: WT-Konten und Staff-Rollen auslassen
+      if (String(uid).startsWith("WT-")) return;
       try {
+        const me = await db.collection("users").doc(uid).get();
+        const md = me.exists ? (me.data() || {}) : {};
+        if (md.isWebToolAdmin || md.isStaff || md.role === "staff" || md.role === "studio_admin") return;
         await db.collection("users").doc("kundenservice").set({
           uid: "kundenservice",
           view_username: "Kundenservice",
