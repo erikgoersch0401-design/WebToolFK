@@ -299,6 +299,7 @@
       isMember: isMember,
       isGuest: isGuest,
       isAdmin: !!data.isAdmin,
+      isServiceAccount: !!data.isServiceAccount,
       isVerified: !!data.isVerified,
       userLabel: derivedUserLabel,
       isDiscoverable: data.isDiscoverable !== false,
