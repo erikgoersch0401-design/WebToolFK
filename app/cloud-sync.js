@@ -3737,29 +3737,69 @@
             const d = doc.data() || {};
             const mine = d.senderUid === "kundenservice" || d.sender === "Kundenservice";
             msgs.push({
-              id: doc.id, from: mine ? "me" : "other",
-              sender: d.sender || "", text: d.text || d.message || d.content || "",
+              id: doc.id,
+              sourceCol: "service",
+              from: mine ? "me" : "other",
+              sender: d.sender || "",
+              text: d.text || d.message || d.content || "",
               mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
-              time: formatTimeShort(d.timestamp), timestamp: d.timestamp || 0
+              reactions: d.reactions && typeof d.reactions === "object" ? d.reactions : {},
+              mediaOverlayJson: d.mediaOverlayJson || "",
+              mediaMime: d.mediaMime || "",
+              isHd: !!d.isHd,
+              status: typeof d.status === "number" ? d.status : 1,
+              time: formatTimeShort(d.timestamp),
+              timestamp: d.timestamp || 0
             });
           });
           onUpdate(msgs);
         }, err => console.warn("service messages:", err));
     },
 
-    async sendKundenserviceMedia(chatId, customerUid, staffName, url, fileName) {
+    async sendKundenserviceMedia(chatId, customerUid, staffName, url, caption, extra) {
       if (!init() || !url) return;
       const nowMs = Date.now();
+      const opts = extra && typeof extra === "object" ? extra : {};
       const msg = {
         sender: "Kundenservice", senderUid: "kundenservice",
-        staffName: staffName || "Kundenservice", text: fileName || "",
-        timestamp: nowMs, status: 1, mediaUrls: [url]
+        staffName: staffName || "Kundenservice", text: caption || "",
+        timestamp: nowMs, status: 1, mediaUrls: [url],
+        isHd: !!opts.isHd,
+        mediaMime: opts.mediaMime || "",
+        mediaOverlayJson: opts.mediaOverlayJson || "",
+        reactions: {}
       };
       if (String(chatId).startsWith("service_")) {
         await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
       } else {
         await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
+        const FV = global.firebase.firestore.FieldValue;
+        await db.collection("direct_chats").doc(chatId).set({
+          lastUpdate: FV.serverTimestamp(),
+          lastMessageText: caption || "Medien",
+          lastMessageSender: "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs
+        }, { merge: true }).catch(() => {});
       }
+    },
+
+    async toggleChatMessageReaction(params) {
+      if (!init() || !params || !params.messageId || !params.emoji) return;
+      const actor = String(params.actorUid || "kundenservice");
+      const FV = global.firebase.firestore.FieldValue;
+      const ref = params.sourceCol === "service"
+        ? db.collection("service_requests").doc(String(params.customerUid)).collection("messages").doc(String(params.messageId))
+        : db.collection("direct_chats").doc(
+            String(params.chatId || "").startsWith("service_")
+              ? [String(params.customerUid), "kundenservice"].sort().join("_")
+              : String(params.chatId)
+          ).collection("messages").doc(String(params.messageId));
+      const snap = await ref.get();
+      const cur = snap.exists && snap.data() && snap.data().reactions ? snap.data().reactions[actor] : null;
+      await ref.update({
+        ["reactions." + actor]: cur === params.emoji ? FV.delete() : params.emoji
+      });
     },
 
     async sendKundenserviceReply(chatId, customerUid, staffName, text) {
@@ -4095,20 +4135,39 @@
       } catch (_) {}
     },
 
-    async uploadChatImage(chatId, file) {
-      if (!init() || !storage || !file) return "";
-      try {
-        const ext = (file.name && file.name.includes("."))
-          ? file.name.split(".").pop().toLowerCase()
-          : file.type === "application/pdf" ? "pdf"
-          : file.type && file.type.startsWith("video/") ? "mp4" : "jpg";
-        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext);
-        await ref.put(file, { contentType: file.type || "image/jpeg" });
-        return await ref.getDownloadURL();
-      } catch (err) {
-        console.warn("Chat image upload failed:", err);
-        return "";
-      }
+    uploadChatImage(chatId, file, onProgress) {
+      if (!init() || !storage || !file) return Promise.resolve("");
+      const ext = (file.name && file.name.includes("."))
+        ? file.name.split(".").pop().toLowerCase()
+        : file.type === "application/pdf" ? "pdf"
+        : file.type && file.type.startsWith("video/") ? "mp4" : "jpg";
+      const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext);
+      const task = ref.put(file, { contentType: file.type || "image/jpeg" });
+      return new Promise((resolve, reject) => {
+        task.on(
+          "state_changed",
+          snap => {
+            if (typeof onProgress === "function") {
+              const total = snap.totalBytes || file.size || 0;
+              const transferred = snap.bytesTransferred || 0;
+              const pct = total > 0 ? Math.min(100, Math.round((transferred / total) * 100)) : 0;
+              onProgress({ progress: pct, bytesTransferred: transferred, totalBytes: total });
+            }
+          },
+          err => {
+            console.warn("Chat image upload failed:", err);
+            reject(err);
+          },
+          async () => {
+            try {
+              const url = await ref.getDownloadURL();
+              resolve(url);
+            } catch (e) {
+              reject(e);
+            }
+          }
+        );
+      });
     },
 
     async deleteDirectChat(chatId) {
@@ -4138,10 +4197,16 @@
               const mediaUrls = Array.isArray(d.mediaUrls) ? d.mediaUrls.filter(Boolean) : [];
               msgs.push({
                 id: doc.id,
+                sourceCol: type === "group" ? "group" : "direct",
                 from: isMe ? "me" : "other",
                 sender: d.sender || "",
                 text: d.text || d.message || d.content || d.body || "",
                 mediaUrls: mediaUrls,
+                reactions: d.reactions && typeof d.reactions === "object" ? d.reactions : {},
+                mediaOverlayJson: d.mediaOverlayJson || "",
+                mediaMime: d.mediaMime || "",
+                isHd: !!d.isHd,
+                status: typeof d.status === "number" ? d.status : 1,
                 time: formatTimeShort(d.timestamp),
                 timestamp: d.timestamp || 0
               });

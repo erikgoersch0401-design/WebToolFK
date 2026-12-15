@@ -2912,7 +2912,490 @@
   }
 
 
-  function openMediaViewer(url, fromName, chatId, uid) {
+  const CLASSIC_CHAT_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"];
+  const EDITOR_STICKER_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "💪", "🎉", "👏", "💯", "😎"];
+
+  function formatMbProgressText(transferred, total, pct) {
+    const mb = 1024 * 1024;
+    const tr = (Number(transferred || 0) / mb).toFixed(2).replace(".", ",");
+    const tot = (Number(total || transferred || 0) / mb).toFixed(2).replace(".", ",");
+    return `${tr} MB von ${tot} MB (${Math.max(0, Math.min(100, Math.round(pct || 0)))} %)`;
+  }
+
+  function renderOverlaySvgHtml(overlayJson) {
+    if (!overlayJson) return "";
+    try {
+      const data = typeof overlayJson === "string" ? JSON.parse(overlayJson) : overlayJson;
+      const strokes = Array.isArray(data.strokes) ? data.strokes : [];
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!strokes.length && !items.length) return "";
+      const strokeEls = strokes.map(s => {
+        const pts = (s.points || []).map(p => `${(p[0] * 100).toFixed(2)},${(p[1] * 100).toFixed(2)}`).join(" ");
+        return `<polyline fill="none" stroke="${esc(s.color || "#ff0000")}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />`;
+      }).join("");
+      const itemEls = items.map(it => {
+        const x = ((it.x ?? 0.5) * 100).toFixed(2) + "%";
+        const y = ((it.y ?? 0.5) * 100).toFixed(2) + "%";
+        if (it.kind === "emoji") {
+          return `<div style="position:absolute;left:${x};top:${y};transform:translate(-50%,-50%);font-size:28px;pointer-events:none;">${esc(it.text || "")}</div>`;
+        }
+        return `<div style="position:absolute;left:${x};top:${y};transform:translate(-50%,-50%);background:rgba(0,0,0,.6);color:${esc(it.color || "#fff")};padding:3px 8px;border-radius:6px;font-weight:700;font-size:14px;white-space:pre-wrap;pointer-events:none;">${esc(it.text || "")}</div>`;
+      }).join("");
+      return `<div style="position:absolute;inset:0;pointer-events:none;overflow:hidden;">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;">${strokeEls}</svg>
+        ${itemEls}
+      </div>`;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function openChatMediaEditor(file, recipientName, onSend) {
+    const old = document.getElementById("umChatMediaEditor");
+    if (old) old.remove();
+    const objUrl = URL.createObjectURL(file);
+    const nameLower = (file.name || "").toLowerCase();
+    const isPdf = file.type === "application/pdf" || nameLower.endsWith(".pdf");
+    const isVideo = !isPdf && ((file.type && file.type.startsWith("video/")) || /\.(mp4|mov|webm|mkv)$/i.test(nameLower));
+
+    let isHd = false;
+    let isMuted = false;
+    let drawMode = false;
+    let drawColor = "#FF0000";
+    let videoDuration = 0;
+    let trimStart = 0;
+    let trimEnd = 0;
+    const strokes = [];
+    const items = [];
+    const historyOrder = [];
+    let activeStroke = null;
+    let dragItem = null;
+    let lastClient = null;
+
+    const wrap = document.createElement("div");
+    wrap.id = "umChatMediaEditor";
+    wrap.style.cssText = "position:fixed;inset:0;background:#000;z-index:10000;display:flex;flex-direction:column;color:#fff;font-family:inherit;";
+    wrap.innerHTML = `
+      <!-- Top Editor Bar (OHNE Download-Banner) -->
+      <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(17,24,39,.92);border-bottom:1px solid rgba(255,255,255,.12);">
+        <button type="button" id="umEdClose" title="Schließen" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:4px 8px;">✕</button>
+        <div style="flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${isPdf ? "PDF" : isVideo ? "Video" : "Bild"} • ${esc(file.name || "Vorschau")}
+        </div>
+        <button type="button" id="umEdHd" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:12px;">HD</button>
+        ${isVideo ? `<button type="button" id="umEdMute" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:13px;">🔊 Ton</button>` : ""}
+        <button type="button" id="umEdEmojiBtn" title="Emoji / Reaction" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;cursor:pointer;font-size:15px;">😊</button>
+        <button type="button" id="umEdTextBtn" title="Text hinzufügen" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;font-weight:800;cursor:pointer;font-size:13px;">Aa</button>
+        <button type="button" id="umEdDrawBtn" title="Linien zeichnen" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:14px;">✎</button>
+      </div>
+      <div id="umEdDrawBar" style="display:none;align-items:center;gap:8px;padding:8px 14px;background:#111827;border-bottom:1px solid rgba(255,255,255,.1);flex-wrap:wrap;">
+        <button type="button" id="umEdUndo" style="background:#1f2937;border:1px solid #4b5563;color:#fff;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:12px;">↶ Rückgängig</button>
+        <button type="button" id="umEdClear" style="background:#1f2937;border:1px solid #4b5563;color:#fca5a5;border-radius:14px;padding:4px 10px;cursor:pointer;font-size:12px;">Löschen</button>
+        <span style="opacity:.5;">|</span>
+        ${["#FF0000","#FFFFFF","#FACC15","#22C55E","#3B82F6","#000000"].map(c =>
+          `<button type="button" data-ed-color="${c}" style="width:24px;height:24px;border-radius:50%;background:${c};border:2px solid #fff;cursor:pointer;"></button>`
+        ).join("")}
+      </div>
+      <div id="umEdEmojiBar" style="display:none;align-items:center;gap:6px;padding:8px 14px;background:#111827;border-bottom:1px solid rgba(255,255,255,.1);overflow-x:auto;">
+        ${EDITOR_STICKER_EMOJIS.map(em => `<button type="button" data-ed-emoji="${em}" style="background:none;border:none;font-size:24px;cursor:pointer;padding:2px 6px;">${em}</button>`).join("")}
+      </div>
+      <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;position:relative;overflow:hidden;">
+        <div id="umEdStage" style="position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;width:${isPdf ? "100%" : "auto"};height:${isPdf ? "100%" : "auto"};">
+          ${isVideo
+            ? `<video id="umEdVideo" src="${esc(objUrl)}" controls playsinline style="max-width:100%;max-height:66vh;display:block;border-radius:8px;"></video>`
+            : isPdf
+              ? `<iframe src="${esc(objUrl)}" style="width:100%;height:100%;min-height:55vh;border:none;background:#fff;border-radius:8px;"></iframe>`
+              : `<img id="umEdImg" src="${esc(objUrl)}" style="max-width:100%;max-height:68vh;display:block;object-fit:contain;border-radius:8px;">`}
+          <canvas id="umEdCanvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:default;"></canvas>
+        </div>
+      </div>
+      ${isVideo ? `
+        <div style="padding:8px 16px;background:rgba(17,24,39,.92);border-top:1px solid rgba(255,255,255,.1);">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+            <strong>✂ Länge zuschneiden</strong>
+            <span id="umEdTrimInfo">00:00 – 00:00</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;">
+            <label style="font-size:11px;opacity:.8;">Start <input id="umEdTrimStart" type="range" min="0" max="100" step="0.5" value="0" style="width:140px;vertical-align:middle;"></label>
+            <label style="font-size:11px;opacity:.8;">Ende <input id="umEdTrimEnd" type="range" min="0" max="100" step="0.5" value="100" style="width:140px;vertical-align:middle;"></label>
+          </div>
+        </div>` : ""}
+      <div style="padding:10px 14px;background:rgba(17,24,39,.96);border-top:1px solid rgba(255,255,255,.12);">
+        <div style="margin-bottom:6px;font-size:12px;opacity:.8;">An: <strong>${esc(recipientName || "Kunde")}</strong></div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <input id="umEdCaption" type="text" placeholder="Bildunterschrift hinzufügen..." style="flex:1;border-radius:22px;border:1px solid rgba(255,255,255,.22);background:#1f2937;color:#fff;padding:10px 16px;font-size:14px;">
+          <button type="button" id="umEdSend" class="onboarding-btn-primary wt-preview-btn" style="border-radius:22px;padding:10px 20px;">Senden</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+
+    const canvas = wrap.querySelector("#umEdCanvas");
+    const ctx2d = canvas.getContext("2d");
+    const stage = wrap.querySelector("#umEdStage");
+
+    const syncCanvasSize = () => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      }
+    };
+
+    function drawOverlayCanvas(c, w, h) {
+      c.clearRect(0, 0, w, h);
+      const base = Math.max(1, Math.min(w, h));
+      for (const s of strokes) {
+        if (!s.points.length) continue;
+        c.strokeStyle = s.color;
+        c.lineWidth = Math.max(3, s.w * base);
+        c.lineCap = "round";
+        c.lineJoin = "round";
+        c.beginPath();
+        c.moveTo(s.points[0][0] * w, s.points[0][1] * h);
+        for (let i = 1; i < s.points.length; i++) {
+          c.lineTo(s.points[i][0] * w, s.points[i][1] * h);
+        }
+        if (s.points.length === 1) c.lineTo(s.points[0][0] * w + 0.5, s.points[0][1] * h + 0.5);
+        c.stroke();
+      }
+      for (const it of items) {
+        const cx = it.x * w;
+        const cy = it.y * h;
+        if (it.kind === "emoji") {
+          c.font = `${Math.round(base * 0.13)}px sans-serif`;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillText(it.text, cx, cy);
+        } else {
+          const fs = Math.max(14, Math.round(base * 0.068));
+          c.font = `bold ${fs}px sans-serif`;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          const tw = c.measureText(it.text).width;
+          const padX = fs * 0.45, padY = fs * 0.28;
+          c.fillStyle = "rgba(0,0,0,.6)";
+          c.beginPath();
+          if (c.roundRect) c.roundRect(cx - tw / 2 - padX, cy - fs / 2 - padY, tw + padX * 2, fs + padY * 2, 8);
+          else c.rect(cx - tw / 2 - padX, cy - fs / 2 - padY, tw + padX * 2, fs + padY * 2);
+          c.fill();
+          c.fillStyle = it.color || "#FFFFFF";
+          c.fillText(it.text, cx, cy);
+        }
+      }
+    }
+
+    const mediaEl = wrap.querySelector("#umEdImg") || wrap.querySelector("#umEdVideo");
+    if (mediaEl) {
+      mediaEl.addEventListener("load", syncCanvasSize);
+      mediaEl.addEventListener("loadedmetadata", syncCanvasSize);
+    }
+    setTimeout(syncCanvasSize, 60);
+    window.addEventListener("resize", syncCanvasSize);
+
+    const cleanup = () => {
+      window.removeEventListener("resize", syncCanvasSize);
+      URL.revokeObjectURL(objUrl);
+      wrap.remove();
+    };
+    wrap.querySelector("#umEdClose").addEventListener("click", cleanup);
+
+    const hdBtn = wrap.querySelector("#umEdHd");
+    hdBtn.addEventListener("click", () => {
+      isHd = !isHd;
+      hdBtn.textContent = isHd ? "HD ✓" : "HD";
+      hdBtn.style.color = isHd ? "#ff4d4d" : "#fff";
+      hdBtn.style.borderColor = isHd ? "#ff4d4d" : "rgba(255,255,255,.28)";
+    });
+
+    if (isVideo) {
+      const vid = wrap.querySelector("#umEdVideo");
+      const muteBtn = wrap.querySelector("#umEdMute");
+      const sSlider = wrap.querySelector("#umEdTrimStart");
+      const eSlider = wrap.querySelector("#umEdTrimEnd");
+      const trimInfo = wrap.querySelector("#umEdTrimInfo");
+      const fmtSec = sec => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+      const updateTrimText = () => {
+        trimInfo.textContent = `${fmtSec(trimStart)} – ${fmtSec(trimEnd)} (${Math.max(1, Math.round(trimEnd - trimStart))}s)`;
+      };
+      muteBtn.addEventListener("click", () => {
+        isMuted = !isMuted;
+        vid.muted = isMuted;
+        muteBtn.textContent = isMuted ? "🔇 Stumm" : "🔊 Ton";
+        muteBtn.style.color = isMuted ? "#ff4d4d" : "#fff";
+      });
+      vid.addEventListener("loadedmetadata", () => {
+        videoDuration = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 10;
+        trimStart = 0;
+        trimEnd = videoDuration;
+        sSlider.max = String(videoDuration);
+        eSlider.max = String(videoDuration);
+        sSlider.value = "0";
+        eSlider.value = String(videoDuration);
+        updateTrimText();
+        syncCanvasSize();
+      });
+      sSlider.addEventListener("input", () => {
+        trimStart = Math.min(Number(sSlider.value), Math.max(0, trimEnd - 1));
+        sSlider.value = String(trimStart);
+        vid.currentTime = trimStart;
+        updateTrimText();
+      });
+      eSlider.addEventListener("input", () => {
+        trimEnd = Math.max(Number(eSlider.value), Math.min(videoDuration, trimStart + 1));
+        eSlider.value = String(trimEnd);
+        vid.currentTime = trimEnd;
+        updateTrimText();
+      });
+      vid.addEventListener("timeupdate", () => {
+        if (videoDuration > 0 && vid.currentTime >= trimEnd) {
+          vid.currentTime = trimStart;
+        }
+      });
+    }
+
+    const drawBar = wrap.querySelector("#umEdDrawBar");
+    const emojiBar = wrap.querySelector("#umEdEmojiBar");
+    const drawBtn = wrap.querySelector("#umEdDrawBtn");
+    const setDrawMode = active => {
+      drawMode = !!active;
+      drawBar.style.display = drawMode ? "flex" : "none";
+      drawBtn.style.color = drawMode ? "#ff4d4d" : "#fff";
+      canvas.style.cursor = drawMode ? "crosshair" : "default";
+      if (drawMode) emojiBar.style.display = "none";
+    };
+    drawBtn.addEventListener("click", () => setDrawMode(!drawMode));
+    wrap.querySelector("#umEdEmojiBtn").addEventListener("click", () => {
+      emojiBar.style.display = emojiBar.style.display === "none" ? "flex" : "none";
+      if (emojiBar.style.display === "flex") setDrawMode(false);
+    });
+    emojiBar.querySelectorAll("[data-ed-emoji]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = items.length;
+        const offset = ((idx % 5) - 2) * 0.05;
+        items.push({ id: Date.now() + idx, kind: "emoji", text: btn.getAttribute("data-ed-emoji"), color: "#fff", x: 0.5 + offset, y: 0.45 + offset });
+        historyOrder.push("item");
+        emojiBar.style.display = "none";
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      });
+    });
+    wrap.querySelector("#umEdTextBtn").addEventListener("click", () => {
+      setDrawMode(false);
+      emojiBar.style.display = "none";
+      const txt = prompt("Text für Medium eingeben (Aa):");
+      if (!txt || !txt.trim()) return;
+      items.push({ id: Date.now(), kind: "text", text: txt.trim(), color: drawColor === "#000000" ? "#FFFFFF" : drawColor, x: 0.5, y: 0.45 });
+      historyOrder.push("item");
+      drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+    });
+    drawBar.querySelectorAll("[data-ed-color]").forEach(b => {
+      b.addEventListener("click", () => { drawColor = b.getAttribute("data-ed-color"); });
+    });
+    wrap.querySelector("#umEdUndo").addEventListener("click", () => {
+      const last = historyOrder.pop();
+      if (last === "stroke") strokes.pop();
+      else if (last === "item") items.pop();
+      drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+    });
+    wrap.querySelector("#umEdClear").addEventListener("click", () => {
+      strokes.length = 0; items.length = 0; historyOrder.length = 0;
+      drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+    });
+
+    const normCoords = ev => {
+      const r = canvas.getBoundingClientRect();
+      return [
+        Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))),
+        Math.max(0, Math.min(1, (ev.clientY - r.top) / Math.max(1, r.height)))
+      ];
+    };
+    canvas.addEventListener("pointerdown", ev => {
+      const [nx, ny] = normCoords(ev);
+      if (drawMode) {
+        activeStroke = { color: drawColor, w: 0.011, points: [[nx, ny]] };
+        strokes.push(activeStroke);
+        historyOrder.push("stroke");
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+        return;
+      }
+      dragItem = items.slice().reverse().find(it => Math.hypot(it.x - nx, it.y - ny) < 0.12) || null;
+      lastClient = [nx, ny];
+    });
+    canvas.addEventListener("pointermove", ev => {
+      const [nx, ny] = normCoords(ev);
+      if (drawMode && activeStroke) {
+        activeStroke.points.push([nx, ny]);
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      } else if (dragItem && lastClient) {
+        dragItem.x = Math.max(0.05, Math.min(0.95, dragItem.x + (nx - lastClient[0])));
+        dragItem.y = Math.max(0.05, Math.min(0.95, dragItem.y + (ny - lastClient[1])));
+        lastClient = [nx, ny];
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      }
+    });
+    window.addEventListener("pointerup", () => { activeStroke = null; dragItem = null; lastClient = null; });
+
+    async function exportEditedFile() {
+      const hasEdits = strokes.length > 0 || items.length > 0;
+      const overlayJson = hasEdits ? JSON.stringify({ strokes, items }) : "";
+
+      if (isPdf) {
+        return { uploadFile: file, overlayJson, isHd, mediaMime: "application/pdf" };
+      }
+      if (!isVideo) {
+        // Bild: immer direkt aus der Original-File decodieren (verhindert schwarzes Canvas durch unfertiges DOM-<img>)
+        if (!hasEdits && isHd) {
+          return { uploadFile: file, overlayJson: "", isHd: true, mediaMime: file.type || "image/jpeg" };
+        }
+        try {
+          let sourceDrawable = null;
+          let nw = 0, nh = 0;
+          if (typeof createImageBitmap === "function") {
+            const bmp = await createImageBitmap(file);
+            sourceDrawable = bmp;
+            nw = bmp.width;
+            nh = bmp.height;
+          } else {
+            const tmpUrl = URL.createObjectURL(file);
+            try {
+              const imgObj = new Image();
+              await new Promise((res, rej) => {
+                imgObj.onload = res;
+                imgObj.onerror = rej;
+                imgObj.src = tmpUrl;
+              });
+              if (typeof imgObj.decode === "function") await imgObj.decode().catch(() => {});
+              sourceDrawable = imgObj;
+              nw = imgObj.naturalWidth || imgObj.width;
+              nh = imgObj.naturalHeight || imgObj.height;
+            } finally {
+              URL.revokeObjectURL(tmpUrl);
+            }
+          }
+          if (!sourceDrawable || nw <= 0 || nh <= 0) {
+            return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "image/jpeg" };
+          }
+          const maxDim = isHd ? 2560 : 1440;
+          const scale = Math.min(1, maxDim / Math.max(nw, nh));
+          const off = document.createElement("canvas");
+          off.width = Math.max(1, Math.round(nw * scale));
+          off.height = Math.max(1, Math.round(nh * scale));
+          const oc = off.getContext("2d");
+          oc.fillStyle = "#FFFFFF";
+          oc.fillRect(0, 0, off.width, off.height);
+          oc.drawImage(sourceDrawable, 0, 0, off.width, off.height);
+          if (sourceDrawable && typeof sourceDrawable.close === "function") {
+            try { sourceDrawable.close(); } catch (_) {}
+          }
+          if (hasEdits) drawOverlayCanvas(oc, off.width, off.height);
+          const blob = await new Promise(res => off.toBlob(res, "image/jpeg", isHd ? 0.94 : 0.82));
+          if (!blob || blob.size === 0) {
+            return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "image/jpeg" };
+          }
+          const outName = (file.name || "bild").replace(/\.[^.]+$/, "") + ".jpg";
+          return {
+            uploadFile: new File([blob], outName, { type: "image/jpeg" }),
+            overlayJson: "",
+            isHd,
+            mediaMime: "image/jpeg"
+          };
+        } catch (_) {
+          return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "image/jpeg" };
+        }
+      }
+      // Video: bei Mute / Trim versuchen wir Browser-Capture-Export nach sauberem Seek, sonst Original + Metadaten
+      const needsTrim = trimStart > 0.25 || (videoDuration > 0 && trimEnd < videoDuration - 0.25);
+      if ((isMuted || needsTrim || hasEdits) && typeof MediaRecorder !== "undefined") {
+        try {
+          const vid = wrap.querySelector("#umEdVideo");
+          if (!vid || !vid.videoWidth || !vid.videoHeight) {
+            return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "video/mp4" };
+          }
+          const off = document.createElement("canvas");
+          off.width = vid.videoWidth;
+          off.height = vid.videoHeight;
+          const oc = off.getContext("2d");
+          const stream = off.captureStream(30);
+          if (!isMuted && vid.captureStream) {
+            try {
+              vid.captureStream().getAudioTracks().forEach(t => stream.addTrack(t));
+            } catch (_) {}
+          }
+          const recMime = MediaRecorder.isTypeSupported("video/webm;codecs=vp8") ? "video/webm;codecs=vp8" : "video/webm";
+          const rec = new MediaRecorder(stream, { mimeType: recMime });
+          const chunks = [];
+          rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+          const donePromise = new Promise(res => { rec.onstop = res; });
+          vid.pause();
+          vid.muted = isMuted;
+          await new Promise(resolve => {
+            const onSeeked = () => { vid.removeEventListener("seeked", onSeeked); resolve(); };
+            vid.addEventListener("seeked", onSeeked);
+            vid.currentTime = trimStart;
+            setTimeout(() => { vid.removeEventListener("seeked", onSeeked); resolve(); }, 600);
+          });
+          if (vid.readyState >= 2) {
+            oc.drawImage(vid, 0, 0, off.width, off.height);
+            if (hasEdits) drawOverlayCanvas(oc, off.width, off.height);
+          }
+          rec.start(200);
+          await vid.play();
+          await new Promise(resolve => {
+            const tick = () => {
+              if (vid.readyState >= 2) {
+                oc.drawImage(vid, 0, 0, off.width, off.height);
+                if (hasEdits) drawOverlayCanvas(oc, off.width, off.height);
+              }
+              if (vid.currentTime >= trimEnd || vid.ended) {
+                vid.pause();
+                rec.stop();
+                resolve();
+              } else {
+                requestAnimationFrame(tick);
+              }
+            };
+            requestAnimationFrame(tick);
+          });
+          await donePromise;
+          const outBlob = new Blob(chunks, { type: "video/webm" });
+          if (outBlob.size > 0) {
+            const outName = (file.name || "video").replace(/\.[^.]+$/, "") + ".webm";
+            return {
+              uploadFile: new File([outBlob], outName, { type: "video/webm" }),
+              overlayJson: "",
+              isHd,
+              mediaMime: "video/webm"
+            };
+          }
+        } catch (_) {}
+      }
+      return { uploadFile: file, overlayJson, isHd, mediaMime: file.type || "video/mp4" };
+    }
+
+    wrap.querySelector("#umEdSend").addEventListener("click", async () => {
+      const sendBtn = wrap.querySelector("#umEdSend");
+      const caption = wrap.querySelector("#umEdCaption").value.trim();
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Bereite vor…";
+      try {
+        const res = await exportEditedFile();
+        cleanup();
+        onSend({
+          file: res.uploadFile,
+          caption,
+          isHd: res.isHd,
+          mediaMime: res.mediaMime,
+          mediaOverlayJson: res.overlayJson
+        });
+      } catch (err) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Senden";
+        alert("Export fehlgeschlagen: " + (err.message || err));
+      }
+    });
+  }
+
+  function openMediaViewer(url, fromName, chatId, uid, overlayJson) {
     const old = document.getElementById("umMediaViewer");
     if (old) old.remove();
     const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(url);
@@ -2933,9 +3416,12 @@
         Datei von ${esc(fromName || "")} · Typ ${isVideo ? "Video" : isPdf ? "PDF" : "Bild"}
       </div>
       <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;">
-        ${isVideo ? `<video src="${esc(url)}" controls autoplay style="max-width:100%;max-height:100%;"></video>`
-          : isPdf ? `<iframe src="${esc(url)}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
-          : `<img src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
+        <div style="position:relative;display:inline-flex;max-width:100%;max-height:100%;width:${isPdf ? "100%" : "auto"};height:${isPdf ? "100%" : "auto"};">
+          ${isVideo ? `<video src="${esc(url)}" controls autoplay style="max-width:100%;max-height:100%;"></video>`
+            : isPdf ? `<iframe src="${esc(url)}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
+            : `<img src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
+          ${renderOverlaySvgHtml(overlayJson)}
+        </div>
       </div>
       <div style="display:flex;gap:10px;padding:12px 18px;background:rgba(0,0,0,.6);">
         <input id="umMediaCaption" type="text" placeholder="Nachricht schreiben…"
@@ -3138,11 +3624,13 @@
                 el.style.color = st.isTyping ? "#dc2626" : st.isOnline ? "#16a34a" : "";
               });
             }
+            let pendingChatUploads = [];
             const onMsgs = msgs => {
                 const wrap = document.getElementById("umChatMsgs");
                 if (!wrap) return;
+                const combined = msgs.concat(pendingChatUploads);
                 let lastDay = "";
-                wrap.innerHTML = msgs.length ? msgs.map(m => {
+                wrap.innerHTML = combined.length ? combined.map(m => {
                   const mine = m.from === "me";
                   const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
                   const sep = day && day !== lastDay
@@ -3151,16 +3639,51 @@
                   const bubble = mine
                     ? "background:#fff;color:#000;border:1px solid #ccc;border-radius:16px 16px 4px 16px;"
                     : "background:#2196F3;color:#fff;border-radius:16px 16px 16px 4px;";
+                  const reactionsObj = m.reactions && typeof m.reactions === "object" ? m.reactions : {};
+                  const counts = {};
+                  Object.values(reactionsObj).forEach(em => { if (em) counts[em] = (counts[em] || 0) + 1; });
+                  const myReaction = reactionsObj.kundenservice || "";
+                  const reactionPills = Object.keys(counts).map(em => {
+                    const isMine = em === myReaction;
+                    return `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
+                      style="border:none;border-radius:12px;padding:2px 7px;font-size:12px;cursor:pointer;background:${isMine ? "#dc2626" : "#374151"};color:#fff;">${esc(em)}${counts[em] > 1 ? " " + counts[em] : ""}</button>`;
+                  }).join("");
+                  const uploadBlock = m.isUploading ? `
+                    <div id="umUpWrap_${esc(m.localTempId)}" style="margin-top:6px;">
+                      <div id="umUpTxt_${esc(m.localTempId)}" style="font-size:11px;font-weight:700;margin-bottom:4px;">
+                        Wird hochgeladen: ${esc(formatMbProgressText(m.bytesTransferred, m.totalBytes, m.progress))}
+                      </div>
+                      <div style="width:100%;height:7px;background:#e5e7eb;border-radius:99px;overflow:hidden;">
+                        <div id="umUpBar_${esc(m.localTempId)}" style="height:100%;width:${Math.max(0, Math.min(100, m.progress || 0))}%;background:#dc2626;transition:width .15s;"></div>
+                      </div>
+                    </div>` : "";
                   return sep + `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;">
                     <div style="max-width:300px;padding:12px;${bubble}">
-                      ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice</div>` : ""}
-                      ${(m.mediaUrls || []).map(u => /\.mp4|\.mov|\.webm/i.test(u)
-                        ? `<video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;margin-bottom:6px;"></video><a href="${esc(u)}" download target="_blank" rel="noopener" style="display:block;font-size:12px;margin-bottom:6px;">Video herunterladen (falls Vorschau nicht spielt)</a>`
-                        : /\.pdf/i.test(u)
-                          ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:block;margin-bottom:6px;">📎 PDF oeffnen</a>`
-                          : `<img src="${esc(u)}" data-media="${esc(u)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;cursor:zoom-in;">`).join("")}
+                      ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice${m.isHd ? " · HD" : ""}</div>` : ""}
+                      ${(m.mediaUrls || []).map(u => {
+                        const isV = m.mediaMime && m.mediaMime.startsWith("video/") || /\.(mp4|mov|webm)(\?|$)/i.test(u);
+                        const isP = m.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
+                        const ov = renderOverlaySvgHtml(m.mediaOverlayJson);
+                        return isV
+                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;"><video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;"></video>${ov}</div><a href="${esc(u)}" download target="_blank" rel="noopener" style="display:block;font-size:12px;margin-bottom:6px;">Video herunterladen (falls Vorschau nicht spielt)</a>`
+                          : isP
+                            ? `<div style="position:relative;margin-bottom:6px;"><a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 10px;background:#f3f4f6;color:#111;border-radius:8px;text-decoration:none;font-weight:600;">📎 PDF öffnen</a></div>`
+                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
+                      }).join("")}
                       <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
-                      <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}${mine ? " ✓✓" : ""}</div>
+                      ${uploadBlock}
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
+                        <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+                          ${reactionPills}
+                          ${!m.isUploading && m.id ? `<button type="button" data-um-react-open="${esc(m.id)}" data-msg-col="${esc(m.sourceCol || "direct")}" title="Reaktion wählen"
+                            style="border:1px solid rgba(156,163,175,.5);background:transparent;border-radius:12px;padding:1px 6px;font-size:12px;cursor:pointer;color:inherit;">😊+</button>` : ""}
+                        </div>
+                        <div style="font-size:11px;opacity:.7;white-space:nowrap;">${esc(m.time || "")}${mine ? (m.isUploading ? " ⏳" : " ✓✓") : ""}</div>
+                      </div>
+                      <div id="umReactPicker_${esc(m.id || "")}" style="display:none;gap:4px;flex-wrap:wrap;margin-top:6px;padding:4px 6px;background:#1f2937;border-radius:14px;">
+                        ${CLASSIC_CHAT_REACTIONS.map(em => `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
+                          style="background:none;border:none;font-size:16px;cursor:pointer;padding:2px 4px;">${em}</button>`).join("")}
+                      </div>
                     </div></div>`;
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
                 wrap.scrollTop = wrap.scrollHeight;
@@ -3192,23 +3715,91 @@
                 );
               }
             });
-            document.getElementById("umChatMsgs")?.addEventListener("click", e => {
+            document.getElementById("umChatMsgs")?.addEventListener("click", async e => {
+              const reactOpen = e.target.closest("[data-um-react-open]");
+              if (reactOpen) {
+                const id = reactOpen.getAttribute("data-um-react-open");
+                const picker = document.getElementById("umReactPicker_" + id);
+                if (picker) picker.style.display = picker.style.display === "flex" ? "none" : "flex";
+                return;
+              }
+              const reactPill = e.target.closest("[data-um-react-pill]");
+              if (reactPill && global.FKCloud.toggleChatMessageReaction) {
+                const emoji = reactPill.getAttribute("data-um-react-pill");
+                const messageId = reactPill.getAttribute("data-msg-id");
+                const sourceCol = reactPill.getAttribute("data-msg-col") || "direct";
+                await global.FKCloud.toggleChatMessageReaction({
+                  sourceCol,
+                  chatId,
+                  customerUid: uid,
+                  messageId,
+                  emoji,
+                  actorUid: "kundenservice"
+                }).catch(() => {});
+                return;
+              }
               const img = e.target.closest(".um-media-thumb");
-              if (img) openMediaViewer(img.getAttribute("data-media"), name, chatId, uid);
+              if (img) openMediaViewer(img.getAttribute("data-media"), name, chatId, uid, img.getAttribute("data-overlay") || "");
             });
             document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
               document.getElementById("umChatFile")?.click();
             });
-            document.getElementById("umChatFile")?.addEventListener("change", async e => {
+            document.getElementById("umChatFile")?.addEventListener("change", e => {
               const file = e.target.files && e.target.files[0];
-              const msg = document.getElementById("umChatMsg");
+              e.target.value = "";
+              const msgEl = document.getElementById("umChatMsg");
               if (!file) return;
-              msg.textContent = "Lade Datei hoch…";
-              try {
-                const url = await global.FKCloud.uploadChatImage(chatId, file);
-                await global.FKCloud.sendKundenserviceMedia(chatId, uid, "Kundenservice", url, file.name);
-                msg.textContent = url ? "✓ Datei gesendet" : "Upload fehlgeschlagen";
-              } catch (err) { msg.textContent = String(err.message || err); }
+              openChatMediaEditor(file, name, async ({ file: editedFile, caption, isHd, mediaMime, mediaOverlayJson }) => {
+                const tempId = "up_" + Date.now();
+                const localPreviewUrl = URL.createObjectURL(editedFile);
+                const pendingObj = {
+                  localTempId: tempId,
+                  from: "me",
+                  sender: "Kundenservice",
+                  text: caption,
+                  mediaUrls: [localPreviewUrl],
+                  mediaMime,
+                  mediaOverlayJson,
+                  isHd,
+                  isUploading: true,
+                  progress: 0,
+                  bytesTransferred: 0,
+                  totalBytes: editedFile.size || 0,
+                  time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+                  timestamp: Date.now()
+                };
+                pendingChatUploads.push(pendingObj);
+                mergeMsgs();
+                if (msgEl) msgEl.textContent = "Lade Datei hoch…";
+                try {
+                  const targetStorageChatId = String(chatId).startsWith("service_")
+                    ? [uid, "kundenservice"].sort().join("_")
+                    : chatId;
+                  const url = await global.FKCloud.uploadChatImage(targetStorageChatId, editedFile, prog => {
+                    pendingObj.progress = prog.progress;
+                    pendingObj.bytesTransferred = prog.bytesTransferred;
+                    pendingObj.totalBytes = prog.totalBytes;
+                    const txtEl = document.getElementById("umUpTxt_" + tempId);
+                    const barEl = document.getElementById("umUpBar_" + tempId);
+                    if (txtEl) txtEl.textContent = "Wird hochgeladen: " + formatMbProgressText(prog.bytesTransferred, prog.totalBytes, prog.progress);
+                    if (barEl) barEl.style.width = `${prog.progress}%`;
+                  });
+                  await global.FKCloud.sendKundenserviceMedia(chatId, uid, "Kundenservice", url, caption, {
+                    isHd,
+                    mediaMime,
+                    mediaOverlayJson
+                  });
+                  pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
+                  URL.revokeObjectURL(localPreviewUrl);
+                  mergeMsgs();
+                  if (msgEl) msgEl.textContent = url ? "✓ Datei gesendet" : "Upload fehlgeschlagen";
+                } catch (err) {
+                  pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
+                  URL.revokeObjectURL(localPreviewUrl);
+                  mergeMsgs();
+                  if (msgEl) msgEl.textContent = String(err.message || err);
+                }
+              });
             });
             document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
               const text = document.getElementById("umChatReply").value.trim();
