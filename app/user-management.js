@@ -2915,6 +2915,101 @@
   const CLASSIC_CHAT_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"];
   const EDITOR_STICKER_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "💪", "🎉", "👏", "💯", "😎"];
 
+  function openEmojiPickerModal(title, onPick) {
+    const old = document.getElementById("umFullEmojiModal");
+    if (old) old.remove();
+    const catObj = global.FKEmojiCatalog || {};
+    const categories = Array.isArray(catObj.categories) && catObj.categories.length
+      ? catObj.categories
+      : [{ id: -1, icon: "🔎", label: "Alle" }];
+    const allItems = Array.isArray(catObj.items) && catObj.items.length
+      ? catObj.items
+      : EDITOR_STICKER_EMOJIS.map(em => [em, 0, em]);
+
+    let activeCat = -1;
+    let query = "";
+
+    const wrap = document.createElement("div");
+    wrap.id = "umFullEmojiModal";
+    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:10020;display:flex;align-items:center;justify-content:center;padding:16px;";
+    wrap.innerHTML = `
+      <div style="width:100%;max-width:460px;max-height:82vh;background:#111827;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.6);">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.1);">
+          <strong style="font-size:15px;">${esc(title || "Emoji auswählen")}</strong>
+          <button type="button" id="umFullEmClose" style="background:none;border:none;color:#9CA3AF;font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+        </div>
+        <div style="padding:10px 14px 6px;">
+          <input id="umFullEmSearch" type="text" placeholder="Emoji suchen (z. B. Herz, Hund, Flagge)..."
+            style="width:100%;box-sizing:border-box;border-radius:18px;border:1px solid #374151;background:#1F2937;color:#fff;padding:9px 14px;font-size:13px;outline:none;">
+        </div>
+        <div id="umFullEmCats" style="display:flex;gap:6px;padding:6px 14px 10px;overflow-x:auto;border-bottom:1px solid rgba(255,255,255,.08);">
+          ${categories.map(c => `
+            <button type="button" data-em-cat="${c.id}"
+              style="white-space:nowrap;border:none;border-radius:14px;padding:5px 10px;font-size:12px;cursor:pointer;background:${c.id === -1 ? "#dc2626" : "#1F2937"};color:${c.id === -1 ? "#fff" : "#D1D5DB"};">
+              ${c.id === -1 ? esc(c.label) : `${esc(c.icon)} ${esc(c.label)}`}
+            </button>`).join("")}
+        </div>
+        <div id="umFullEmGrid" style="flex:1;overflow-y:auto;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px;align-content:start;"></div>
+      </div>`;
+    document.body.appendChild(wrap);
+
+    const grid = wrap.querySelector("#umFullEmGrid");
+    const searchEl = wrap.querySelector("#umFullEmSearch");
+    const catBtns = wrap.querySelectorAll("[data-em-cat]");
+
+    const renderGrid = () => {
+      const q = query.trim().toLowerCase();
+      const matches = [];
+      for (let i = 0; i < allItems.length; i++) {
+        const row = allItems[i];
+        if (activeCat !== -1 && row[1] !== activeCat) continue;
+        if (q && !String(row[2] || "").includes(q) && !String(row[0]).includes(q)) continue;
+        matches.push(row);
+      }
+      if (!matches.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:28px 8px;color:#9CA3AF;font-size:13px;">Kein passendes Emoji gefunden.</div>`;
+        return;
+      }
+      grid.innerHTML = matches.map(r =>
+        `<button type="button" data-pick-em="${esc(r[0])}" title="${esc(r[2] || "")}"
+          style="background:transparent;border:none;border-radius:10px;font-size:24px;height:42px;cursor:pointer;display:flex;align-items:center;justify-content:center;">${esc(r[0])}</button>`
+      ).join("");
+    };
+
+    catBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeCat = Number(btn.getAttribute("data-em-cat"));
+        catBtns.forEach(b => {
+          const isAct = Number(b.getAttribute("data-em-cat")) === activeCat;
+          b.style.background = isAct ? "#dc2626" : "#1F2937";
+          b.style.color = isAct ? "#fff" : "#D1D5DB";
+        });
+        renderGrid();
+      });
+    });
+
+    searchEl.addEventListener("input", () => {
+      query = searchEl.value || "";
+      renderGrid();
+    });
+
+    grid.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-pick-em]");
+      if (!btn) return;
+      const em = btn.getAttribute("data-pick-em");
+      wrap.remove();
+      if (typeof onPick === "function") onPick(em);
+    });
+
+    wrap.addEventListener("click", ev => {
+      if (ev.target === wrap) wrap.remove();
+    });
+    wrap.querySelector("#umFullEmClose").addEventListener("click", () => wrap.remove());
+
+    renderGrid();
+    setTimeout(() => searchEl.focus(), 30);
+  }
+
   function formatMbProgressText(transferred, total, pct) {
     const mb = 1024 * 1024;
     const tr = (Number(transferred || 0) / mb).toFixed(2).replace(".", ",");
@@ -3177,8 +3272,15 @@
     };
     drawBtn.addEventListener("click", () => setDrawMode(!drawMode));
     wrap.querySelector("#umEdEmojiBtn").addEventListener("click", () => {
-      emojiBar.style.display = emojiBar.style.display === "none" ? "flex" : "none";
-      if (emojiBar.style.display === "flex") setDrawMode(false);
+      setDrawMode(false);
+      emojiBar.style.display = "none";
+      openEmojiPickerModal("Emoji aufs Medium platzieren", em => {
+        const idx = items.length;
+        const offset = ((idx % 5) - 2) * 0.05;
+        items.push({ id: Date.now() + idx, kind: "emoji", text: em, color: "#fff", x: 0.5 + offset, y: 0.45 + offset });
+        historyOrder.push("item");
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      });
     });
     emojiBar.querySelectorAll("[data-ed-emoji]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -3925,6 +4027,8 @@
                       <div id="umReactPicker_${esc(m.id || "")}" style="display:none;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px;padding:4px 6px;background:#1f2937;border-radius:14px;">
                         ${CLASSIC_CHAT_REACTIONS.map(em => `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
                           style="background:none;border:none;font-size:16px;cursor:pointer;padding:2px 4px;">${em}</button>`).join("")}
+                        <button type="button" data-um-react-all="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}" title="Alle Emojis durchsuchen"
+                          style="background:#374151;color:#fff;border:none;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;padding:2px 8px;">＋</button>
                         ${myReaction ? `<button type="button" data-um-react-pill="${esc(myReaction)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
                           style="background:#7f1d1d;color:#fecaca;border:none;border-radius:10px;font-size:11px;cursor:pointer;padding:2px 7px;">✕ Entfernen</button>` : ""}
                       </div>
@@ -3965,6 +4069,22 @@
                 const id = reactOpen.getAttribute("data-um-react-open");
                 const picker = document.getElementById("umReactPicker_" + id);
                 if (picker) picker.style.display = picker.style.display === "flex" ? "none" : "flex";
+                return;
+              }
+              const reactAll = e.target.closest("[data-um-react-all]");
+              if (reactAll && global.FKCloud.toggleChatMessageReaction) {
+                const messageId = reactAll.getAttribute("data-um-react-all");
+                const sourceCol = reactAll.getAttribute("data-msg-col") || "direct";
+                openEmojiPickerModal("Reaktion wählen", async emoji => {
+                  await global.FKCloud.toggleChatMessageReaction({
+                    sourceCol,
+                    chatId,
+                    customerUid: uid,
+                    messageId,
+                    emoji,
+                    actorUid: "kundenservice"
+                  }).catch(() => {});
+                });
                 return;
               }
               const reactPill = e.target.closest("[data-um-react-pill]");
