@@ -3747,6 +3747,21 @@
         }, err => console.warn("service messages:", err));
     },
 
+    async sendKundenserviceMedia(chatId, customerUid, staffName, url, fileName) {
+      if (!init() || !url) return;
+      const nowMs = Date.now();
+      const msg = {
+        sender: "Kundenservice", senderUid: "kundenservice",
+        staffName: staffName || "Kundenservice", text: fileName || "",
+        timestamp: nowMs, status: 1, mediaUrls: [url]
+      };
+      if (String(chatId).startsWith("service_")) {
+        await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
+      } else {
+        await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
+      }
+    },
+
     async sendKundenserviceReply(chatId, customerUid, staffName, text) {
       if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
       const nowMs = Date.now();

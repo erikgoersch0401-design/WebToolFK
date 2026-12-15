@@ -3111,7 +3111,7 @@
                         ? `<video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;margin-bottom:6px;"></video>`
                         : /\.pdf/i.test(u)
                           ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:block;margin-bottom:6px;">📎 PDF oeffnen</a>`
-                          : `<img src="${esc(u)}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;">`).join("")}
+                          : `<img src="${esc(u)}" data-media="${esc(u)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px;cursor:zoom-in;">`).join("")}
                       <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
                       <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}${mine ? " ✓✓" : ""}</div>
                     </div></div>`;
@@ -3131,6 +3131,10 @@
                 );
               }
             });
+            document.getElementById("umChatMessages")?.addEventListener("click", e => {
+              const img = e.target.closest(".um-media-thumb");
+              if (img) openPhotoLightbox(img.getAttribute("data-media"), "Datei", name);
+            });
             document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
               document.getElementById("umChatFile")?.click();
             });
@@ -3141,7 +3145,7 @@
               msg.textContent = "Lade Datei hoch…";
               try {
                 const url = await global.FKCloud.uploadChatImage(chatId, file);
-                await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", file.name);
+                await global.FKCloud.sendKundenserviceMedia(chatId, uid, "Kundenservice", url, file.name);
                 msg.textContent = url ? "✓ Datei gesendet" : "Upload fehlgeschlagen";
               } catch (err) { msg.textContent = String(err.message || err); }
             });
