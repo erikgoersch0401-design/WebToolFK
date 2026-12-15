@@ -17,3 +17,5 @@ local.properties
 .env.local
 *.local.js
 app/cloud-config.local.js
+.google-tokens.json
+mail-service/.google-tokens.json
