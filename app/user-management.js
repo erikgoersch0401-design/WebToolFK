@@ -117,18 +117,32 @@
 
   // Profilbild aus der Cloud (https/data direkt, fkblob wird aufgelöst),
   // sonst Initialen-Kreis. Online-Punkt aus isOnline (Cloud-Feld der App).
-  function avatarHtml(u, size) {
+  function avatarHtml(u, size, urlOverride) {
     const s = size || 40;
-    const url = String((u && u.profilePicUrl) || "").trim();
+    const url = String(urlOverride !== undefined ? urlOverride : ((u && u.profilePicUrl) || "")).trim();
     const dot = u && u.isOnline
-      ? `<span title="Online" style="position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #fff;"></span>` : "";
+      ? `<span title="Online" style="position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #fff;z-index:2;"></span>` : "";
+    const initials = `<span class="um-avatar is-cust" style="width:${s}px;height:${s}px;position:absolute;inset:0;">${esc(getInitials(u))}</span>`;
     if (url && url !== "default") {
+      const direct = /^(https?:|data:)/i.test(url);
       return `<span style="position:relative;display:inline-block;width:${s}px;height:${s}px;flex:0 0 ${s}px;">
-        <img data-um-avatar="${esc(url)}" alt="" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;"
-          onerror="this.outerHTML='<span class=\'um-avatar is-cust\' style=\'width:${s}px;height:${s}px;\'>${esc(getInitials(u))}</span>'">${dot}</span>`;
+        ${initials}
+        <img ${direct ? `src="${esc(url)}"` : `data-um-avatar="${esc(url)}"`} alt="" loading="lazy"
+          style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;position:absolute;inset:0;z-index:1;"
+          onerror="this.remove()">${dot}</span>`;
     }
     return `<span style="position:relative;display:inline-block;width:${s}px;height:${s}px;flex:0 0 ${s}px;">
-      <span class="um-avatar is-cust" style="width:${s}px;height:${s}px;">${esc(getInitials(u))}</span>${dot}</span>`;
+      ${initials}${dot}</span>`;
+  }
+  // Liste: Community-Foto + Studiofoto nebeneinander (Studio nur Mitglieder)
+  function dualPhotoHtml(c) {
+    const isMember = getCustomerStatusKey(c) === "member";
+    return `<span style="display:inline-flex;gap:6px;align-items:flex-start;">
+      <span style="text-align:center;">${dualPhotoHtml(c)}
+        <div style="font-size:8px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:0 3px;margin-top:1px;">COMMUNITY</div></span>
+      ${isMember ? `<span style="text-align:center;">${avatarHtml(c, 40, c.internalPhotoUrl || "")}
+        <div style="font-size:8px;font-weight:700;background:#b45309;color:#fff;border-radius:3px;padding:0 3px;margin-top:1px;">STUDIO</div></span>` : ""}
+    </span>`;
   }
   function resolveAvatarImages(root) {
     (root || document).querySelectorAll("img[data-um-avatar]").forEach(img => {
@@ -489,7 +503,7 @@
                   const st = getCustomerStatusKey(c);
                   return `
                     <div class="um-mini-row" data-um-edit-cust="${esc(c.docId || c.uid)}">
-                      ${avatarHtml(c, 40)}
+                      ${dualPhotoHtml(c)}
                       <div class="um-mini-info">
                         <strong>${esc(getFullName(c))}</strong>
                         <small>@${esc(c.view_username || c.save_username)} · ${esc(c.favStudio || "Bergheim")}</small>
