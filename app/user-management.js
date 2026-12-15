@@ -982,11 +982,13 @@
           </div>
           <div class="ac-head-actions">
             <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umIntRefreshBtn">↻ Aktualisieren</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umCentralBtn">Zentrale Steckbriefe bearbeiten</button>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umNewInternalBtn">+ Interne Nutzer anlegen</button>
           </div>
         </div>
 
         ${ctx && ctx.currentUser && ctx.currentUser.role !== "staff" ? `
-        <div style="border:1px solid #d1d5db;border-radius:12px;padding:14px;margin:12px 0;">
+        <div id="umCentralSection" style="display:none;border:1px solid #d1d5db;border-radius:12px;padding:14px;margin:12px 0;">
           <strong>Zentrale Profile (nur Admins)</strong>
           <p style="opacity:.75;margin:4px 0 10px;">Community-Foto und Biografie der zentralen Kategorie-Profile, zum Beispiel Kundenservice. Kein Studiofoto. Gesteuert wird zentral hier im WebTool, nicht ueber die Apps.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
@@ -994,7 +996,7 @@
           </div>
           <div id="umCentralEditor" style="margin-top:12px;"></div>
         </div>` : ""}
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
+        <div id="umNewCatSection" style="display:none;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
           <strong>Internen Nutzer anlegen als:</strong>
           ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-new-cat="${cat.key}">+ ${esc(cat.label)}</button>`).join("")}
           <button type="button" class="bs-chip-btn" data-um-new-cat="admin">+ Admin</button>
@@ -1092,7 +1094,33 @@
     `;
 
     document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
-    document.getElementById("umNewInternalBtn")?.addEventListener("click", () => openInternalModal(null, ctx));
+    const showSectionPopup = (sectionId, title) => {
+      const section = document.getElementById(sectionId);
+      if (!section) return;
+      const bd = document.createElement("div");
+      bd.className = "um-modal-backdrop";
+      bd.innerHTML = `<div class="um-modal-sheet" role="dialog" aria-modal="true" style="width:min(760px,94vw);max-height:88vh;overflow-y:auto;">
+        <div class="um-modal-head"><div><h3>${esc(title)}</h3></div>
+        <button type="button" class="um-modal-close" aria-label="Schließen">✕</button></div>
+        <div class="um-modal-form" id="umSectionPopupBody"></div></div>`;
+      document.body.appendChild(bd);
+      const body = bd.querySelector("#umSectionPopupBody");
+      const placeholder = document.createComment("section-home");
+      section.parentNode.insertBefore(placeholder, section);
+      section.style.display = sectionId === "umNewCatSection" ? "flex" : "block";
+      body.appendChild(section);
+      const closePopup = () => {
+        section.style.display = "none";
+        placeholder.parentNode.insertBefore(section, placeholder);
+        placeholder.remove();
+        bd.remove();
+      };
+      bd.querySelector(".um-modal-close").addEventListener("click", closePopup);
+      bd.addEventListener("click", e => { if (e.target === bd) closePopup(); });
+      section.querySelectorAll("[data-um-new-cat]").forEach(b => b.addEventListener("click", closePopup));
+    };
+    document.getElementById("umNewInternalBtn")?.addEventListener("click", () => showSectionPopup("umNewCatSection", "Interne Nutzer anlegen"));
+    document.getElementById("umCentralBtn")?.addEventListener("click", () => showSectionPopup("umCentralSection", "Zentrale Steckbriefe bearbeiten"));
     container.querySelectorAll("[data-um-central]").forEach(btn => {
       btn.addEventListener("click", async () => {
         const key = btn.getAttribute("data-um-central");
@@ -1111,6 +1139,8 @@
               <input type="text" id="umCentralName" value="${esc((prof && prof.view_username) || cat.label)}" style="width:100%;">
               <label style="display:block;margin-top:8px;"><strong>Biografie</strong></label>
               <textarea id="umCentralBio" rows="3" style="width:100%;">${esc((prof && prof.bio) || "")}</textarea>
+              <label style="display:block;margin-top:8px;"><strong>Instagram (nur Name, ohne @)</strong></label>
+              <input type="text" id="umCentralInsta" value="${esc(((prof && prof.instagram) || "").replace(/^@/, ""))}" placeholder="z. B. fitnesskind" style="width:100%;">
               <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
                 <button type="button" class="bs-chip-btn" id="umCentralPhotoBtn">Community-Foto hochladen</button>
                 <input type="file" id="umCentralPhotoFile" accept="image/*" style="display:none;">
@@ -1136,7 +1166,8 @@
           await global.FKCloud.saveCentralProfile(key, {
             uid: key, view_username: name, profileName: name,
             save_username: key, firstName: name, lastName: "",
-            bio: document.getElementById("umCentralBio").value.trim()
+            bio: document.getElementById("umCentralBio").value.trim(),
+            instagram: document.getElementById("umCentralInsta").value.trim().replace(/^@/, "")
           });
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = "✓ Gespeichert";

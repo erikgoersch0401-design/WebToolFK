@@ -9147,7 +9147,7 @@ document.getElementById("btnOuSteckbrief").onclick = () => {
     ? ("<div style='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px'>" + u.statusList.map(s => "<span class='pill-tag red'>" + escHtml(s) + "</span>").join("") + "</div>")
     : "";
   const socials = [];
-  if (u.instagram) socials.push("<div class='dr-click' style='cursor:default'><b>Instagram</b><em>@" + escHtml(u.instagram.replace(/^@/, "")) + "</em></div>");
+  if (u.instagram) socials.push("<a class='dr-click' href='https://instagram.com/" + encodeURIComponent(u.instagram.replace(/^@/, "")) + "' target='_blank' rel='noopener' style='text-decoration:none;color:inherit'><b>Instagram</b><em>@" + escHtml(u.instagram.replace(/^@/, "")) + "</em></a>");
   if (u.tiktok) socials.push("<div class='dr-click' style='cursor:default'><b>TikTok</b><em>@" + escHtml(u.tiktok.replace(/^@/, "")) + "</em></div>");
   if (u.xPlatform) socials.push("<div class='dr-click' style='cursor:default'><b>X</b><em>@" + escHtml(u.xPlatform.replace(/^@/, "")) + "</em></div>");
   document.getElementById("ouSteckBody").innerHTML =
