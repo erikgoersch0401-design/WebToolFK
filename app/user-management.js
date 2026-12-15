@@ -138,7 +138,7 @@
   function dualPhotoHtml(c) {
     const isMember = getCustomerStatusKey(c) === "member";
     return `<span style="display:inline-flex;gap:6px;align-items:flex-start;">
-      <span style="text-align:center;">${dualPhotoHtml(c)}
+      <span style="text-align:center;">${avatarHtml(c, 40)}
         <div style="font-size:8px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:0 3px;margin-top:1px;">COMMUNITY</div></span>
       ${isMember ? `<span style="text-align:center;">${avatarHtml(c, 40, c.internalPhotoUrl || "")}
         <div style="font-size:8px;font-weight:700;background:#b45309;color:#fff;border-radius:3px;padding:0 3px;margin-top:1px;">STUDIO</div></span>` : ""}
@@ -727,7 +727,7 @@
                     <tr class="${c.isBlocked ? "is-blocked-row" : ""}${isConf ? " is-conflict-row" : ""}">
                       <td>
                         <div class="um-user-cell">
-                          ${avatarHtml(c, 40)}
+                          ${dualPhotoHtml(c)}
                           <div>
                             <div class="um-user-name">${esc(getFullName(c))}</div>
                             <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
