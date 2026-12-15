@@ -2984,7 +2984,7 @@
         </div>
         <button type="button" id="umEdHd" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:12px;">HD</button>
         ${isVideo ? `<button type="button" id="umEdMute" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:13px;">🔊 Ton</button>` : ""}
-        <button type="button" id="umEdEmojiBtn" title="Emoji / Reaction" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;cursor:pointer;font-size:15px;">😊</button>
+        <button type="button" id="umEdEmojiBtn" title="Emoji auf Medium platzieren" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;cursor:pointer;font-size:15px;">😊</button>
         <button type="button" id="umEdTextBtn" title="Text hinzufügen" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;font-weight:800;cursor:pointer;font-size:13px;">Aa</button>
         <button type="button" id="umEdDrawBtn" title="Linien zeichnen" style="background:rgba(31,41,55,.9);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:18px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:14px;">✎</button>
       </div>
@@ -2997,6 +2997,7 @@
         ).join("")}
       </div>
       <div id="umEdEmojiBar" style="display:none;align-items:center;gap:6px;padding:8px 14px;background:#111827;border-bottom:1px solid rgba(255,255,255,.1);overflow-x:auto;">
+        <span style="font-size:11px;opacity:.75;white-space:nowrap;">Aufs Medium:</span>
         ${EDITOR_STICKER_EMOJIS.map(em => `<button type="button" data-ed-emoji="${em}" style="background:none;border:none;font-size:24px;cursor:pointer;padding:2px 6px;">${em}</button>`).join("")}
       </div>
       <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;position:relative;overflow:hidden;">
@@ -3016,8 +3017,8 @@
             <span id="umEdTrimInfo">00:00 – 00:00</span>
           </div>
           <div style="display:flex;gap:12px;align-items:center;">
-            <label style="font-size:11px;opacity:.8;">Start <input id="umEdTrimStart" type="range" min="0" max="100" step="0.5" value="0" style="width:140px;vertical-align:middle;"></label>
-            <label style="font-size:11px;opacity:.8;">Ende <input id="umEdTrimEnd" type="range" min="0" max="100" step="0.5" value="100" style="width:140px;vertical-align:middle;"></label>
+            <label style="font-size:11px;opacity:.8;">Start <input id="umEdTrimStart" type="range" min="0" max="100" step="0.1" value="0" style="width:140px;vertical-align:middle;"></label>
+            <label style="font-size:11px;opacity:.8;">Ende <input id="umEdTrimEnd" type="range" min="0" max="100" step="0.1" value="100" style="width:140px;vertical-align:middle;"></label>
           </div>
         </div>` : ""}
       <div style="padding:10px 14px;background:rgba(17,24,39,.96);border-top:1px solid rgba(255,255,255,.12);">
@@ -3114,9 +3115,17 @@
       const sSlider = wrap.querySelector("#umEdTrimStart");
       const eSlider = wrap.querySelector("#umEdTrimEnd");
       const trimInfo = wrap.querySelector("#umEdTrimInfo");
-      const fmtSec = sec => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+      const fmtSec = sec => {
+        const clamped = Math.max(0, Number(sec || 0));
+        const m = Math.floor(clamped / 60);
+        const s = Math.floor(clamped % 60);
+        const t = Math.floor((clamped * 10) % 10);
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${t}`;
+      };
       const updateTrimText = () => {
-        trimInfo.textContent = `${fmtSec(trimStart)} – ${fmtSec(trimEnd)} (${Math.max(1, Math.round(trimEnd - trimStart))}s)`;
+        const sel = Math.max(0.1, trimEnd - trimStart).toFixed(1).replace(".", ",");
+        const tot = Math.max(0.1, videoDuration).toFixed(1).replace(".", ",");
+        trimInfo.textContent = `${fmtSec(trimStart)} – ${fmtSec(trimEnd)} (${sel}s von ${tot}s)`;
       };
       muteBtn.addEventListener("click", () => {
         isMuted = !isMuted;
@@ -3136,13 +3145,15 @@
         syncCanvasSize();
       });
       sSlider.addEventListener("input", () => {
-        trimStart = Math.min(Number(sSlider.value), Math.max(0, trimEnd - 1));
+        const minSpan = Math.min(0.3, videoDuration);
+        trimStart = Math.min(Number(sSlider.value), Math.max(0, trimEnd - minSpan));
         sSlider.value = String(trimStart);
         vid.currentTime = trimStart;
         updateTrimText();
       });
       eSlider.addEventListener("input", () => {
-        trimEnd = Math.max(Number(eSlider.value), Math.min(videoDuration, trimStart + 1));
+        const minSpan = Math.min(0.3, videoDuration);
+        trimEnd = Math.max(Number(eSlider.value), Math.min(videoDuration, trimStart + minSpan));
         eSlider.value = String(trimEnd);
         vid.currentTime = trimEnd;
         updateTrimText();
@@ -3234,6 +3245,15 @@
       }
     });
     window.addEventListener("pointerup", () => { activeStroke = null; dragItem = null; lastClient = null; });
+    canvas.addEventListener("dblclick", ev => {
+      if (drawMode) return;
+      const [nx, ny] = normCoords(ev);
+      const hitIdx = items.findIndex(it => Math.hypot(it.x - nx, it.y - ny) < 0.12);
+      if (hitIdx >= 0) {
+        items.splice(hitIdx, 1);
+        drawOverlayCanvas(ctx2d, canvas.width, canvas.height);
+      }
+    });
 
     async function exportEditedFile() {
       const hasEdits = strokes.length > 0 || items.length > 0;
@@ -3304,7 +3324,7 @@
         }
       }
       // Video: bei Mute / Trim versuchen wir Browser-Capture-Export nach sauberem Seek, sonst Original + Metadaten
-      const needsTrim = trimStart > 0.25 || (videoDuration > 0 && trimEnd < videoDuration - 0.25);
+      const needsTrim = trimStart > 0.05 || (videoDuration > 0 && trimEnd < videoDuration - 0.05);
       if ((isMuted || needsTrim || hasEdits) && typeof MediaRecorder !== "undefined") {
         try {
           const vid = wrap.querySelector("#umEdVideo");
@@ -3395,6 +3415,25 @@
     });
   }
 
+  function triggerMediaDownload(url, filename) {
+    if (!url) return;
+    fetch(url)
+      .then(r => r.blob())
+      .then(blob => {
+        const a = document.createElement("a");
+        const obj = URL.createObjectURL(blob);
+        a.href = obj;
+        a.download = filename || "fitnesskind_medien";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(obj), 1500);
+      })
+      .catch(() => {
+        window.open(url, "_blank", "noopener");
+      });
+  }
+
   function openMediaViewer(url, fromName, chatId, uid, overlayJson) {
     const old = document.getElementById("umMediaViewer");
     if (old) old.remove();
@@ -3402,34 +3441,51 @@
     const isPdf = /\.pdf(\?|$)/i.test(url);
     const wrap = document.createElement("div");
     wrap.id = "umMediaViewer";
-    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;";
+    wrap.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:9999;display:flex;flex-direction:column;";
     wrap.innerHTML = `
-      <div style="display:flex;align-items:center;gap:16px;padding:12px 18px;color:#fff;background:rgba(0,0,0,.6);">
-        <strong>${esc(fromName || "Datei")}</strong>
-        <span style="opacity:.8;font-size:13px;">Erhalten am ${new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</span>
+      <div style="display:flex;align-items:center;gap:14px;padding:12px 18px;color:#fff;background:#111B21;border-bottom:1px solid rgba(255,255,255,.12);">
+        <button type="button" id="umMediaClose" title="Schließen" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:2px 6px;">←</button>
+        <div style="display:flex;flex-direction:column;min-width:0;">
+          <strong style="font-size:15px;">${esc(fromName || "Medien")}</strong>
+          <span style="opacity:.75;font-size:12px;">${new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</span>
+        </div>
         <span style="flex:1;"></span>
-        <a href="${esc(url)}" download target="_blank" rel="noopener" style="color:#fff;">⬇ Download</a>
-        <button type="button" id="umMediaInfo" style="background:none;border:none;color:#fff;cursor:pointer;">ⓘ Info</button>
-        <button type="button" id="umMediaClose" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">✕</button>
+        <button type="button" id="umMediaDownloadBtn" title="Herunterladen" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;font-size:13px;">⬇ Download</button>
+        <button type="button" id="umMediaFullscreenBtn" title="Vollbild umschalten" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:16px;padding:6px 10px;cursor:pointer;font-size:13px;">⛶ Vollbild</button>
+        <button type="button" id="umMediaInfo" title="Info" style="background:none;border:none;color:#fff;cursor:pointer;font-size:16px;">ⓘ</button>
       </div>
-      <div id="umMediaInfoBox" style="display:none;color:#fff;padding:8px 18px;font-size:13px;background:rgba(0,0,0,.6);">
+      <div id="umMediaInfoBox" style="display:none;color:#fff;padding:8px 18px;font-size:13px;background:#111B21;">
         Datei von ${esc(fromName || "")} · Typ ${isVideo ? "Video" : isPdf ? "PDF" : "Bild"}
       </div>
       <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;">
         <div style="position:relative;display:inline-flex;max-width:100%;max-height:100%;width:${isPdf ? "100%" : "auto"};height:${isPdf ? "100%" : "auto"};">
-          ${isVideo ? `<video src="${esc(url)}" controls autoplay style="max-width:100%;max-height:100%;"></video>`
+          ${isVideo ? `<video src="${esc(url)}" controls autoplay controlsList="nodownload" style="max-width:100%;max-height:100%;outline:none;"></video>`
             : isPdf ? `<iframe src="${esc(url)}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
             : `<img src="${esc(url)}" style="max-width:100%;max-height:100%;object-fit:contain;">`}
           ${renderOverlaySvgHtml(overlayJson)}
         </div>
       </div>
-      <div style="display:flex;gap:10px;padding:12px 18px;background:rgba(0,0,0,.6);">
+      <div style="display:flex;gap:10px;padding:12px 18px;background:#111B21;border-top:1px solid rgba(255,255,255,.12);">
         <input id="umMediaCaption" type="text" placeholder="Nachricht schreiben…"
           style="flex:1;border-radius:24px;border:none;padding:12px 18px;font-size:15px;">
         <button type="button" id="umMediaSend" class="onboarding-btn-primary wt-preview-btn">Senden</button>
       </div>`;
     document.body.appendChild(wrap);
-    wrap.querySelector("#umMediaClose").addEventListener("click", () => wrap.remove());
+    wrap.querySelector("#umMediaClose").addEventListener("click", () => {
+      if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
+      wrap.remove();
+    });
+    wrap.querySelector("#umMediaDownloadBtn").addEventListener("click", () => {
+      const ext = isVideo ? "mp4" : isPdf ? "pdf" : "jpg";
+      triggerMediaDownload(url, `fitnesskind_${Date.now()}.${ext}`);
+    });
+    wrap.querySelector("#umMediaFullscreenBtn").addEventListener("click", () => {
+      if (document.fullscreenElement === wrap) {
+        document.exitFullscreen().catch(() => {});
+      } else if (wrap.requestFullscreen) {
+        wrap.requestFullscreen().catch(() => {});
+      }
+    });
     wrap.querySelector("#umMediaInfo").addEventListener("click", () => {
       const box = wrap.querySelector("#umMediaInfoBox");
       box.style.display = box.style.display === "none" ? "block" : "none";
@@ -3440,6 +3496,7 @@
       if (!text) return;
       await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", text);
       input.value = "";
+      if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
       wrap.remove();
     });
   }
@@ -3645,8 +3702,9 @@
                   const myReaction = reactionsObj.kundenservice || "";
                   const reactionPills = Object.keys(counts).map(em => {
                     const isMine = em === myReaction;
-                    return `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
-                      style="border:none;border-radius:12px;padding:2px 7px;font-size:12px;cursor:pointer;background:${isMine ? "#dc2626" : "#374151"};color:#fff;">${esc(em)}${counts[em] > 1 ? " " + counts[em] : ""}</button>`;
+                    const label = isMine ? (counts[em] > 1 ? `${em} ${counts[em]} ✕` : `${em} ✕`) : (counts[em] > 1 ? `${em} ${counts[em]}` : em);
+                    return `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}" title="${isMine ? "Klicken zum Entfernen" : "Reaktion setzen"}"
+                      style="border:none;border-radius:12px;padding:2px 7px;font-size:12px;cursor:pointer;background:${isMine ? "#dc2626" : "#374151"};color:#fff;">${esc(label)}</button>`;
                   }).join("");
                   const uploadBlock = m.isUploading ? `
                     <div id="umUpWrap_${esc(m.localTempId)}" style="margin-top:6px;">
@@ -3665,10 +3723,18 @@
                         const isP = m.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
                         const ov = renderOverlaySvgHtml(m.mediaOverlayJson);
                         return isV
-                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;"><video src="${esc(u)}" controls style="max-width:260px;border-radius:10px;display:block;"></video>${ov}</div><a href="${esc(u)}" download target="_blank" rel="noopener" style="display:block;font-size:12px;margin-bottom:6px;">Video herunterladen (falls Vorschau nicht spielt)</a>`
+                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}">
+                               <video src="${esc(u)}" preload="metadata" muted playsinline style="max-width:260px;border-radius:10px;display:block;pointer-events:none;"></video>
+                               ${ov}
+                               <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);border-radius:10px;">
+                                 <span style="width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;">▶</span>
+                               </div>
+                             </div>`
                           : isP
-                            ? `<div style="position:relative;margin-bottom:6px;"><a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 10px;background:#f3f4f6;color:#111;border-radius:8px;text-decoration:none;font-weight:600;">📎 PDF öffnen</a></div>`
-                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
+                            ? `<div style="position:relative;margin-bottom:6px;display:flex;gap:6px;align-items:center;">
+                                 <button type="button" class="um-media-thumb" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}" style="padding:6px 10px;background:#f3f4f6;color:#111;border:none;border-radius:8px;cursor:pointer;font-weight:600;">📎 PDF öffnen</button>
+                               </div>`
+                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-overlay="${esc(m.mediaOverlayJson || "")}" data-sender="${esc(mine ? "Kundenservice" : name)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
                       }).join("")}
                       <div style="font-size:16px;">${esc(m.text || ((m.mediaUrls || []).length ? "" : "(kein Text)"))}</div>
                       ${uploadBlock}
@@ -3680,9 +3746,11 @@
                         </div>
                         <div style="font-size:11px;opacity:.7;white-space:nowrap;">${esc(m.time || "")}${mine ? (m.isUploading ? " ⏳" : " ✓✓") : ""}</div>
                       </div>
-                      <div id="umReactPicker_${esc(m.id || "")}" style="display:none;gap:4px;flex-wrap:wrap;margin-top:6px;padding:4px 6px;background:#1f2937;border-radius:14px;">
+                      <div id="umReactPicker_${esc(m.id || "")}" style="display:none;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px;padding:4px 6px;background:#1f2937;border-radius:14px;">
                         ${CLASSIC_CHAT_REACTIONS.map(em => `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
                           style="background:none;border:none;font-size:16px;cursor:pointer;padding:2px 4px;">${em}</button>`).join("")}
+                        ${myReaction ? `<button type="button" data-um-react-pill="${esc(myReaction)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}"
+                          style="background:#7f1d1d;color:#fecaca;border:none;border-radius:10px;font-size:11px;cursor:pointer;padding:2px 7px;">✕ Entfernen</button>` : ""}
                       </div>
                     </div></div>`;
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
@@ -3738,8 +3806,8 @@
                 }).catch(() => {});
                 return;
               }
-              const img = e.target.closest(".um-media-thumb");
-              if (img) openMediaViewer(img.getAttribute("data-media"), name, chatId, uid, img.getAttribute("data-overlay") || "");
+              const mediaBox = e.target.closest(".um-media-thumb");
+              if (mediaBox) openMediaViewer(mediaBox.getAttribute("data-media"), mediaBox.getAttribute("data-sender") || name, chatId, uid, mediaBox.getAttribute("data-overlay") || "");
             });
             document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
               document.getElementById("umChatFile")?.click();
