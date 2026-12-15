@@ -2352,6 +2352,10 @@
           <span id="umMailMsg" style="align-self:center;"></span>
         </div>
         <p style="opacity:.7;font-size:13px;margin-top:12px;">Das Passwort wird sicher gespeichert und nie im Klartext angezeigt. Nur Admins kommen an die Einrichtung.</p>
+        <div style="margin-top:18px;">
+          <button type="button" class="bs-chip-btn" id="umMailLoadBtn">E-Mail-Tickets laden</button>
+          <div id="umMailTickets" style="margin-top:10px;"></div>
+        </div>
       </div>`;
     const addr = document.getElementById("umMailAddr");
     addr?.addEventListener("input", () => {
@@ -2379,13 +2383,34 @@
         info.innerHTML = "";
       }
     });
+    document.getElementById("umMailLoadBtn")?.addEventListener("click", async () => {
+      const box = document.getElementById("umMailTickets");
+      box.innerHTML = "Lade…";
+      try {
+        const res = await fetch("http://localhost:8765/api/mail/tickets");
+        const data = await res.json();
+        if (!data.ok) { box.innerHTML = esc(data.error || "Fehler"); return; }
+        box.innerHTML = data.tickets.length ? data.tickets.map(tk => `<div style="padding:10px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
+          <strong>${esc(tk.subject || "(kein Betreff)")}</strong>${tk.unread ? " · neu" : ""}
+          <div style="opacity:.75;font-size:13px;">${esc(tk.from)} · ${esc(tk.date)}</div>
+          <div style="opacity:.85;">${esc(tk.snippet)}</div></div>`).join("")
+          : "Keine Mails im Posteingang.";
+      } catch (_) {
+        box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
+      }
+    });
     document.getElementById("umMailTestBtn")?.addEventListener("click", () => {
       const msg = document.getElementById("umMailMsg");
       if (!addr.value.includes("@")) { msg.textContent = "Bitte gueltige E-Mail-Adresse eingeben."; return; }
       const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
       const prov = EMAIL_PROVIDERS[domain];
       if (prov && prov.oauth) {
-        msg.textContent = `Weiterleitung zu ${prov.oauth} ist noch nicht aktiv: FitnessKind muss erst bei ${prov.oauth} registriert und der Mail-Dienst verbunden sein.`;
+        if (prov.oauth === "Google") {
+          window.open("http://localhost:8765/oauth/google/start", "_blank");
+          msg.textContent = "Google-Anmeldung geoeffnet. Danach hier Tickets laden.";
+        } else {
+          msg.textContent = `Weiterleitung zu ${prov.oauth} kommt als naechster Anbieter.`;
+        }
         return;
       }
       if (!document.getElementById("umMailPw").value) { msg.textContent = "Bitte Passwort eingeben."; return; }
