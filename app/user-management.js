@@ -40,6 +40,13 @@
     }
   ];
 
+  const STAFF_CATEGORIES = [
+    { key: "studioleitung", label: "Studioleitung" },
+    { key: "trainer", label: "Trainer" },
+    { key: "redakteur", label: "Redakteur / Marketing" },
+    { key: "kundenservice", label: "Kundenservice" },
+    { key: "empfang", label: "Empfang & Service" }
+  ];
   const state = {
     customers: [],
     internals: [],
@@ -953,6 +960,7 @@
       if (state.intFilter === "staff" && isAdm) return false;
       if (state.intFilter === "verified" && !a.verified) return false;
       if (state.intFilter === "blocked" && !a.isBlocked) return false;
+      if (state.intFilter.startsWith("cat:") && !(Array.isArray(a.categories) && a.categories.includes(state.intFilter.slice(4)))) return false;
       if (q) {
         const hay = [
           a.view_username, a.save_username, a.firstName, a.lastName,
@@ -985,6 +993,7 @@
             <button type="button" class="um-filter-pill${state.intFilter === "staff" ? " active" : ""}" data-um-ifilter="staff">Mitarbeiter (${s.staff})</button>
             <button type="button" class="um-filter-pill${state.intFilter === "verified" ? " active" : ""}" data-um-ifilter="verified">Verifiziert (${s.verified})</button>
             <button type="button" class="um-filter-pill${state.intFilter === "blocked" ? " active" : ""}" data-um-ifilter="blocked">Gesperrt (${s.intBlocked})</button>
+            ${STAFF_CATEGORIES.map(cat => `<button type="button" class="um-filter-pill${state.intFilter === "cat:" + cat.key ? " active" : ""}" data-um-ifilter="cat:${cat.key}">${esc(cat.label)} (${state.internals.filter(x => Array.isArray(x.categories) && x.categories.includes(cat.key)).length})</button>`).join("")}
           </div>
           <div class="um-search-group">
             <input type="search" id="umIntSearchInput" class="um-search-input" placeholder="Suchen: Name, @User, Position, E-Mail, Studio…" value="${esc(state.intSearch)}">
@@ -1148,7 +1157,7 @@
   const modalHistory = { stack: [], index: -1 };
   function passwordProblems(pw) {
     const problems = [];
-    if (!pw || pw.length < 8) problems.push("mindestens 8 Zeichen");
+    if (!pw || pw.length < 6) problems.push("mindestens 6 Zeichen");
     if (!/[A-Z]/.test(pw || "")) problems.push("ein Großbuchstabe");
     if (!/[a-z]/.test(pw || "")) problems.push("ein Kleinbuchstabe");
     if (!(/\d/.test(pw || "") || /[^A-Za-z0-9]/.test(pw || ""))) problems.push("eine Zahl oder ein Sonderzeichen");
@@ -1156,7 +1165,7 @@
   }
   function passwordChecklistHtml(idPrefix) {
     return `<div id="${idPrefix}PwCheck" style="font-size:13px;margin-top:6px;line-height:1.6;">
-      <div data-pw-rule="len">○ mindestens 8 Zeichen</div>
+      <div data-pw-rule="len">○ mindestens 6 Zeichen</div>
       <div data-pw-rule="upper">○ ein Großbuchstabe</div>
       <div data-pw-rule="lower">○ ein Kleinbuchstabe</div>
       <div data-pw-rule="numspec">○ eine Zahl oder ein Sonderzeichen</div>
@@ -1169,7 +1178,7 @@
     const upd = () => {
       const v = pw.value || "", v2 = pw2 ? (pw2.value || "") : "";
       const rules = {
-        len: v.length >= 8, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
+        len: v.length >= 6, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
         numspec: /\d/.test(v) || /[^A-Za-z0-9]/.test(v),
         match: !!v && v === v2
       };
@@ -1792,6 +1801,14 @@
             </div>
           </div>
 
+          <div class="um-form-section">Kategorien (mehrere möglich, nur Admins bearbeiten)</div>
+          <div class="um-perms-grid">
+            ${STAFF_CATEGORIES.map(cat => `
+              <label class="um-perm-item">
+                <input type="checkbox" data-um-category="${cat.key}" ${Array.isArray(a.categories) && a.categories.includes(cat.key) ? "checked" : ""} ${ctx && ctx.currentUser && ctx.currentUser.role === "staff" ? "disabled" : ""}>
+                <span><strong>${esc(cat.label)}</strong></span>
+              </label>`).join("")}
+          </div>
           <div class="um-form-section">Bereichs-Berechtigungen im WebTool</div>
           <div class="um-perms-grid" id="umPermsGrid">
             ${PERMISSION_DEFS.map(p => `
@@ -1905,6 +1922,12 @@
           const k = cb.getAttribute("data-um-perm");
           cb.checked = !!pr.perms[k];
         });
+        const catByLabel = { "Studioleitung": "studioleitung", "Trainer": "trainer", "Redakteur / Marketing": "redakteur", "Kundenservice": "kundenservice", "Empfang & Service": "empfang" };
+        const catKey = catByLabel[pr.label];
+        if (catKey) {
+          const catCb = backdrop.querySelector(`[data-um-category="${catKey}"]`);
+          if (catCb && !catCb.disabled) catCb.checked = true;
+        }
       });
     });
 
@@ -1933,6 +1956,7 @@
         staffTitle: document.getElementById("umIntTitle").value.trim() || (roleVal === "studio_admin" ? "Administrator" : "Mitarbeiter"),
         studio: document.getElementById("umIntStudio").value || "Alle Studios",
         permissions: collectedPerms,
+        categories: Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category")),
         firstName: document.getElementById("umIntFirst").value.trim(),
         lastName: document.getElementById("umIntLast").value.trim(),
         loginId: intLoginId,
@@ -2005,6 +2029,7 @@
             verified: payload.verified,
             isBlocked: payload.isBlocked,
             permissions: collectedPerms,
+        categories: Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category")),
             notes: payload.notes,
             createdAt: isEdit ? (a.createdAt || now) : now,
             lastLoginAt: isEdit ? (a.lastLoginAt || 0) : 0
