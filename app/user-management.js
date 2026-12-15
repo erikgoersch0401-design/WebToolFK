@@ -2553,16 +2553,17 @@
               ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-top:12px;"><strong>Hinweis:</strong> Diese Mail wurde als ${esc(tk.category)} einsortiert und wirkt nicht wie eine echte Kundenanfrage.</div>` : "";
             detail.innerHTML = `
               <h3 style="margin-top:0;">Info zur E-Mail</h3>
-              <div style="display:grid;grid-template-columns:150px 1fr;gap:8px 14px;">
-                <strong>Absender</strong><span>${esc(tk.from)}</span>
-                <strong>E-Mail-Adresse</strong><span>${esc(addr)}</span>
-                <strong>Art</strong><span>${esc(senderType)}</span>
-                <strong>Betreff</strong><span>${esc(tk.subject || "(kein Betreff)")}</span>
-                <strong>Gesendet am</strong><span>${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit)</span>
-                <strong>Ordner</strong><span>${esc(tk.category || "kunde")}</span>
-                <strong>Erste Zeile</strong><span>${esc(tk.snippet)}</span>
-                <strong>Alter</strong><span data-um-mail-counter="${esc(tk.date)}"></span>
-              </div>${spamHint}`;
+              <table style="width:100%;border-collapse:collapse;">
+                ${[
+                  ["Absender", esc(tk.from)],
+                  ["E-Mail-Adresse", esc(addr)],
+                  ["Art", esc(senderType)],
+                  ["Betreff", esc(tk.subject || "(kein Betreff)")],
+                  ["Gesendet am", esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })) + " Uhr (Mitteleuropäische Zeit)" + `<div style="margin-top:4px;opacity:.8;">Das war vor: <span data-um-mail-counter="${esc(tk.date)}"></span></div>`],
+                  ["Ordner", esc(tk.category || "kunde")],
+                  ["Erste Zeile", esc(tk.snippet)]
+                ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:10px;font-weight:700;width:170px;vertical-align:top;">${k}</td><td style="border:1px solid #d1d5db;padding:10px;">${v}</td></tr>`).join("")}
+              </table>${spamHint}`;
             const counterEl = detail.querySelector("[data-um-mail-counter]");
             if (counterEl) {
               const then = new Date(tk.date).getTime();
