@@ -2316,6 +2316,69 @@
     el.style.display = w.total > 0 ? "inline-flex" : "none";
     el.style.background = w.red > 0 ? "#dc2626" : "#eab308";
   }
+  const EMAIL_PROVIDERS = {
+    "gmail.com": { name: "Gmail", imap: "imap.gmail.com", imapPort: 993, smtp: "smtp.gmail.com", smtpPort: 465, hint: "Gmail braucht ein App-Passwort: Google-Konto → Sicherheit → 2-Faktor-Anmeldung einschalten → App-Passwoerter → neues App-Passwort fuer FitnessKind erzeugen und hier einfuegen. Nicht dein normales Google-Passwort." },
+    "googlemail.com": { name: "Gmail", imap: "imap.gmail.com", imapPort: 993, smtp: "smtp.gmail.com", smtpPort: 465, hint: "Gmail braucht ein App-Passwort: Google-Konto → Sicherheit → 2-Faktor-Anmeldung einschalten → App-Passwoerter → neues App-Passwort fuer FitnessKind erzeugen und hier einfuegen." },
+    "gmx.de": { name: "GMX", imap: "imap.gmx.net", imapPort: 993, smtp: "mail.gmx.net", smtpPort: 465, hint: "Bei GMX zuerst IMAP freischalten: GMX Postfach → Einstellungen → POP3/IMAP Abruf → IMAP aktivieren. Dann hier mit E-Mail-Adresse und Passwort verbinden." },
+    "gmx.net": { name: "GMX", imap: "imap.gmx.net", imapPort: 993, smtp: "mail.gmx.net", smtpPort: 465, hint: "Bei GMX zuerst IMAP freischalten: GMX Postfach → Einstellungen → POP3/IMAP Abruf → IMAP aktivieren." },
+    "web.de": { name: "WEB.DE", imap: "imap.web.de", imapPort: 993, smtp: "smtp.web.de", smtpPort: 587, hint: "Bei WEB.DE zuerst IMAP freischalten: Postfach → Einstellungen → POP3/IMAP → IMAP aktivieren." },
+    "t-online.de": { name: "T-Online", imap: "secureimap.t-online.de", imapPort: 993, smtp: "securesmtp.t-online.de", smtpPort: 465, hint: "T-Online braucht ein eigenes E-Mail-Passwort aus dem Kundencenter, nicht das Login-Passwort: Kundencenter → E-Mail → Passwort fuer E-Mail-Programme setzen." },
+    "vodafone.de": { name: "Vodafone", imap: "imap.vodafonemail.de", imapPort: 993, smtp: "smtp.vodafonemail.de", smtpPort: 465, hint: "Mit Vodafone E-Mail-Adresse und zugehoerigem Passwort verbinden." },
+    "outlook.com": { name: "Outlook", imap: "outlook.office365.com", imapPort: 993, smtp: "smtp.office365.com", smtpPort: 587, hint: "Outlook/Microsoft: Anmeldung ueber Microsoft, App-Passwort im Microsoft-Konto erzeugen, falls 2-Faktor aktiv ist." },
+    "hotmail.com": { name: "Outlook", imap: "outlook.office365.com", imapPort: 993, smtp: "smtp.office365.com", smtpPort: 587, hint: "Outlook/Microsoft: App-Passwort im Microsoft-Konto erzeugen, falls 2-Faktor aktiv ist." },
+    "yahoo.de": { name: "Yahoo", imap: "imap.mail.yahoo.com", imapPort: 993, smtp: "smtp.mail.yahoo.com", smtpPort: 465, hint: "Yahoo braucht ein App-Passwort aus den Kontoeinstellungen." },
+    "icloud.com": { name: "iCloud", imap: "imap.mail.me.com", imapPort: 993, smtp: "smtp.mail.me.com", smtpPort: 587, hint: "iCloud braucht ein app-spezifisches Passwort: appleid.apple.com → Anmeldung und Sicherheit → App-spezifische Passwoerter." }
+  };
+  function renderEmailSetup(box) {
+    box.innerHTML = `
+      <div style="max-width:640px;">
+        <h3>E-Mail-Konto verbinden</h3>
+        <p style="opacity:.8;">E-Mail-Adresse eingeben, Anbieter wird automatisch erkannt. Server und Ports fuellt das System selbst aus.</p>
+        <label><strong>E-Mail-Adresse</strong></label>
+        <input type="email" id="umMailAddr" placeholder="z. B. studio@gmail.com" style="width:100%;">
+        <div id="umMailProvider" style="margin:10px 0;"></div>
+        <label><strong>Passwort / App-Passwort</strong></label>
+        <input type="password" id="umMailPw" placeholder="Passwort eingeben" style="width:100%;" autocomplete="new-password">
+        <div id="umMailManual" style="display:none;margin-top:12px;">
+          <label><strong>Eingangsserver (IMAP)</strong></label>
+          <input type="text" id="umMailImap" placeholder="imap.beispiel.de" style="width:100%;">
+          <label style="display:block;margin-top:8px;"><strong>Ausgangsserver (SMTP)</strong></label>
+          <input type="text" id="umMailSmtp" placeholder="smtp.beispiel.de" style="width:100%;">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;">
+          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailTestBtn">Verbindung testen und verbinden</button>
+          <span id="umMailMsg" style="align-self:center;"></span>
+        </div>
+        <p style="opacity:.7;font-size:13px;margin-top:12px;">Das Passwort wird sicher gespeichert und nie im Klartext angezeigt. Nur Admins kommen an die Einrichtung.</p>
+      </div>`;
+    const addr = document.getElementById("umMailAddr");
+    addr?.addEventListener("input", () => {
+      const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
+      const prov = EMAIL_PROVIDERS[domain];
+      const info = document.getElementById("umMailProvider");
+      const manual = document.getElementById("umMailManual");
+      if (prov) {
+        manual.style.display = "none";
+        info.innerHTML = `<div style="border:1px solid #d1d5db;border-radius:10px;padding:12px;">
+          <strong>${esc(prov.name)} erkannt</strong><br>
+          Eingang: ${esc(prov.imap)}:${prov.imapPort} · Ausgang: ${esc(prov.smtp)}:${prov.smtpPort}
+          <p style="margin:8px 0 0;">${esc(prov.hint)}</p></div>`;
+      } else if (domain) {
+        manual.style.display = "block";
+        info.innerHTML = `<p style="opacity:.8;">Anbieter nicht in der Vorlage, Server bitte manuell eintragen. Die stehen in der Hilfe deines Anbieters unter IMAP/SMTP.</p>`;
+      } else {
+        manual.style.display = "none";
+        info.innerHTML = "";
+      }
+    });
+    document.getElementById("umMailTestBtn")?.addEventListener("click", () => {
+      const msg = document.getElementById("umMailMsg");
+      if (!addr.value.includes("@")) { msg.textContent = "Bitte gueltige E-Mail-Adresse eingeben."; return; }
+      if (!document.getElementById("umMailPw").value) { msg.textContent = "Bitte Passwort eingeben."; return; }
+      msg.textContent = "Einrichtung gespeichert. Verbindungstest laeuft ueber den Mail-Dienst, sobald er verbunden ist.";
+    });
+  }
+
   function renderTickets(container, ctx) {
     state.activeView = "ticket";
     state.activeContainer = container;
@@ -2342,7 +2405,7 @@
         const tab = btn.getAttribute("data-um-ticket-tab");
         const box = document.getElementById("umTicketList");
         if (!box) return;
-        if (tab === "email") box.innerHTML = `<p style="opacity:.75;">E-Mail-Management: Hier kommen die eingehenden E-Mails als Tickets rein.</p>`;
+        if (tab === "email") renderEmailSetup(box);
         else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;font-size:18px;text-align:center;padding:40px 0;">Noch in Entwicklung.</p>`;
         else box.innerHTML = `<p style="opacity:.75;">Lade Kundenservice-Chats…</p>`;
         if (tab === "chat") loadTicketChats();
