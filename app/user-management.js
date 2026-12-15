@@ -706,7 +706,7 @@
 
         <div class="um-table-wrap">
           ${filtered.length ? `
-            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;">
+            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umCustomerTable th,#umCustomerTable td{border-right:1px solid #d1d5db;}#umCustomerTable th:last-child,#umCustomerTable td:last-child{border-right:none;}#umCustomerTable thead th{border-bottom:2px solid #9ca3af;}</style>
               <colgroup>
                 <col data-um-col="fotos" style="width:120px;">
                 <col data-um-col="name" style="width:280px;">
@@ -718,12 +718,12 @@
               </colgroup>
               <thead>
                 <tr>
-                  <th style="position:relative;">Fotos<span data-um-resize="fotos" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
-                  <th style="position:relative;">Name<span data-um-resize="name" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
-                  <th style="position:relative;">Status<span data-um-resize="status" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
-                  <th style="position:relative;">Studio &amp; Vertrag<span data-um-resize="studio" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
-                  <th style="position:relative;">Kontakt<span data-um-resize="kontakt" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
-                  <th style="position:relative;">Dabei seit<span data-um-resize="seit" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;"></span></th>
+                  <th style="position:relative;">Fotos<span data-um-resize="fotos" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Name<span data-um-resize="name" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Status<span data-um-resize="status" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Studio &amp; Vertrag<span data-um-resize="studio" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Kontakt<span data-um-resize="kontakt" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
+                  <th style="position:relative;">Dabei seit<span data-um-resize="seit" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span></th>
                   <th class="um-col-actions" style="text-align:left;">Verwalten</th>
                 </tr>
               </thead>
