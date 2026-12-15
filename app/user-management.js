@@ -2443,7 +2443,7 @@
             <div style="padding:6px 8px;opacity:.75;">In Bearbeitung</div>
             <div style="padding:6px 8px;opacity:.75;">Beantwortet</div>
             <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
-            <div style="padding:6px 8px;opacity:.75;">Papierkorb</div>
+            <div data-um-mail-trash-folder="1" style="padding:8px;border-radius:8px;cursor:pointer;">Papierkorb</div>
           </div>
           <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;"></div>
           <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
@@ -2546,8 +2546,8 @@
               const tk = d2.ticket;
               detail.innerHTML = `
                 <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
-                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(tk.date)}</div>
-                <pre style="white-space:pre-wrap;font-family:inherit;margin-top:14px;">${esc(tk.body)}</pre>
+                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(tk.date)} · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
+                <div id="umMailBodyWrap" style="margin-top:14px;"></div>
                 <hr>
                 <label><strong>Antworten</strong></label>
                 <textarea id="umMailReplyBody" rows="5" style="width:100%;"></textarea>
@@ -2555,6 +2555,26 @@
                   <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailReplyBtn">Antwort senden</button>
                   <span id="umMailReplyMsg" style="align-self:center;"></span>
                 </div>`;
+              const bodyWrap = document.getElementById("umMailBodyWrap");
+              if (tk.html) {
+                const frame = document.createElement("iframe");
+                frame.style.cssText = "width:100%;min-height:420px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;";
+                frame.setAttribute("sandbox", "allow-popups allow-same-origin");
+                bodyWrap.appendChild(frame);
+                const doc = frame.contentDocument;
+                doc.open(); doc.write(tk.html); doc.close();
+                doc.querySelectorAll("a[href]").forEach(a => {
+                  a.addEventListener("click", ev => {
+                    ev.preventDefault();
+                    const href = a.getAttribute("href");
+                    if (window.confirm(`Du wirst jetzt auf eine Webseite weitergeleitet:\n${href}\n\nWillst du das wirklich?`)) {
+                      window.open(href, "_blank", "noopener");
+                    }
+                  });
+                });
+              } else {
+                bodyWrap.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;">${esc(tk.body)}</pre>`;
+              }
               document.getElementById("umMailReplyBtn")?.addEventListener("click", async () => {
                 const body = document.getElementById("umMailReplyBody").value.trim();
                 const msg = document.getElementById("umMailReplyMsg");
@@ -2572,6 +2592,18 @@
         });
         };
         renderMailList("kunde");
+        box.querySelector("[data-um-mail-trash-folder]")?.addEventListener("click", async () => {
+          const list = document.getElementById("umMailList");
+          list.innerHTML = `<p style="padding:12px;">Lade Papierkorb…</p>`;
+          try {
+            const res = await fetch("http://localhost:8765/api/mail/tickets?label=TRASH");
+            const d = await res.json();
+            if (!d.ok) { list.innerHTML = `<p style="padding:12px;">${esc(d.error || "Fehler")}</p>`; return; }
+            data.tickets = d.tickets;
+            renderMailList("alle");
+            updateAges();
+          } catch (_) { list.innerHTML = `<p style="padding:12px;">Mail-Dienst nicht erreichbar.</p>`; }
+        });
         const loadBtn = document.getElementById("umMailLoadBtn");
         const connectBtn = document.getElementById("umMailConnectOpenBtn");
         if (loadBtn) loadBtn.style.display = "none";
@@ -2620,8 +2652,23 @@
             if (u) u.textContent = unit;
           });
         };
-        updateAges();
-        setInterval(updateAges, 30000);
+        const updateCounters = () => {
+          box.querySelectorAll("[data-um-mail-counter]").forEach(el => {
+            const then = new Date(el.getAttribute("data-um-mail-counter")).getTime();
+            if (!then) return;
+            const diff = Math.max(0, Date.now() - then);
+            const days = Math.floor(diff / 86400e3);
+            if (days > 99) { el.textContent = "vor 99+ Tagen"; return; }
+            if (days >= 1) { el.textContent = `vor ${days} ${days === 1 ? "Tag" : "Tagen"}`; return; }
+            const hours = Math.floor(diff / 3600e3);
+            if (hours >= 1) { el.textContent = `vor ${hours} ${hours === 1 ? "Stunde" : "Stunden"}`; return; }
+            const mins = Math.floor(diff / 60e3);
+            el.textContent = `vor ${mins} ${mins === 1 ? "Minute" : "Minuten"}`;
+          });
+        };
+        const origUpdateAges = updateAges;
+        updateAges(); updateCounters();
+        setInterval(() => { updateAges(); updateCounters(); }, 30000);
       } catch (_) {
         box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
       }
