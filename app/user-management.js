@@ -3170,6 +3170,11 @@
             } else if (global.FKCloud.subscribeChatMessages) {
               global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", onMsgs);
             }
+            window.addEventListener("beforeunload", () => {
+              if (global.FKCloud.setTypingStatus) {
+                global.FKCloud.setTypingStatus({ uid: "kundenservice", save_username: "Kundenservice" }, null);
+              }
+            });
             document.getElementById("umChatReply")?.addEventListener("input", e => {
               if (global.FKCloud.setTypingStatus) {
                 global.FKCloud.setTypingStatus(
@@ -3202,6 +3207,9 @@
               if (!text) { msg.textContent = "Bitte Antwort eingeben."; return; }
               try {
                 await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", text);
+                if (global.FKCloud.setTypingStatus) {
+                  global.FKCloud.setTypingStatus({ uid: "kundenservice", save_username: "Kundenservice" }, null);
+                }
                 document.getElementById("umChatReply").value = "";
                 msg.textContent = "✓ Gesendet";
               } catch (err) { msg.textContent = String(err.message || err); }

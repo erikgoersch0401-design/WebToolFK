@@ -4140,7 +4140,7 @@
                 id: doc.id,
                 from: isMe ? "me" : "other",
                 sender: d.sender || "",
-                text: d.text || "",
+                text: d.text || d.message || d.content || d.body || "",
                 mediaUrls: mediaUrls,
                 time: formatTimeShort(d.timestamp),
                 timestamp: d.timestamp || 0
