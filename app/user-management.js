@@ -3165,10 +3165,19 @@
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
                 wrap.scrollTop = wrap.scrollHeight;
             };
-            if (String(chatId).startsWith("service_") && global.FKCloud.subscribeServiceMessages) {
-              global.FKCloud.subscribeServiceMessages(uid, onMsgs);
-            } else if (global.FKCloud.subscribeChatMessages) {
-              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", onMsgs);
+            let directMsgs = [], serviceMsgs = [];
+            const mergeMsgs = () => {
+              const all = directMsgs.concat(serviceMsgs)
+                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+              onMsgs(all);
+            };
+            if (global.FKCloud.subscribeChatMessages && !String(chatId).startsWith("service_")) {
+              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice",
+                msgs => { directMsgs = msgs; mergeMsgs(); });
+            }
+            if (global.FKCloud.subscribeServiceMessages) {
+              global.FKCloud.subscribeServiceMessages(uid,
+                msgs => { serviceMsgs = msgs; mergeMsgs(); });
             }
             window.addEventListener("beforeunload", () => {
               if (global.FKCloud.setTypingStatus) {
