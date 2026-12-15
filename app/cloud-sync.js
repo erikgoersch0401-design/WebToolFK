@@ -3661,7 +3661,7 @@
           timestamp: Date.now(),
           isKundenservice: true
         }, { merge: true });
-        const chatId = "kundenservice_" + uid;
+        const chatId = [uid, "kundenservice"].sort().join("_");
         const chatRef = db.collection("direct_chats").doc(chatId);
         const chatSnap = await chatRef.get();
         if (!chatSnap.exists) {
@@ -3684,7 +3684,7 @@
     async getKundenserviceTickets() {
       if (!init()) return [];
       try {
-        const snap = await db.collection("direct_chats").where("isKundenservice", "==", true).get();
+        const snap = await db.collection("direct_chats").where("uids", "array-contains", "kundenservice").get();
         const out = [];
         snap.forEach(doc => {
           const d = doc.data() || {};
@@ -3692,15 +3692,108 @@
           out.push({
             chatId: doc.id, uid,
             userName: (d.userNames && d.userNames[uid]) || uid,
+            userAvatar: (d.userAvatars && d.userAvatars[uid]) || "default",
             lastMessageText: d.lastMessageText || "",
             lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
           });
         });
-        return out.sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
+        try {
+          const srSnap = await db.collection("service_requests").get();
+          for (const doc of srSnap.docs) {
+            const msgs = await db.collection("service_requests").doc(doc.id)
+              .collection("messages").orderBy("timestamp", "desc").limit(1).get();
+            let lastText = "", lastTs = 0;
+            msgs.forEach(m => {
+              const md = m.data() || {};
+              lastText = md.text || "";
+              lastTs = Number(md.timestamp || 0);
+            });
+            out.push({
+              chatId: "service_" + doc.id, uid: doc.id,
+              userName: doc.id, userAvatar: "default",
+              lastMessageText: lastText, lastMessageTimestamp: lastTs,
+              serviceRequest: true
+            });
+          }
+        } catch (err) { console.warn("service_requests:", err); }
+        const byUid = {};
+        out.forEach(tk => {
+          if (!byUid[tk.uid] || tk.lastMessageTimestamp > byUid[tk.uid].lastMessageTimestamp) byUid[tk.uid] = tk;
+        });
+        return Object.values(byUid).sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
       } catch (err) {
         console.warn("getKundenserviceTickets:", err);
         return [];
       }
+    },
+
+    subscribeServiceMessages(customerUid, onUpdate) {
+      if (!init() || !customerUid) return () => {};
+      return db.collection("service_requests").doc(customerUid).collection("messages")
+        .orderBy("timestamp", "asc")
+        .onSnapshot(snap => {
+          const msgs = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const mine = d.senderUid === "kundenservice" || d.sender === "Kundenservice";
+            msgs.push({
+              id: doc.id, from: mine ? "me" : "other",
+              sender: d.sender || "", text: d.text || d.message || d.content || "",
+              mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
+              time: formatTimeShort(d.timestamp), timestamp: d.timestamp || 0
+            });
+          });
+          onUpdate(msgs);
+        }, err => console.warn("service messages:", err));
+    },
+
+    async sendKundenserviceMedia(chatId, customerUid, staffName, url, fileName) {
+      if (!init() || !url) return;
+      const nowMs = Date.now();
+      const msg = {
+        sender: "Kundenservice", senderUid: "kundenservice",
+        staffName: staffName || "Kundenservice", text: fileName || "",
+        timestamp: nowMs, status: 1, mediaUrls: [url]
+      };
+      if (String(chatId).startsWith("service_")) {
+        await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
+      } else {
+        await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
+      }
+    },
+
+    async sendKundenserviceReply(chatId, customerUid, staffName, text) {
+      if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
+      const nowMs = Date.now();
+      const FV = global.firebase.firestore.FieldValue;
+      if (String(chatId).startsWith("service_")) {
+        await db.collection("service_requests").doc(customerUid).collection("messages").add({
+          sender: "Kundenservice", senderUid: "kundenservice",
+          staffName: staffName || "Kundenservice", text,
+          timestamp: nowMs, status: 1, mediaUrls: []
+        });
+        return;
+      }
+      await db.collection("direct_chats").doc(chatId).collection("messages").add({
+        sender: "Kundenservice",
+        senderUid: "kundenservice",
+        staffName: staffName || "Kundenservice",
+        text,
+        timestamp: nowMs,
+        status: 1,
+        mediaUrls: []
+      });
+      await db.collection("direct_chats").doc(chatId).set({
+        lastMessageText: text,
+        lastMessageSender: "Kundenservice",
+        lastMessageSenderUid: "kundenservice",
+        lastMessageTimestamp: nowMs,
+        isKundenservice: true,
+        ["readBy_kundenservice"]: true,
+        ["unreadCount_kundenservice"]: 0,
+        ["readBy_" + customerUid]: false,
+        ["unreadCount_" + customerUid]: FV.increment(1)
+      }, { merge: true });
     },
 
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
@@ -3974,7 +4067,10 @@
 
     subscribeUserStatus(targetUid, onChange) {
       if (!init() || !targetUid) return () => {};
-      return db.collection("users").doc(String(targetUid)).onSnapshot(
+      let unsub = () => {};
+      db.collection("users").where("uid", "==", String(targetUid)).limit(1).get().then(q => {
+        const ref = !q.empty ? q.docs[0].ref : db.collection("users").doc(String(targetUid));
+        unsub = ref.onSnapshot(
         doc => {
           if (!doc.exists) { onChange(null); return; }
           const d = doc.data() || {};
@@ -3986,21 +4082,27 @@
           });
         },
         () => {}
-      );
+        );
+      }).catch(() => {});
+      return () => unsub();
     },
 
     async setTypingStatus(myUser, targetUidOrNull) {
       if (!init() || !myUser) return;
       try {
         const ref = await resolveUserDocRef(myUser);
-        if (ref) await ref.set({ isTyping: targetUidOrNull || null }, { merge: true });
+        if (ref) await ref.set({ isTyping: targetUidOrNull || null, isTypingAt: Date.now() }, { merge: true });
       } catch (_) {}
     },
 
     async uploadChatImage(chatId, file) {
       if (!init() || !storage || !file) return "";
       try {
-        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + ".jpg");
+        const ext = (file.name && file.name.includes("."))
+          ? file.name.split(".").pop().toLowerCase()
+          : file.type === "application/pdf" ? "pdf"
+          : file.type && file.type.startsWith("video/") ? "mp4" : "jpg";
+        const ref = storage.ref().child("chat_images/" + String(chatId) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext);
         await ref.put(file, { contentType: file.type || "image/jpeg" });
         return await ref.getDownloadURL();
       } catch (err) {
@@ -4038,7 +4140,7 @@
                 id: doc.id,
                 from: isMe ? "me" : "other",
                 sender: d.sender || "",
-                text: d.text || "",
+                text: d.text || d.message || d.content || d.body || "",
                 mediaUrls: mediaUrls,
                 time: formatTimeShort(d.timestamp),
                 timestamp: d.timestamp || 0
