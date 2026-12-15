@@ -2944,17 +2944,91 @@
       if (btn) btn.click();
     }, 0);
     const loadTicketChats = () => {
-    if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
+      const box = document.getElementById("umTicketList");
+      if (!box) return;
+      box.innerHTML = `<div style="display:grid;grid-template-columns:200px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:560px;">
+        <div style="border-right:1px solid #d1d5db;padding:12px;">
+          <div style="font-weight:700;margin-bottom:8px;">Ordner</div>
+          <div data-um-chat-cat="offen" style="padding:8px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;">Offen</div>
+          <div data-um-chat-cat="bearbeitung" style="padding:8px;border-radius:8px;cursor:pointer;">In Bearbeitung</div>
+          <div data-um-chat-cat="beantwortet" style="padding:8px;border-radius:8px;cursor:pointer;">Beantwortet</div>
+          <div data-um-chat-cat="erledigt" style="padding:8px;border-radius:8px;cursor:pointer;">Erledigt</div>
+          <div data-um-chat-cat="alle" style="padding:8px;border-radius:8px;cursor:pointer;">Alle</div>
+        </div>
+        <div id="umChatList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:680px;">
+          <p style="padding:12px;opacity:.75;">Lade Kundenservice-Chats…</p>
+        </div>
+        <div id="umChatDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;">
+          <p style="opacity:.75;">Chat links auswaehlen. Jeder Kunde hat seinen eigenen Verlauf, getrennt nach Kundenkonto.</p>
+        </div>
+      </div>`;
+      if (!(global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function")) return;
       global.FKCloud.getKundenserviceTickets().then(list => {
-        const box = document.getElementById("umTicketList");
-        if (!box) return;
-        if (!list.length) { box.innerHTML = `<p style="opacity:.75;">Noch keine Kundenservice-Nachrichten.</p>`; return; }
-        box.innerHTML = list.map(tk => `<div style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
-          <div style="flex:1;"><strong>${esc(tk.userName || tk.uid)}</strong>
-          <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")} · ${tk.lastMessageTimestamp ? esc(formatTs(tk.lastMessageTimestamp)) : ""}</div></div>
+        const listEl = document.getElementById("umChatList");
+        if (!listEl) return;
+        if (!list.length) { listEl.innerHTML = `<p style="padding:12px;opacity:.75;">Noch keine Kundenservice-Nachrichten.</p>`; return; }
+        listEl.innerHTML = list.map(tk => `<div data-um-chat-id="${esc(tk.chatId)}" data-um-chat-uid="${esc(tk.uid)}" data-um-chat-name="${esc(tk.userName || tk.uid)}" style="padding:12px 76px 12px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
+          <strong>${esc(tk.userName || tk.uid)}</strong>
+          <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")}</div>
+          <div style="position:absolute;right:0;top:0;bottom:0;background:#111827;color:#fff;border-radius:12px 0 0 12px;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;display:flex;flex-direction:column;justify-content:center;">
+            <div style="font-size:11px;opacity:.85;">vor</div>
+            <div style="font-size:20px;font-weight:800;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).num : "–"}</div>
+            <div style="font-size:11px;opacity:.85;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).unit : ""}</div>
+          </div>
         </div>`).join("");
+        listEl.querySelectorAll("[data-um-chat-id]").forEach(row => {
+          row.addEventListener("click", () => {
+            listEl.querySelectorAll("[data-um-chat-id]").forEach(r => {
+              const sel = r === row;
+              r.style.borderTop = sel ? "2px solid #dc2626" : "";
+              r.style.borderBottom = sel ? "2px solid #dc2626" : "2px solid #9ca3af";
+              r.style.background = sel ? "#fef2f2" : "";
+            });
+            const chatId = row.getAttribute("data-um-chat-id");
+            const uid = row.getAttribute("data-um-chat-uid");
+            const name = row.getAttribute("data-um-chat-name");
+            const detail = document.getElementById("umChatDetail");
+            detail.innerHTML = `
+              <h3 style="margin-top:0;flex:0 0 auto;">${esc(name)}</h3>
+              <div id="umChatMsgs" style="flex:1 1 auto;overflow-y:auto;padding:8px 0;">Lade Verlauf…</div>
+              <div style="flex:0 0 auto;">
+                <hr>
+                <label><strong>Antworten als Kundenservice</strong></label>
+                <textarea id="umChatReply" rows="4" style="width:100%;"></textarea>
+                <div style="display:flex;gap:8px;margin-top:10px;">
+                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatSendBtn">Antwort senden</button>
+                  <span id="umChatMsg" style="align-self:center;"></span>
+                </div>
+              </div>`;
+            if (global.FKCloud.subscribeChatMessages) {
+              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", msgs => {
+                const wrap = document.getElementById("umChatMsgs");
+                if (!wrap) return;
+                wrap.innerHTML = msgs.length ? msgs.map(m => {
+                  const mine = m.from === "me";
+                  return `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:6px 0;">
+                    <div style="max-width:75%;padding:10px 14px;border-radius:16px;background:${mine ? "#111827" : "#e5e7eb"};color:${mine ? "#fff" : "#111827"};">
+                      ${mine ? `<div style="font-size:11px;opacity:.8;">Kundenservice</div>` : ""}
+                      <div>${esc(m.text)}</div>
+                      <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}</div>
+                    </div></div>`;
+                }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
+                wrap.scrollTop = wrap.scrollHeight;
+              });
+            }
+            document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
+              const text = document.getElementById("umChatReply").value.trim();
+              const msg = document.getElementById("umChatMsg");
+              if (!text) { msg.textContent = "Bitte Antwort eingeben."; return; }
+              try {
+                await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", text);
+                document.getElementById("umChatReply").value = "";
+                msg.textContent = "✓ Gesendet";
+              } catch (err) { msg.textContent = String(err.message || err); }
+            });
+          });
+        });
       }).catch(() => {});
-    }
     };
   }
 

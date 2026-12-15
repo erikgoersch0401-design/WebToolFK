@@ -3703,6 +3703,32 @@
       }
     },
 
+    async sendKundenserviceReply(chatId, customerUid, staffName, text) {
+      if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
+      const nowMs = Date.now();
+      const FV = global.firebase.firestore.FieldValue;
+      await db.collection("direct_chats").doc(chatId).collection("messages").add({
+        sender: "Kundenservice",
+        senderUid: "kundenservice",
+        staffName: staffName || "Kundenservice",
+        text,
+        timestamp: nowMs,
+        status: 1,
+        mediaUrls: []
+      });
+      await db.collection("direct_chats").doc(chatId).set({
+        lastMessageText: text,
+        lastMessageSender: "Kundenservice",
+        lastMessageSenderUid: "kundenservice",
+        lastMessageTimestamp: nowMs,
+        isKundenservice: true,
+        ["readBy_kundenservice"]: true,
+        ["unreadCount_kundenservice"]: 0,
+        ["readBy_" + customerUid]: false,
+        ["unreadCount_" + customerUid]: FV.increment(1)
+      }, { merge: true });
+    },
+
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
     async getFriendshipsAdmin(uid) {
       if (!init() || !uid) return [];
