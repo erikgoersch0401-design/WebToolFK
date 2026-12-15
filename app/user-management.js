@@ -1151,7 +1151,7 @@
     if (!pw || pw.length < 8) problems.push("mindestens 8 Zeichen");
     if (!/[A-Z]/.test(pw || "")) problems.push("ein Großbuchstabe");
     if (!/[a-z]/.test(pw || "")) problems.push("ein Kleinbuchstabe");
-    if (!(/\d/.test(pw || "") || /[!@#$%^&*(),.?":{}|<>]/.test(pw || ""))) problems.push("eine Zahl oder ein Sonderzeichen");
+    if (!(/\d/.test(pw || "") || /[^A-Za-z0-9]/.test(pw || ""))) problems.push("eine Zahl oder ein Sonderzeichen");
     return problems;
   }
   function passwordChecklistHtml(idPrefix) {
@@ -1170,7 +1170,7 @@
       const v = pw.value || "", v2 = pw2 ? (pw2.value || "") : "";
       const rules = {
         len: v.length >= 8, upper: /[A-Z]/.test(v), lower: /[a-z]/.test(v),
-        numspec: /\d/.test(v) || /[!@#$%^&*(),.?":{}|<>]/.test(v),
+        numspec: /\d/.test(v) || /[^A-Za-z0-9]/.test(v),
         match: !!v && v === v2
       };
       box.querySelectorAll("[data-pw-rule]").forEach(el => {
