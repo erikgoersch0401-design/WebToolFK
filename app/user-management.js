@@ -2439,21 +2439,24 @@
         const renderMailList = cat => {
           const list = document.getElementById("umMailList");
           const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
-          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 76px 10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
+          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 150px 10px 12px;border-bottom:1px solid rgba(0,0,0,.07);cursor:pointer;position:relative;">
               <div style="display:flex;justify-content:space-between;gap:8px;">
                 <strong>${esc(tk.subject || "(kein Betreff)")}</strong>
-                <span style="white-space:nowrap;">
-                  <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Bearbeiten / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;">✎</button>
-                  <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;">ⓘ</button>
-                  <button type="button" data-um-mail-trash="${esc(tk.id)}" title="In Papierkorb" style="background:none;border:none;cursor:pointer;font-size:16px;">🗑</button>
-                </span>
+
               </div>
               <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
               <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div>
-              <div data-um-mail-age="${esc(tk.date)}" style="position:absolute;right:0;top:50%;transform:translateY(-50%);background:#111827;color:#fff;border-radius:12px 0 0 12px;padding:6px 8px;text-align:center;line-height:1.15;min-width:52px;">
-                <div style="font-size:10px;opacity:.85;">vor</div>
-                <div data-age-num style="font-size:16px;font-weight:800;">–</div>
-                <div data-age-unit style="font-size:10px;opacity:.85;">–</div>
+              <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
+                <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
+                  <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Bearbeiten / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">✎</button>
+                  <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">ⓘ</button>
+                  <button type="button" data-um-mail-trash="${esc(tk.id)}" title="In Papierkorb" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">🗑</button>
+                </div>
+                <div data-um-mail-age="${esc(tk.date)}" style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
+                  <div style="font-size:11px;opacity:.85;">vor</div>
+                  <div data-age-num style="font-size:20px;font-weight:800;">–</div>
+                  <div data-age-unit style="font-size:11px;opacity:.85;">–</div>
+                </div>
               </div></div>`).join("")
             : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
           bindMailRows();
