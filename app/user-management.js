@@ -1085,7 +1085,17 @@
   // =========================================================================
   // 4. MODAL: KUNDE ANLEGEN / BEARBEITEN
   // =========================================================================
-  function openCustomerModal(existing, ctx) {
+  // Verlauf wie im Browser: Zurueck/Vor durch angeklickte Kundenkarten
+  const modalHistory = { stack: [], index: -1 };
+  function openCustomerModal(existing, ctx, navMode) {
+    if (existing && navMode !== "back" && navMode !== "forward") {
+      const id = existing.docId || existing.uid;
+      if (!modalHistory.stack[modalHistory.index] || modalHistory.stack[modalHistory.index].id !== id) {
+        modalHistory.stack = modalHistory.stack.slice(0, modalHistory.index + 1);
+        modalHistory.stack.push({ id, user: existing });
+        modalHistory.index = modalHistory.stack.length - 1;
+      }
+    }
     document.getElementById("umModalBackdrop")?.remove();
     const isEdit = !!existing;
     const c = existing || {};
@@ -1135,7 +1145,15 @@
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
             </div>
           </div>
-          <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="umModalBackBtn" title="Zurück zur vorherigen Person" ${modalHistory.index > 0 ? "" : "disabled"}
+                style="width:36px;height:32px;border-radius:8px;border:1px solid rgba(0,0,0,.15);cursor:${modalHistory.index > 0 ? "pointer" : "default"};opacity:${modalHistory.index > 0 ? "1" : ".35"};background:${modalHistory.index > 0 ? "#fff" : "#9ca3af"};color:${modalHistory.index > 0 ? "#111" : "#374151"};">←</button>
+              <button type="button" id="umModalForwardBtn" title="Vor zur nächsten Person" ${modalHistory.index < modalHistory.stack.length - 1 ? "" : "disabled"}
+                style="width:36px;height:32px;border-radius:8px;border:1px solid rgba(0,0,0,.15);cursor:${modalHistory.index < modalHistory.stack.length - 1 ? "pointer" : "default"};opacity:${modalHistory.index < modalHistory.stack.length - 1 ? "1" : ".35"};background:${modalHistory.index < modalHistory.stack.length - 1 ? "#fff" : "#9ca3af"};color:${modalHistory.index < modalHistory.stack.length - 1 ? "#111" : "#374151"};">→</button>
+            </div>
+            <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
+          </div>
         </div>
 
         ${isEdit ? `
@@ -1355,6 +1373,20 @@
     backdrop.addEventListener("click", ev => { if (ev.target === backdrop) close(); });
     document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
     document.getElementById("umCustCancelBtn")?.addEventListener("click", close);
+    document.getElementById("umModalBackBtn")?.addEventListener("click", () => {
+      if (modalHistory.index <= 0) return;
+      modalHistory.index--;
+      const entry = modalHistory.stack[modalHistory.index];
+      const fresh = state.customers.find(x => (x.docId || x.uid) === entry.id) || entry.user;
+      openCustomerModal(fresh, ctx, "back");
+    });
+    document.getElementById("umModalForwardBtn")?.addEventListener("click", () => {
+      if (modalHistory.index >= modalHistory.stack.length - 1) return;
+      modalHistory.index++;
+      const entry = modalHistory.stack[modalHistory.index];
+      const fresh = state.customers.find(x => (x.docId || x.uid) === entry.id) || entry.user;
+      openCustomerModal(fresh, ctx, "forward");
+    });
     bindModalEyeButtons(backdrop);
 
     backdrop.querySelectorAll("[data-um-tab]").forEach(btn => {
