@@ -2335,6 +2335,9 @@
         <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailLoadBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Tickets laden</button>
         <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Konto verbinden</button>
       </div>
+      <div id="umMailSearchWrap" style="display:none;margin-bottom:14px;">
+        <input type="search" id="umMailSearch" placeholder="In E-Mails suchen: Absender, Betreff oder Inhalt…" style="width:100%;font-size:18px;padding:14px 18px;border:2px solid #dc2626;border-radius:14px;box-sizing:border-box;">
+      </div>
       <div id="umMailTickets"></div>
       <div id="umMailConnectWrap" style="display:none;">
       <div style="position:relative;">
@@ -2542,6 +2545,18 @@
         });
         };
         renderMailList("kunde");
+        const loadBtn = document.getElementById("umMailLoadBtn");
+        const connectBtn = document.getElementById("umMailConnectOpenBtn");
+        if (loadBtn) loadBtn.style.display = "none";
+        if (connectBtn) connectBtn.style.display = "none";
+        const searchWrap = document.getElementById("umMailSearchWrap");
+        if (searchWrap) searchWrap.style.display = "block";
+        document.getElementById("umMailSearch")?.addEventListener("input", e => {
+          const q = e.target.value.trim().toLowerCase();
+          box.querySelectorAll("[data-um-mail-id]").forEach(row => {
+            row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
+          });
+        });
         const updateAges = () => {
           box.querySelectorAll("[data-um-mail-age]").forEach(el => {
             const then = new Date(el.getAttribute("data-um-mail-age")).getTime();
