@@ -2331,9 +2331,11 @@
   };
   function renderEmailSetup(box) {
     box.innerHTML = `
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn">E-Mail-Konto verbinden</button>
+      <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;">
+        <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailLoadBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Tickets laden</button>
+        <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Konto verbinden</button>
       </div>
+      <div id="umMailTickets"></div>
       <div id="umMailConnectWrap" style="display:none;">
       <div style="position:relative;">
         <button type="button" id="umMailConnectCloseBtn" style="position:absolute;top:0;right:0;font-size:20px;background:none;border:none;cursor:pointer;">✕</button>
@@ -2358,10 +2360,6 @@
         </div>
         <p style="opacity:.7;font-size:13px;margin-top:12px;">Das Passwort wird sicher gespeichert und nie im Klartext angezeigt. Nur Admins kommen an die Einrichtung.</p>
       </div>
-        <div style="margin-top:18px;">
-          <button type="button" class="bs-chip-btn" id="umMailLoadBtn">E-Mail-Tickets laden</button>
-          <div id="umMailTickets" style="margin-top:10px;"></div>
-        </div>
       </div>`;
     const closeConnect = () => {
       const wrap = document.getElementById("umMailConnectWrap");
