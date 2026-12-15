@@ -3075,13 +3075,21 @@
               global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice", msgs => {
                 const wrap = document.getElementById("umChatMsgs");
                 if (!wrap) return;
+                let lastDay = "";
                 wrap.innerHTML = msgs.length ? msgs.map(m => {
                   const mine = m.from === "me";
-                  return `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:6px 0;">
-                    <div style="max-width:75%;padding:10px 14px;border-radius:16px;background:${mine ? "#111827" : "#e5e7eb"};color:${mine ? "#fff" : "#111827"};">
-                      ${mine ? `<div style="font-size:11px;opacity:.8;">Kundenservice</div>` : ""}
-                      <div>${esc(m.text)}</div>
-                      <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}</div>
+                  const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
+                  const sep = day && day !== lastDay
+                    ? `<div style="text-align:center;margin:12px 0;"><span style="background:#6b7280;color:#fff;padding:2px 10px;border-radius:6px;font-size:12px;">${esc(day)}</span></div>` : "";
+                  lastDay = day || lastDay;
+                  const bubble = mine
+                    ? "background:#fff;color:#000;border:1px solid #ccc;border-radius:16px 16px 4px 16px;"
+                    : "background:#2196F3;color:#fff;border-radius:16px 16px 16px 4px;";
+                  return sep + `<div style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;">
+                    <div style="max-width:300px;padding:12px;${bubble}">
+                      ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice</div>` : ""}
+                      <div style="font-size:16px;">${esc(m.text)}</div>
+                      <div style="font-size:11px;opacity:.7;text-align:right;">${esc(m.time || "")}${mine ? " ✓✓" : ""}</div>
                     </div></div>`;
                 }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
                 wrap.scrollTop = wrap.scrollHeight;
