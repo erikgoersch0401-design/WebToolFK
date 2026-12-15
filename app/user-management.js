@@ -1495,11 +1495,11 @@
             <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort *"}</label>
             <div class="um-pw-wrap">
               <input type="password" id="umCustPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Passwort eingeben…"}" autocomplete="new-password">
-              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword" title="Passwort anzeigen">👁</button>
+              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword" title="Passwort anzeigen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <div class="um-pw-wrap" style="margin-top:8px;">
               <input type="password" id="umCustPassword2" ${isEdit ? "" : "required"} placeholder="Passwort wiederholen…" autocomplete="new-password">
-              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword2" title="Passwort anzeigen">👁</button>
+              <button type="button" class="um-pw-eye" data-um-eye="umCustPassword2" title="Passwort anzeigen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             ${passwordChecklistHtml("umCust")}
           </div>
@@ -2029,11 +2029,11 @@
             <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort *"}</label>
             <div class="um-pw-wrap">
               <input type="password" id="umIntPassword" ${isEdit ? "" : "required"} placeholder="${isEdit ? "Optional neu setzen…" : "Passwort eingeben…"}" autocomplete="new-password">
-              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword" title="Passwort anzeigen">👁</button>
+              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword" title="Passwort anzeigen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <div class="um-pw-wrap" style="margin-top:8px;">
               <input type="password" id="umIntPassword2" ${isEdit ? "" : "required"} placeholder="Passwort wiederholen…" autocomplete="new-password">
-              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword2" title="Passwort anzeigen">👁</button>
+              <button type="button" class="um-pw-eye" data-um-eye="umIntPassword2" title="Passwort anzeigen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             ${passwordChecklistHtml("umInt")}
           </div>
@@ -2281,7 +2281,9 @@
         if (!inp) return;
         const show = inp.type === "password";
         inp.type = show ? "text" : "password";
-        btn.textContent = show ? "🙈" : "👁";
+        btn.innerHTML = show
+          ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
+          : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
       });
     });
   }
@@ -2324,8 +2326,29 @@
           <h2>Ticket</h2>
           <p class="webseite-subtitle">Hier laufen die Anfragen zusammen: Mitglied hat dem Kundenservice geschrieben, E-Mails liegen vor. Struktur bauen wir als Naechstes.</p>
         </div></div>
-        <div id="umTicketList"><p style="opacity:.75;">Lade Kundenservice-Chats…</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
+          <button type="button" class="bs-chip-btn" data-um-ticket-tab="email">E-Mail-Management</button>
+          <button type="button" class="bs-chip-btn" data-um-ticket-tab="chat">Chat-Management</button>
+          <button type="button" class="bs-chip-btn" data-um-ticket-tab="anruf">Anrufbeantworter</button>
+        </div>
+        <div id="umTicketList"><p style="opacity:.75;">Bereich oben auswaehlen.</p></div>
       </div>`;
+    container.querySelectorAll("[data-um-ticket-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        container.querySelectorAll("[data-um-ticket-tab]").forEach(b => {
+          b.style.outline = b === btn ? "2px solid #dc2626" : "";
+          b.style.outlineOffset = b === btn ? "2px" : "";
+        });
+        const tab = btn.getAttribute("data-um-ticket-tab");
+        const box = document.getElementById("umTicketList");
+        if (!box) return;
+        if (tab === "email") box.innerHTML = `<p style="opacity:.75;">E-Mail-Management: Hier kommen die eingehenden E-Mails als Tickets rein.</p>`;
+        else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;">Anrufbeantworter: Hier kommen die Nachrichten vom Anrufbeantworter rein.</p>`;
+        else box.innerHTML = `<p style="opacity:.75;">Lade Kundenservice-Chats…</p>`;
+        if (tab === "chat") loadTicketChats();
+      });
+    });
+    const loadTicketChats = () => {
     if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
       global.FKCloud.getKundenserviceTickets().then(list => {
         const box = document.getElementById("umTicketList");
@@ -2337,6 +2360,7 @@
         </div>`).join("");
       }).catch(() => {});
     }
+    };
   }
 
   function renderWarnings(container, ctx) {
