@@ -3611,7 +3611,9 @@
         const me = await db.collection("users").doc(uid).get();
         const md = me.exists ? (me.data() || {}) : {};
         if (md.isWebToolAdmin || md.isStaff || md.role === "staff" || md.role === "studio_admin") return;
-        await db.collection("users").doc("kundenservice").set({
+        const ksRef = db.collection("users").doc("kundenservice");
+        const ksSnap = await ksRef.get();
+        if (!ksSnap.exists) await ksRef.set({
           uid: "kundenservice",
           view_username: "Kundenservice",
           profileName: "Kundenservice",
