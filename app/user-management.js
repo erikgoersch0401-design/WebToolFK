@@ -1141,7 +1141,7 @@
               <div style="font-size:10px;font-weight:700;letter-spacing:.04em;background:#b45309;color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;">STUDIO INTERN</div>
             </div>` : ""}` : ""}
             <div style="flex:1;text-align:center;">
-            <h3>${isEdit ? `Kunde bearbeiten · ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
+            <h3>${isEdit ? `Verwalten von ${esc(getFullName(c))}` : "Neuen Kunden anlegen"}</h3>
             <small>${isEdit ? `UID: ${esc(c.uid)} · Firestore: users` : "Wird direkt in Firebase Firestore (users) gespeichert"}</small>
             </div>
           </div>
