@@ -3661,7 +3661,7 @@
           timestamp: Date.now(),
           isKundenservice: true
         }, { merge: true });
-        const chatId = "kundenservice_" + uid;
+        const chatId = [uid, "kundenservice"].sort().join("_");
         const chatRef = db.collection("direct_chats").doc(chatId);
         const chatSnap = await chatRef.get();
         if (!chatSnap.exists) {
@@ -4091,7 +4091,7 @@
       if (!init() || !myUser) return;
       try {
         const ref = await resolveUserDocRef(myUser);
-        if (ref) await ref.set({ isTyping: targetUidOrNull || null }, { merge: true });
+        if (ref) await ref.set({ isTyping: targetUidOrNull || null, isTypingAt: Date.now() }, { merge: true });
       } catch (_) {}
     },
 
