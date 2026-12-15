@@ -2382,6 +2382,12 @@
     document.getElementById("umMailTestBtn")?.addEventListener("click", () => {
       const msg = document.getElementById("umMailMsg");
       if (!addr.value.includes("@")) { msg.textContent = "Bitte gueltige E-Mail-Adresse eingeben."; return; }
+      const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
+      const prov = EMAIL_PROVIDERS[domain];
+      if (prov && prov.oauth) {
+        msg.textContent = `Weiterleitung zu ${prov.oauth} ist noch nicht aktiv: FitnessKind muss erst bei ${prov.oauth} registriert und der Mail-Dienst verbunden sein.`;
+        return;
+      }
       if (!document.getElementById("umMailPw").value) { msg.textContent = "Bitte Passwort eingeben."; return; }
       msg.textContent = "Einrichtung gespeichert. Verbindungstest laeuft ueber den Mail-Dienst, sobald er verbunden ist.";
     });
