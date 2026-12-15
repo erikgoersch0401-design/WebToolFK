@@ -3171,8 +3171,8 @@
                 .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
               onMsgs(all);
             };
-            if (global.FKCloud.subscribeChatMessages && !String(chatId).startsWith("service_")) {
-              global.FKCloud.subscribeChatMessages("direct", chatId, "kundenservice", "Kundenservice",
+            if (global.FKCloud.subscribeChatMessages) {
+              global.FKCloud.subscribeChatMessages("direct", String(chatId).startsWith("service_") ? [uid, "kundenservice"].sort().join("_") : chatId, "kundenservice", "Kundenservice",
                 msgs => { directMsgs = msgs; mergeMsgs(); });
             }
             if (global.FKCloud.subscribeServiceMessages) {
