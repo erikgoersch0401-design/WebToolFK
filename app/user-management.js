@@ -2366,6 +2366,21 @@
           <input type="search" id="umMailSearch" placeholder="In E-Mails suchen: Absender, Betreff oder Inhalt…" style="flex:1;font-size:18px;padding:14px 18px;border:2px solid #dc2626;border-radius:14px;box-sizing:border-box;">
         </div>
       </div>
+      <div id="umMailFilterBar" style="display:none;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        <strong>Filter:</strong>
+        <select id="umMailAgeFilter" style="padding:10px;border-radius:10px;">
+          <option value="">Alter: alle</option>
+          <option value="1">Heute</option>
+          <option value="7">Letzte 7 Tage</option>
+          <option value="10">Aelter als 10 Tage</option>
+          <option value="30">Aelter als 30 Tage</option>
+          <option value="90">Aelter als 90 Tage</option>
+        </select>
+        <label>Von <input type="date" id="umMailDateFrom" style="padding:8px;border-radius:10px;"></label>
+        <label>Bis <input type="date" id="umMailDateTo" style="padding:8px;border-radius:10px;"></label>
+        <label><input type="checkbox" id="umMailOnlyUnread"> Nur ungelesene</label>
+        <button type="button" class="bs-chip-btn" id="umMailFilterReset">Filter zuruecksetzen</button>
+      </div>
       <div id="umMailTickets"></div>
       <div id="umMailConnectWrap" style="display:none;">
       <div style="position:relative;">
@@ -2765,6 +2780,8 @@
         if (connectBtn) connectBtn.style.display = "none";
         const searchWrap = document.getElementById("umMailSearchWrap");
         if (searchWrap) searchWrap.style.display = "block";
+        const filterBar = document.getElementById("umMailFilterBar");
+        if (filterBar) filterBar.style.display = "flex";
         let currentCat = "kunde";
         box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
           el.addEventListener("click", () => { currentCat = el.getAttribute("data-um-mail-cat"); });
@@ -2781,18 +2798,53 @@
           renderMailList(cat);
           const list = document.getElementById("umMailList");
           const rows = Array.from(list.querySelectorAll("[data-um-mail-id]"));
+          const ageVal = document.getElementById("umMailAgeFilter")?.value || "";
+          const fromVal = document.getElementById("umMailDateFrom")?.value || "";
+          const toVal = document.getElementById("umMailDateTo")?.value || "";
+          const onlyUnread = document.getElementById("umMailOnlyUnread")?.checked;
+          let visible = 0;
+          rows.forEach(row => {
+            const tk = data.tickets.find(x => x.id === row.getAttribute("data-um-mail-id"));
+            const then = tk ? new Date(tk.date).getTime() : 0;
+            let show = !q || row.textContent.toLowerCase().includes(q);
+            if (show && ageVal) {
+              const days = (Date.now() - then) / 86400e3;
+              show = ageVal === "1" ? days < 1 : ageVal === "7" ? days < 7 : days > Number(ageVal);
+            }
+            if (show && fromVal) show = then >= new Date(fromVal).getTime();
+            if (show && toVal) show = then <= new Date(toVal).getTime() + 86400e3;
+            if (show && onlyUnread) show = !!(tk && tk.unread);
+            row.style.display = show ? "" : "none";
+            if (show) visible++;
+          });
+          let empty = list.querySelector("[data-um-mail-empty]");
+          if (!visible) {
+            if (!empty) {
+              empty = document.createElement("p");
+              empty.setAttribute("data-um-mail-empty", "1");
+              empty.style.cssText = "padding:16px;opacity:.75;";
+              list.appendChild(empty);
+            }
+            empty.textContent = q ? `Keine Ergebnisse für „${q}“ gefunden.` : "Keine Mails für diesen Filter gefunden.";
+          } else if (empty) empty.remove();
           if (!q) {
             rows.sort((a, b) => a.textContent.localeCompare(b.textContent, "de"))
               .forEach(r => list.appendChild(r));
-          } else {
-            rows.forEach(row => {
-              row.style.display = row.textContent.toLowerCase().includes(q) ? "" : "none";
-            });
           }
           updateAges();
         };
         document.getElementById("umMailSearch")?.addEventListener("input", applySearch);
         document.getElementById("umMailSearchScope")?.addEventListener("change", applySearch);
+        ["umMailAgeFilter","umMailDateFrom","umMailDateTo","umMailOnlyUnread"].forEach(id => {
+          document.getElementById(id)?.addEventListener("change", applySearch);
+        });
+        document.getElementById("umMailFilterReset")?.addEventListener("click", () => {
+          document.getElementById("umMailAgeFilter").value = "";
+          document.getElementById("umMailDateFrom").value = "";
+          document.getElementById("umMailDateTo").value = "";
+          document.getElementById("umMailOnlyUnread").checked = false;
+          applySearch();
+        });
         const updateAges = () => {
           box.querySelectorAll("[data-um-mail-age]").forEach(el => {
             const then = new Date(el.getAttribute("data-um-mail-age")).getTime();

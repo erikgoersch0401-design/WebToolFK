@@ -182,7 +182,7 @@ const server = http.createServer(async (req, res) => {
       const buf = Buffer.from((data.data || "").replace(/-/g, "+").replace(/_/g, "/"), "base64");
       res.writeHead(200, {
         "Content-Type": url.searchParams.get("type") || "application/octet-stream",
-        "Content-Disposition": `inline; filename="${encodeURIComponent(url.searchParams.get("name") || "anhang")}"`
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(url.searchParams.get("name") || "anhang")}`
       });
       return res.end(buf);
     }
