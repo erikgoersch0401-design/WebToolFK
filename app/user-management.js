@@ -282,7 +282,7 @@
       state.live.status = "connecting";
       state.unsubCustomers = global.FKCloud.subscribeAllUsers(users => {
         if (Array.isArray(users)) {
-          state.customers = users.filter(u => !u.isWebToolAdmin);
+          state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
           state.lastSyncAt = Date.now();
           state.loaded = true;
           state.live.status = "live";
@@ -325,7 +325,7 @@
           typeof cloud.getAllUsersAdmin === "function" ? cloud.getAllUsersAdmin() : Promise.resolve(null),
           typeof cloud.getAllWebToolAdmins === "function" ? cloud.getAllWebToolAdmins() : Promise.resolve(null)
         ]);
-        if (Array.isArray(users)) state.customers = users.filter(u => !u.isWebToolAdmin);
+        if (Array.isArray(users)) state.customers = users.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
         if (Array.isArray(admins) && (admins.length > 0 || !state.internals.length)) {
           state.internals = admins;
           ensureCurrentAdminSeeded(ctx);
@@ -382,7 +382,7 @@
       if (typeof global.FKCloud.getAllUsersAdmin === "function") {
         const freshUsers = await global.FKCloud.getAllUsersAdmin();
         if (Array.isArray(freshUsers)) {
-          state.customers = freshUsers.filter(u => !u.isWebToolAdmin);
+          state.customers = freshUsers.filter(u => !u.isWebToolAdmin && !u.isServiceAccount);
           state.lastSyncAt = Date.now();
           state.loaded = true;
           saveLocalCache();
@@ -993,6 +993,7 @@
           <p style="opacity:.75;margin:4px 0 10px;">Community-Foto und Biografie der zentralen Kategorie-Profile, zum Beispiel Kundenservice. Kein Studiofoto. Gesteuert wird zentral hier im WebTool, nicht ueber die Apps.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-central="${cat.key}">✎ ${esc(cat.label)}-Profil</button>`).join("")}
+            <button type="button" class="bs-chip-btn" data-um-central="admin">✎ Admin-Profil</button>
           </div>
           <div id="umCentralEditor" style="margin-top:12px;"></div>
         </div>` : ""}
@@ -1138,7 +1139,16 @@
           setTimeout(() => warn.remove(), 3500);
         }
         const key = btn.getAttribute("data-um-central");
-        const cat = STAFF_CATEGORIES.find(c => c.key === key);
+        const cat = STAFF_CATEGORIES.find(c => c.key === key) || (key === "admin" ? { key: "admin", label: "Admin" } : null);
+        // Kategorie ohne Nutzer: erst anlegen
+        const hasUser = key === "admin"
+          ? state.internals.some(x => x.role !== "staff")
+          : state.internals.some(x => Array.isArray(x.categories) && x.categories.includes(key));
+        if (!hasUser) {
+          const box0 = document.getElementById("umCentralEditor");
+          if (box0) box0.innerHTML = `<p style="padding:14px;border:1px dashed #9ca3af;border-radius:10px;">Bitte lege erst mindestens einen Nutzer für die Kategorie <strong>${esc(cat ? cat.label : key)}</strong> an. Danach kannst du hier den zentralen Steckbrief pflegen.</p>`;
+          return;
+        }
         const box = document.getElementById("umCentralEditor");
         if (!box || !cat) return;
         const prof = (global.FKCloud && global.FKCloud.getCentralProfile) ? await global.FKCloud.getCentralProfile(key) : null;
