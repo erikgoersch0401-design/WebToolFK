@@ -2343,7 +2343,7 @@
         const box = document.getElementById("umTicketList");
         if (!box) return;
         if (tab === "email") box.innerHTML = `<p style="opacity:.75;">E-Mail-Management: Hier kommen die eingehenden E-Mails als Tickets rein.</p>`;
-        else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;">Anrufbeantworter: Hier kommen die Nachrichten vom Anrufbeantworter rein.</p>`;
+        else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;font-size:18px;text-align:center;padding:40px 0;">Noch in Entwicklung.</p>`;
         else box.innerHTML = `<p style="opacity:.75;">Lade Kundenservice-Chats…</p>`;
         if (tab === "chat") loadTicketChats();
       });
