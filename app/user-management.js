@@ -2020,6 +2020,25 @@
             `).join("")}
           </div>
 
+          <div class="um-form-section">Foto (interner Nutzer)</div>
+          <div style="display:flex;align-items:center;gap:16px;">
+            <span id="umStaffPhotoPreview" title="Groß anzeigen" style="cursor:pointer;display:inline-block;">${a.profilePicUrl && a.profilePicUrl !== "default"
+              ? `<img src="${esc(a.profilePicUrl)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`
+              : `<span class="um-avatar is-cust" style="width:72px;height:72px;opacity:.45;">${esc(getInitials(a))}</span>`}</span>
+            <div>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umStaffCamBtn">Bild jetzt aufnehmen</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umStaffUploadBtn">Bild hochladen</button>
+              <input type="file" id="umStaffFile" accept="image/*" style="display:none;">
+              <div id="umStaffCamWrap" style="display:none;margin-top:10px;">
+                <video id="umStaffVideo" autoplay playsinline style="width:320px;max-width:100%;border-radius:10px;background:#111;"></video>
+                <div style="margin-top:8px;">
+                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umStaffSnapBtn">Foto machen</button>
+                  <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umStaffCamCancelBtn">Abbrechen</button>
+                </div>
+              </div>
+              <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto wird sofort gespeichert, wie beim Kunden-Studiofoto." : "Foto wird nach dem Anlegen gespeichert."}</small>
+            </div>
+          </div>
           <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
           <div class="um-grid-2">
             <div>
@@ -2083,6 +2102,52 @@
     bindPasswordChecklist("umIntPassword", "umIntPassword2", "umIntPwCheck");
     document.getElementById("umIntCancelBtn")?.addEventListener("click", close);
     bindModalEyeButtons(backdrop);
+
+    let pendingStaffPhoto = null;
+    const saveStaffPhoto = async (blob) => {
+      if (!blob) return;
+      pendingStaffPhoto = blob;
+      const prev = document.getElementById("umStaffPhotoPreview");
+      if (prev) prev.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`;
+      if (!isEdit) { showToast("Foto vorgemerkt, wird nach dem Anlegen gespeichert."); return; }
+      if (!global.FKCloud || typeof global.FKCloud.uploadStaffPhoto !== "function") return;
+      const url = await global.FKCloud.uploadStaffPhoto(a.docId || a.uid, blob);
+      if (!url) { showToast("Foto konnte nicht gespeichert werden (Storage-Regeln prüfen).", true); return; }
+      a.profilePicUrl = url;
+      pendingStaffPhoto = null;
+      showToast("Foto gespeichert.");
+    };
+    let staffCamStream = null;
+    const stopStaffCam = () => {
+      if (staffCamStream) staffCamStream.getTracks().forEach(tr => tr.stop());
+      staffCamStream = null;
+      const wrap = document.getElementById("umStaffCamWrap");
+      if (wrap) wrap.style.display = "none";
+    };
+    document.getElementById("umStaffCamBtn")?.addEventListener("click", async () => {
+      try {
+        staffCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const wrap = document.getElementById("umStaffCamWrap");
+        const video = document.getElementById("umStaffVideo");
+        if (wrap) wrap.style.display = "";
+        if (video) video.srcObject = staffCamStream;
+      } catch (err) { showToast("Kamera nicht verfügbar: " + (err.message || err), true); }
+    });
+    document.getElementById("umStaffCamCancelBtn")?.addEventListener("click", stopStaffCam);
+    document.getElementById("umStaffSnapBtn")?.addEventListener("click", () => {
+      const video = document.getElementById("umStaffVideo");
+      if (!video || !video.videoWidth) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = 600; canvas.height = 600;
+      const side = Math.min(video.videoWidth, video.videoHeight);
+      canvas.getContext("2d").drawImage(video, (video.videoWidth-side)/2, (video.videoHeight-side)/2, side, side, 0, 0, 600, 600);
+      canvas.toBlob(blob => { stopStaffCam(); saveStaffPhoto(blob); }, "image/jpeg", 0.9);
+    });
+    document.getElementById("umStaffUploadBtn")?.addEventListener("click", () => document.getElementById("umStaffFile")?.click());
+    document.getElementById("umStaffFile")?.addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (file) saveStaffPhoto(file);
+    });
 
     const syncRoleUI = roleVal => {
       const isAdm = roleVal === "studio_admin";
@@ -2230,6 +2295,10 @@
             showErr(msg);
             if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
             return;
+          }
+          if (res.admin && pendingStaffPhoto && typeof global.FKCloud.uploadStaffPhoto === "function") {
+            const photoUrl = await global.FKCloud.uploadStaffPhoto(res.admin.docId || res.admin.uid, pendingStaffPhoto);
+            if (photoUrl) res.admin.profilePicUrl = photoUrl;
           }
           if (res.admin) {
             const idx = state.internals.findIndex(x => (x.docId || x.uid) === (res.admin.docId || res.admin.uid));

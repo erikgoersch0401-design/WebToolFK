@@ -2457,6 +2457,21 @@
       }
     },
 
+    async uploadStaffPhoto(docId, fileOrBlob) {
+      if (!init() || !storage || !fileOrBlob || !docId) return null;
+      try {
+        const ref = storage.ref().child("profile_pics/webtool_" + docId + ".jpg");
+        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        const url = await ref.getDownloadURL();
+        await db.collection("webtool_admins").doc(String(docId)).set(
+          { profilePicUrl: url, updatedAt: Date.now() }, { merge: true });
+        return url;
+      } catch (err) {
+        console.warn("Staff photo upload warning:", err);
+        return null;
+      }
+    },
+
     async uploadInternalPhoto(uid, fileOrBlob) {
       if (!init() || !storage || !fileOrBlob || !uid) return null;
       try {
