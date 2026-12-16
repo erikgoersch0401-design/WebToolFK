@@ -385,12 +385,14 @@ Offene Punkte: - [ ] Beschreibung
 - [x] 2026-12-16 16:48 Neuer User erstellen (erledigt, Profil erstellt sich mit kurzem Verzug)
 - [x] 2026-12-16 16:48 Interne Nutzer Foto & Kategorie-Logik im WebTool (`uploadCentralPhoto`/`uploadStaffPhoto` mit `photoUpdatedAt`, sicheren Kategorie-Metadaten, Cache-Busting & Vererbung für neue interne Nutzer)
 - [x] 2026-12-16 16:48 Sprachnachrichten-Anbindung & Storage-Regeln (`FitnessKindV6/storage.rules`) für Direkt-, Gruppen- & Kundenservice-Chat abgestimmt
+- [x] 2026-12-16 18:02 Kategorie-Foto-Sync aus `webtool_admins`, Upload-Kompression & Cache-Busting (`cloud-sync.js`, `user-management.js`, `index.html`)
+- [x] 2026-12-16 19:42 Kundenservice Ticket-System im WebTool (`cloud-sync.js`, `user-management.js`): Echtzeit-Listener auf `support_tickets`, aktive Reiter (`Offen`, `In Bearbeitung`, `Beantwortet`, `Erledigt`, `Alle`) mit Live-Zählern & Suche, „Ich übernehme“, Statuswechsel, Ticket schließen/wieder öffnen (mit System-Hinweis) & Kunden-Ticket-Historie
 - [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
 - [ ] Galerie-Raster mit Mehrfachauswahl, Bild/Video zuschneiden, Video stumm schalten
 - [ ] Echtes Erhalten-am in Medienansicht
 - [ ] HEVC-Videos ohne Handy-Einstellung
 - [ ] PDF-Anhang Test
-- [ ] Ticket-Feinheiten (Status, Ich übernehme, Kategorien pro Kunde)
+- [x] 2026-12-16 19:42 Ticket-Feinheiten (Status-Reiter, Ich übernehme, Ticket schließen/wieder öffnen & Kunden-Ticket-Historie)
 - [ ] Umfragen mit Balkendiagramm
 - [ ] Telegram & WhatsApp Business (Meta) als externe Kanäle
 - [ ] SEPA-Tab (Vertrag & SEPA)

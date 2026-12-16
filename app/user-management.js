@@ -3867,7 +3867,7 @@
       <div class="webseite-view um-view">
         <div class="ac-hero-head"><div>
           <h2 id="umTicketTitle">E-Mail-Management</h2>
-          <p class="webseite-subtitle">Hier laufen die Anfragen zusammen: Mitglied hat dem Kundenservice geschrieben, E-Mails liegen vor. Struktur bauen wir als Naechstes.</p>
+          <p class="webseite-subtitle">Alle Kundenservice-Tickets live nach Status (Offen, In Bearbeitung, Beantwortet, Erledigt) – jede erste Kundennachricht öffnet automatisch ein Ticket.</p>
         </div></div>
         <div style="display:none;">
           <button type="button" data-um-ticket-tab="email" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">E-Mail-Management</button>
@@ -3901,733 +3901,952 @@
     const loadTicketChats = () => {
       const box = document.getElementById("umTicketList");
       if (!box) return;
-      box.innerHTML = `<div style="display:grid;grid-template-columns:200px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:560px;">
+      if (typeof state.unsubTicketList === "function") { try { state.unsubTicketList(); } catch (_) {} state.unsubTicketList = null; }
+      if (typeof state.unsubTicketDetail === "function") { try { state.unsubTicketDetail(); } catch (_) {} state.unsubTicketDetail = null; }
+
+      const staffActorName = (() => {
+        const cu = (ctx && ctx.currentUser) || {};
+        const full = [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim();
+        return full || cu.view_username || cu.save_username || "Kundenservice";
+      })();
+
+      const STATUS_META = {
+        offen: { label: "Offen", bg: "#dc2626", soft: "#fee2e2" },
+        bearbeitung: { label: "In Bearbeitung", bg: "#d97706", soft: "#fef3c7" },
+        beantwortet: { label: "Beantwortet", bg: "#2563eb", soft: "#dbeafe" },
+        erledigt: { label: "Erledigt", bg: "#16a34a", soft: "#dcfce7" }
+      };
+
+      let activeFolder = "offen";
+      let searchQuery = "";
+      let allTickets = [];
+      let selectedTicketKey = "";
+
+      box.innerHTML = `<div style="display:grid;grid-template-columns:210px 1fr 1.25fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:580px;">
         <div style="border-right:1px solid #d1d5db;padding:12px;">
-          <div style="font-weight:700;margin-bottom:8px;">Ordner</div>
-          <div data-um-chat-cat="offen" style="padding:8px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;">Offen</div>
-          <div data-um-chat-cat="bearbeitung" style="padding:8px;border-radius:8px;cursor:pointer;">In Bearbeitung</div>
-          <div data-um-chat-cat="beantwortet" style="padding:8px;border-radius:8px;cursor:pointer;">Beantwortet</div>
-          <div data-um-chat-cat="erledigt" style="padding:8px;border-radius:8px;cursor:pointer;">Erledigt</div>
-          <div data-um-chat-cat="alle" style="padding:8px;border-radius:8px;cursor:pointer;">Alle</div>
+          <div style="font-weight:700;margin-bottom:8px;">Ticket-Reiter</div>
+          <div data-um-chat-cat="offen" style="padding:9px 10px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Offen</span><span data-um-cat-count="offen" style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="bearbeitung" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>In Bearbeitung</span><span data-um-cat-count="bearbeitung" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="beantwortet" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Beantwortet</span><span data-um-cat-count="beantwortet" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="erledigt" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Erledigt</span><span data-um-cat-count="erledigt" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="alle" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e5e7eb;margin-top:8px;padding-top:10px;"><span>Alle Tickets</span><span data-um-cat-count="alle" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
         </div>
-        <div id="umChatList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:680px;">
-          <p style="padding:12px;opacity:.75;">Lade Kundenservice-Chats…</p>
+        <div style="border-right:1px solid #d1d5db;display:flex;flex-direction:column;min-height:0;max-height:700px;">
+          <div style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">
+            <input type="text" id="umTicketSearch" placeholder="Ticket-Nr., Kunde oder Text suchen…" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;box-sizing:border-box;">
+          </div>
+          <div id="umChatList" style="flex:1 1 auto;overflow-y:auto;">
+            <p style="padding:12px;opacity:.75;">Lade Kundenservice-Tickets…</p>
+          </div>
         </div>
         <div id="umChatDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;height:calc(100dvh - 300px);max-height:calc(100dvh - 300px);min-height:0;">
-          <p style="opacity:.75;">Chat links auswaehlen. Jeder Kunde hat seinen eigenen Verlauf, getrennt nach Kundenkonto.</p>
+          <p style="opacity:.75;">Ticket links auswählen. Neue Kundennachrichten öffnen automatisch ein Ticket im Reiter <strong>Offen</strong>.</p>
         </div>
       </div>`;
-      if (!(global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function")) return;
-      global.FKCloud.getKundenserviceTickets().then(list => {
+
+      const ticketKeyOf = tk => tk.ticketId ? ("tk:" + tk.ticketId) : ("chat:" + tk.chatId);
+
+      const updateFolderHighlights = () => {
+        const counts = { offen: 0, bearbeitung: 0, beantwortet: 0, erledigt: 0, alle: allTickets.length };
+        allTickets.forEach(tk => {
+          const st = (STATUS_META[tk.status] ? tk.status : "offen");
+          counts[st] = (counts[st] || 0) + 1;
+        });
+        box.querySelectorAll("[data-um-chat-cat]").forEach(el => {
+          const cat = el.getAttribute("data-um-chat-cat");
+          const active = cat === activeFolder;
+          el.style.background = active ? "#fee2e2" : "transparent";
+          el.style.fontWeight = active ? "700" : "400";
+          const badge = el.querySelector("[data-um-cat-count]");
+          if (badge) {
+            badge.textContent = String(counts[cat] || 0);
+            if (cat === "offen" && counts.offen > 0) {
+              badge.style.background = "#dc2626";
+              badge.style.color = "#fff";
+            } else {
+              badge.style.background = active ? "#dc2626" : "#e5e7eb";
+              badge.style.color = active ? "#fff" : "#111";
+            }
+          }
+        });
+      };
+
+      const openTicketDetail = tk => {
+        if (!tk) return;
+        selectedTicketKey = ticketKeyOf(tk);
+        if (typeof state.unsubTicketDetail === "function") { try { state.unsubTicketDetail(); } catch (_) {} state.unsubTicketDetail = null; }
+
+        const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+        const name = cust ? getFullName(cust) : (tk.userName && tk.userName !== tk.uid ? tk.userName : "Kunde");
+        const chatId = tk.chatId || [tk.uid, "kundenservice"].sort().join("_");
+        const uid = tk.uid;
+        const ticketId = tk.ticketId || "";
+        const ticketNumber = tk.ticketNumber || "Legacy-Chat";
+        const isRealTicket = !!ticketId;
+        const stKey = STATUS_META[tk.status] ? tk.status : "offen";
+        const stInfo = STATUS_META[stKey];
+        const isClosed = stKey === "erledigt";
+
+        if (isRealTicket && global.FKCloud.markSupportTicketRead) {
+          global.FKCloud.markSupportTicketRead(ticketId, chatId);
+        }
+
+        const customerHistory = allTickets
+          .filter(x => x.uid === uid)
+          .sort((a, b) => (b.updatedAt || b.lastMessageTimestamp || 0) - (a.updatedAt || a.lastMessageTimestamp || 0));
+
+        const detail = document.getElementById("umChatDetail");
+        if (!detail) return;
+        detail.innerHTML = `
+          <div style="flex:0 0 auto;position:relative;border-bottom:1px solid #e5e7eb;padding-bottom:10px;margin-bottom:4px;">
+            <div id="umChatHeaderNormal">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h3 style="margin:0;">${esc(name)}</h3>
+                    <span style="background:#111827;color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">#${esc(ticketNumber)}</span>
+                    <span id="umTicketStatusPill" style="background:${stInfo.bg};color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${esc(stInfo.label)}</span>
+                    ${tk.assignedTo ? `<span style="background:#f3f4f6;color:#111;padding:2px 8px;border-radius:99px;font-size:11px;">👤 ${esc(tk.assignedTo)}</span>` : ""}
+                  </div>
+                  <div id="umChatStatus" style="font-size:12px;opacity:.75;min-height:16px;margin-top:2px;"></div>
+                </div>
+                ${isRealTicket ? `
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <select id="umTicketStatusSelect" style="padding:4px 8px;border-radius:8px;border:1px solid #d1d5db;font-size:12px;">
+                    <option value="offen" ${stKey === "offen" ? "selected" : ""}>Offen</option>
+                    <option value="bearbeitung" ${stKey === "bearbeitung" ? "selected" : ""}>In Bearbeitung</option>
+                    <option value="beantwortet" ${stKey === "beantwortet" ? "selected" : ""}>Beantwortet</option>
+                    <option value="erledigt" ${stKey === "erledigt" ? "selected" : ""}>Erledigt</option>
+                  </select>
+                  <button type="button" id="umTicketClaimBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;">👤 Ich übernehme</button>
+                  <button type="button" id="umTicketToggleCloseBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;${isClosed ? "background:#dcfce7;color:#166534;" : "background:#fee2e2;color:#991b1b;"}">${isClosed ? "🔓 Wieder öffnen" : "🔒 Ticket schließen"}</button>
+                </div>` : ""}
+              </div>
+              ${customerHistory.length > 1 ? `
+              <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
+                <span style="opacity:.75;">Kunden-Historie (${customerHistory.length}):</span>
+                <select id="umCustomerTicketSwitch" style="padding:3px 8px;border-radius:6px;border:1px solid #d1d5db;font-size:12px;max-width:340px;">
+                  ${customerHistory.map(ht => `<option value="${esc(ticketKeyOf(ht))}" ${ticketKeyOf(ht) === selectedTicketKey ? "selected" : ""}>#${esc(ht.ticketNumber)} · ${esc((STATUS_META[ht.status] || STATUS_META.offen).label)} · ${esc((ht.subject || ht.lastMessageText || "").slice(0, 36))}</option>`).join("")}
+                </select>
+              </div>` : ""}
+            </div>
+            <div id="umChatSelBar" style="display:none;align-items:center;gap:6px;background:#111B21;color:#fff;padding:8px 10px;border-radius:10px;margin-bottom:4px;">
+              <button type="button" id="umSelClose" title="Auswahl aufheben" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:2px 6px;">←</button>
+              <strong id="umSelCount" style="flex:1;font-size:15px;">1</strong>
+              <button type="button" id="umSelReply" title="Antworten" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">↩</button>
+              <button type="button" id="umSelStar" title="Markieren" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">★</button>
+              <button type="button" id="umSelCopy" title="Kopieren" style="background:none;border:none;color:#fff;font-size:15px;cursor:pointer;padding:4px 8px;">📋</button>
+              <button type="button" id="umSelDelete" title="Löschen" style="background:none;border:none;color:#fca5a5;font-size:16px;cursor:pointer;padding:4px 8px;">🗑</button>
+              <button type="button" id="umSelForward" title="Weiterleiten" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">↪</button>
+            </div>
+            <div id="umChatReactBanner" style="display:none;align-items:center;gap:4px;background:#1F2937;color:#fff;padding:5px 10px;border-radius:22px;margin-top:4px;width:fit-content;box-shadow:0 6px 20px rgba(0,0,0,.3);"></div>
+          </div>
+          <div id="umChatMsgs" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 0;">Lade Verlauf…</div>
+          <div style="flex:0 0 auto;">
+            <hr>
+            ${isClosed ? `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;">
+              <span style="font-size:13px;">🔒 Dieses Ticket ist <strong>erledigt</strong>${tk.closedBy ? ` (geschlossen von ${esc(tk.closedBy)})` : ""}. Zum Antworten wieder öffnen.</span>
+              <button type="button" id="umReopenFromBar" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 14px;font-size:13px;">🔓 Wieder öffnen</button>
+            </div>` : ""}
+            <div id="umChatReplyBar" style="display:none;align-items:center;gap:8px;padding:6px 10px;background:#f3f4f6;border-left:4px solid #dc2626;border-radius:6px;margin-bottom:6px;">
+              <div style="flex:1;min-width:0;">
+                <div id="umChatReplySender" style="font-size:12px;font-weight:700;color:#dc2626;"></div>
+                <div id="umChatReplyText" style="font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+              </div>
+              <button type="button" id="umChatReplyCancel" style="background:none;border:none;font-size:16px;cursor:pointer;">✕</button>
+            </div>
+            <div id="umReplyComposerWrap" style="${isClosed ? "display:none;" : ""}">
+              <label><strong>Antworten als Kundenservice</strong></label>
+              <textarea id="umChatReply" rows="3" style="width:100%;"></textarea>
+              <input type="file" id="umChatFile" accept="image/*,video/*,application/pdf" style="display:none;">
+              <div id="umVoiceBar" style="display:none;align-items:center;gap:8px;padding:8px 10px;background:#111827;color:#fff;border-radius:12px;margin-top:8px;">
+                <button type="button" id="umVoiceTrash" title="Aufnahme löschen" style="background:none;border:none;color:#ef4444;font-size:18px;cursor:pointer;">🗑</button>
+                <strong id="umVoiceTime" style="color:#ef4444;font-size:13px;min-width:42px;">00:00</strong>
+                <canvas id="umVoiceWave" width="220" height="32" style="flex:1;height:32px;min-width:80px;"></canvas>
+                <button type="button" id="umVoiceLock" title="Sperren (freihändig)" style="background:#1f2937;border:1px solid #4b5563;color:#fff;border-radius:14px;padding:4px 9px;font-size:12px;cursor:pointer;">🔒 Sperren</button>
+                <button type="button" id="umVoiceSend" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 14px;">Senden</button>
+              </div>
+              <div id="umChatInputActions" style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+                <button type="button" class="bs-chip-btn" id="umChatAttachBtn" title="Bild, Video oder PDF anhängen">📎 Datei</button>
+                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatSendBtn">🎤 Sprachnachricht</button>
+                <span id="umChatMsg" style="align-self:center;font-size:13px;"></span>
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById("umCustomerTicketSwitch")?.addEventListener("change", e => {
+          const found = allTickets.find(x => ticketKeyOf(x) === e.target.value);
+          if (found) {
+            openTicketDetail(found);
+            renderFilteredTicketList();
+          }
+        });
+
+        const applyStatusUpdate = async (newStatus, opts) => {
+          if (!isRealTicket || !global.FKCloud.updateSupportTicketStatus) return;
+          try {
+            await global.FKCloud.updateSupportTicketStatus(ticketId, newStatus, Object.assign({
+              actorName: staffActorName,
+              ticketNumber,
+              chatId,
+              addSystemMessage: true
+            }, opts || {}));
+            tk.status = newStatus;
+            if (opts && opts.assignedTo !== undefined) tk.assignedTo = opts.assignedTo;
+            openTicketDetail(tk);
+          } catch (err) {
+            alert("Status konnte nicht geändert werden: " + (err.message || err));
+          }
+        };
+
+        document.getElementById("umTicketStatusSelect")?.addEventListener("change", e => {
+          applyStatusUpdate(e.target.value);
+        });
+        document.getElementById("umTicketClaimBtn")?.addEventListener("click", () => {
+          applyStatusUpdate("bearbeitung", { assignedTo: staffActorName });
+        });
+        document.getElementById("umTicketToggleCloseBtn")?.addEventListener("click", () => {
+          applyStatusUpdate(isClosed ? "offen" : "erledigt");
+        });
+        document.getElementById("umReopenFromBar")?.addEventListener("click", () => {
+          applyStatusUpdate("offen");
+        });
+
+        const unsubs = [];
+        if (global.FKCloud.subscribeUserStatus) {
+          unsubs.push(global.FKCloud.subscribeUserStatus(uid, st => {
+            const el = document.getElementById("umChatStatus");
+            if (!el || !st) return;
+            el.textContent = st.isTyping ? "schreibt…" : st.isOnline ? "● online" : "offline";
+            el.style.color = st.isTyping ? "#dc2626" : st.isOnline ? "#16a34a" : "";
+          }));
+        }
+
+        let pendingChatUploads = [];
+        let renderedMsgMetaMap = {};
+        let lastAllMsgs = [];
+        const selectedMsgIds = new Set();
+        let activeReplyTarget = null;
+        const ticketExtraBase = isRealTicket ? { ticketId, ticketNumber } : {};
+
+        const getQuickWebReactions = () => {
+          try {
+            const saved = JSON.parse(localStorage.getItem("FK_RECENT_REACTIONS") || "[]");
+            const merged = [];
+            (Array.isArray(saved) ? saved : []).concat(CLASSIC_CHAT_REACTIONS).forEach(em => {
+              if (em && !merged.includes(em)) merged.push(em);
+            });
+            return merged.slice(0, 7);
+          } catch (_) { return CLASSIC_CHAT_REACTIONS; }
+        };
+        const rememberWebReaction = em => {
+          try {
+            const cur = JSON.parse(localStorage.getItem("FK_RECENT_REACTIONS") || "[]").filter(x => x !== em);
+            cur.unshift(em);
+            localStorage.setItem("FK_RECENT_REACTIONS", JSON.stringify(cur.slice(0, 5)));
+          } catch (_) {}
+        };
+
+        const updateSelectionUi = () => {
+          const selBar = document.getElementById("umChatSelBar");
+          const hdrNorm = document.getElementById("umChatHeaderNormal");
+          const reactBanner = document.getElementById("umChatReactBanner");
+          const countEl = document.getElementById("umSelCount");
+          const replyBtn = document.getElementById("umSelReply");
+          const copyBtn = document.getElementById("umSelCopy");
+          if (!selBar || !hdrNorm || !reactBanner) return;
+          const selectedMsgs = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          if (!selectedMsgs.length) {
+            selBar.style.display = "none";
+            reactBanner.style.display = "none";
+            hdrNorm.style.display = "block";
+            return;
+          }
+          hdrNorm.style.display = "none";
+          selBar.style.display = "flex";
+          if (countEl) countEl.textContent = String(selectedMsgs.length);
+          if (replyBtn) replyBtn.style.display = selectedMsgs.length === 1 ? "inline-block" : "none";
+          if (copyBtn) copyBtn.style.display = selectedMsgs.some(m => (m.text || "").trim()) ? "inline-block" : "none";
+          if (selectedMsgs.length === 1) {
+            const single = selectedMsgs[0];
+            const myReact = (single.reactions || {}).kundenservice || "";
+            reactBanner.style.display = "flex";
+            reactBanner.innerHTML = getQuickWebReactions().map(em =>
+              `<button type="button" data-um-banner-react="${esc(em)}" style="background:${myReact === em ? "#dc2626" : "transparent"};border:none;border-radius:14px;font-size:18px;cursor:pointer;padding:2px 6px;">${em}</button>`
+            ).join("") +
+            `<button type="button" id="umBannerReactAll" title="Alle Emojis" style="background:#374151;color:#fff;border:none;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;padding:2px 8px;">＋</button>` +
+            (myReact ? `<button type="button" data-um-banner-react="${esc(myReact)}" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:12px;font-size:12px;cursor:pointer;padding:2px 8px;">✕</button>` : "");
+          } else {
+            reactBanner.style.display = "none";
+          }
+        };
+
+        const clearSelection = () => {
+          selectedMsgIds.clear();
+          updateSelectionUi();
+          onMsgs(lastAllMsgs, true);
+        };
+
+        const onMsgs = (msgs, keepScroll) => {
+          const wrap = document.getElementById("umChatMsgs");
+          if (!wrap) return;
+          const prevScroll = wrap.scrollTop;
+          lastAllMsgs = msgs;
+          const combined = msgs.concat(pendingChatUploads);
+          renderedMsgMetaMap = {};
+          let lastDay = "";
+          wrap.innerHTML = combined.length ? combined.map((m, mIdx) => {
+            const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
+            const sep = day && day !== lastDay
+              ? `<div style="text-align:center;margin:12px 0;"><span style="background:#6b7280;color:#fff;padding:2px 10px;border-radius:6px;font-size:12px;">${esc(day)}</span></div>` : "";
+            lastDay = day || lastDay;
+            if (m.isSystemMessage || m.from === "system") {
+              return sep + `<div style="text-align:center;margin:8px 0;"><span style="display:inline-block;background:#f3f4f6;color:#374151;border:1px solid #d1d5db;padding:4px 12px;border-radius:99px;font-size:12px;">${esc(m.text || "")} · ${esc(m.time || "")}</span></div>`;
+            }
+            const mine = m.from === "me";
+            const msgKey = m.id || m.localTempId || ("idx_" + mIdx);
+            renderedMsgMetaMap[msgKey] = {
+              fromName: mine ? (m.staffName || "Kundenservice") : name,
+              timestamp: m.timestamp || 0,
+              isHd: !!m.isHd,
+              mediaMime: m.mediaMime || "",
+              reactions: m.reactions || {},
+              overlayJson: m.mediaOverlayJson || "",
+              text: m.text || "",
+              isMine: mine
+            };
+            const isSelected = m.id && selectedMsgIds.has(m.id);
+            const isStarred = !!m.isStarred || (Array.isArray(m.starredBy) && m.starredBy.includes("kundenservice"));
+            const bubble = mine
+              ? "background:#fff;color:#000;border:1px solid #ccc;border-radius:16px 16px 4px 16px;"
+              : "background:#2196F3;color:#fff;border-radius:16px 16px 16px 4px;";
+            const reactionsObj = m.reactions && typeof m.reactions === "object" ? m.reactions : {};
+            const counts = {};
+            Object.values(reactionsObj).forEach(em => { if (em) counts[em] = (counts[em] || 0) + 1; });
+            const myReaction = reactionsObj.kundenservice || "";
+            const reactionPills = Object.keys(counts).map(em => {
+              const isMine = em === myReaction;
+              const label = isMine ? (counts[em] > 1 ? `${em} ${counts[em]} ✕` : `${em} ✕`) : (counts[em] > 1 ? `${em} ${counts[em]}` : em);
+              return `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" title="${isMine ? "Klicken zum Entfernen" : "Reaktion setzen"}"
+                style="border:none;border-radius:12px;padding:2px 7px;font-size:12px;cursor:pointer;background:${isMine ? "#dc2626" : "#374151"};color:#fff;">${esc(label)}</button>`;
+            }).join("");
+            const replyQuote = (m.replyToSender || m.replyToText) ? `
+              <div style="margin-bottom:6px;padding:5px 8px;border-left:3px solid #dc2626;background:rgba(0,0,0,.08);border-radius:6px;font-size:12px;">
+                <div style="font-weight:700;">${esc(m.replyToSender || "Nachricht")}</div>
+                <div style="opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.replyToText || "Medien")}</div>
+              </div>` : "";
+            const audioBlock = m.audioUrl ? `
+              <div style="margin-bottom:6px;">
+                <audio controls src="${esc(m.audioUrl)}" style="max-width:260px;height:36px;"></audio>
+              </div>` : "";
+            const uploadBlock = m.isUploading ? `
+              <div id="umUpWrap_${esc(m.localTempId)}" style="margin-top:6px;">
+                <div id="umUpTxt_${esc(m.localTempId)}" style="font-size:11px;font-weight:700;margin-bottom:4px;">
+                  Wird hochgeladen: ${esc(formatMbProgressText(m.bytesTransferred, m.totalBytes, m.progress))}
+                </div>
+                <div style="width:100%;height:7px;background:#e5e7eb;border-radius:99px;overflow:hidden;">
+                  <div id="umUpBar_${esc(m.localTempId)}" style="height:100%;width:${Math.max(0, Math.min(100, m.progress || 0))}%;background:#dc2626;transition:width .15s;"></div>
+                </div>
+              </div>` : "";
+            return sep + `<div data-um-msg-row="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;padding:2px 4px;border-radius:10px;background:${isSelected ? "rgba(220,38,38,.18)" : "transparent"};">
+              <div class="um-chat-bubble" data-um-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" style="max-width:300px;padding:12px;user-select:none;${bubble}">
+                ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">${esc(m.staffName || "Kundenservice")}${m.isHd ? " · HD" : ""}</div>` : ""}
+                ${replyQuote}
+                ${(m.mediaUrls || []).map(u => {
+                  const isV = m.mediaMime && m.mediaMime.startsWith("video/") || /\.(mp4|mov|webm)(\?|$)/i.test(u);
+                  const isP = m.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
+                  const ov = renderOverlaySvgHtml(m.mediaOverlayJson);
+                  return isV
+                    ? `<div style="position:relative;display:inline-block;margin-bottom:6px;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}">
+                         <video src="${esc(u)}" preload="metadata" muted playsinline style="max-width:260px;border-radius:10px;display:block;pointer-events:none;"></video>
+                         ${ov}
+                         <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);border-radius:10px;">
+                           <span style="width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;">▶</span>
+                         </div>
+                       </div>`
+                    : isP
+                      ? `<div style="position:relative;width:220px;height:160px;margin-bottom:6px;border-radius:10px;overflow:hidden;border:1px solid #d1d5db;background:#fff;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}">
+                           <iframe src="${esc(u)}#page=1&toolbar=0&navpanes=0&scrollbar=0" style="width:100%;height:100%;border:none;pointer-events:none;background:#fff;"></iframe>
+                           ${ov}
+                           <div style="position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.74);color:#fff;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;">📄 PDF</div>
+                         </div>`
+                      : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
+                }).join("")}
+                ${audioBlock}
+                <div style="font-size:16px;">${esc(m.text || (((m.mediaUrls || []).length || m.audioUrl) ? "" : "(kein Text)"))}</div>
+                ${uploadBlock}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+                    ${reactionPills}
+                  </div>
+                  <div style="font-size:11px;opacity:.75;white-space:nowrap;">${isStarred ? "★ " : ""}${esc(m.time || "")}${mine ? (m.isUploading ? " ⏳" : " ✓✓") : ""}</div>
+                </div>
+              </div></div>`;
+          }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten in diesem Ticket.</p>`;
+          wrap.scrollTop = keepScroll ? prevScroll : wrap.scrollHeight;
+          updateSelectionUi();
+        };
+
+        let directMsgs = [], serviceMsgs = [];
+        const mergeMsgs = () => {
+          const all = directMsgs.concat(serviceMsgs)
+            .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          onMsgs(all);
+        };
+
+        if (isRealTicket && global.FKCloud.subscribeSupportTicketMessages) {
+          unsubs.push(global.FKCloud.subscribeSupportTicketMessages(ticketId, msgs => {
+            directMsgs = msgs;
+            serviceMsgs = [];
+            mergeMsgs();
+          }));
+        } else {
+          if (global.FKCloud.subscribeChatMessages) {
+            unsubs.push(global.FKCloud.subscribeChatMessages("direct", String(chatId).startsWith("service_") ? [uid, "kundenservice"].sort().join("_") : chatId, "kundenservice", "Kundenservice",
+              msgs => { directMsgs = msgs; mergeMsgs(); }));
+          }
+          if (global.FKCloud.subscribeServiceMessages) {
+            unsubs.push(global.FKCloud.subscribeServiceMessages(uid,
+              msgs => { serviceMsgs = msgs; mergeMsgs(); }));
+          }
+        }
+        state.unsubTicketDetail = () => unsubs.forEach(fn => { try { fn(); } catch (_) {} });
+
+        const updateSendMicButton = () => {
+          const replyEl = document.getElementById("umChatReply");
+          const btn = document.getElementById("umChatSendBtn");
+          if (!replyEl || !btn) return;
+          const hasText = replyEl.value.trim().length > 0;
+          btn.textContent = hasText ? "Antwort senden" : "🎤 Sprachnachricht";
+        };
+        document.getElementById("umChatReply")?.addEventListener("input", e => {
+          updateSendMicButton();
+          if (global.FKCloud.setTypingStatus) {
+            global.FKCloud.setTypingStatus(
+              { uid: "kundenservice", save_username: "Kundenservice" },
+              e.target.value.trim() ? uid : null
+            );
+          }
+        });
+
+        // Selection Bar & Reaction Banner Actions
+        document.getElementById("umSelClose")?.addEventListener("click", clearSelection);
+        document.getElementById("umSelReply")?.addEventListener("click", () => {
+          const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          if (sel.length !== 1) return;
+          const t = sel[0];
+          activeReplyTarget = {
+            id: t.id,
+            sender: t.from === "me" ? "Kundenservice" : name,
+            text: t.text || (t.audioUrl ? "🎤 Sprachnachricht" : "📎 Medien")
+          };
+          const bar = document.getElementById("umChatReplyBar");
+          document.getElementById("umChatReplySender").textContent = activeReplyTarget.sender;
+          document.getElementById("umChatReplyText").textContent = activeReplyTarget.text;
+          if (bar) bar.style.display = "flex";
+          clearSelection();
+        });
+        document.getElementById("umChatReplyCancel")?.addEventListener("click", () => {
+          activeReplyTarget = null;
+          const bar = document.getElementById("umChatReplyBar");
+          if (bar) bar.style.display = "none";
+        });
+        document.getElementById("umSelStar")?.addEventListener("click", async () => {
+          const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          for (const m of sel) {
+            await global.FKCloud.toggleChatMessageStar?.({
+              sourceCol: m.sourceCol || (isRealTicket ? "ticket" : "direct"), ticketId, chatId, customerUid: uid, messageId: m.id, actorUid: "kundenservice"
+            }).catch(() => {});
+          }
+          clearSelection();
+        });
+        document.getElementById("umSelCopy")?.addEventListener("click", () => {
+          const txt = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id)).map(m => (m.text || "").trim()).filter(Boolean).join("\n");
+          if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+          const msgEl = document.getElementById("umChatMsg");
+          if (msgEl && txt) msgEl.textContent = "✓ Kopiert";
+          clearSelection();
+        });
+        document.getElementById("umSelDelete")?.addEventListener("click", async () => {
+          const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          if (!sel.length || !confirm(`${sel.length} Nachricht(en) wirklich löschen?`)) return;
+          for (const m of sel) {
+            await global.FKCloud.deleteChatMessage?.({
+              sourceCol: m.sourceCol || (isRealTicket ? "ticket" : "direct"), ticketId, chatId, customerUid: uid, messageId: m.id
+            }).catch(() => {});
+          }
+          clearSelection();
+        });
+        document.getElementById("umSelForward")?.addEventListener("click", async () => {
+          const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          if (!sel.length) return;
+          const targets = allTickets.filter(t => t.status !== "erledigt");
+          if (!targets.length) { alert("Keine offenen Ziel-Tickets gefunden."); return; }
+          const choiceStr = prompt("Weiterleiten an (Nummer eingeben):\n" + targets.map((t, i) => `${i + 1}. #${t.ticketNumber} · ${t.userName}`).join("\n"));
+          const idx = Number(choiceStr) - 1;
+          const target = Number.isInteger(idx) && targets[idx] ? targets[idx] : null;
+          if (!target) return;
+          for (const m of sel) {
+            const targetExtra = target.ticketId ? { ticketId: target.ticketId, ticketNumber: target.ticketNumber } : {};
+            if ((m.mediaUrls && m.mediaUrls.length) || m.audioUrl) {
+              const u = m.audioUrl || m.mediaUrls[0];
+              await global.FKCloud.sendKundenserviceMedia(target.chatId, target.uid, staffActorName, u, m.text || "", Object.assign({
+                isHd: !!m.isHd, mediaMime: m.mediaMime || "", mediaOverlayJson: m.mediaOverlayJson || "", isAudio: !!m.audioUrl
+              }, targetExtra)).catch(() => {});
+            } else if (m.text) {
+              await global.FKCloud.sendKundenserviceReply(target.chatId, target.uid, staffActorName, m.text, targetExtra).catch(() => {});
+            }
+          }
+          const msgEl = document.getElementById("umChatMsg");
+          if (msgEl) msgEl.textContent = `✓ Weitergeleitet an #${target.ticketNumber}`;
+          clearSelection();
+        });
+        document.getElementById("umChatReactBanner")?.addEventListener("click", async e => {
+          const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
+          if (sel.length !== 1) return;
+          const targetMsg = sel[0];
+          const pickBtn = e.target.closest("[data-um-banner-react]");
+          if (pickBtn) {
+            const em = pickBtn.getAttribute("data-um-banner-react");
+            rememberWebReaction(em);
+            await global.FKCloud.toggleChatMessageReaction?.({
+              sourceCol: targetMsg.sourceCol || (isRealTicket ? "ticket" : "direct"), ticketId, chatId, customerUid: uid, messageId: targetMsg.id, emoji: em, actorUid: "kundenservice"
+            }).catch(() => {});
+            clearSelection();
+            return;
+          }
+          if (e.target.closest("#umBannerReactAll")) {
+            openEmojiPickerModal("Reaktion wählen", async em => {
+              rememberWebReaction(em);
+              await global.FKCloud.toggleChatMessageReaction?.({
+                sourceCol: targetMsg.sourceCol || (isRealTicket ? "ticket" : "direct"), ticketId, chatId, customerUid: uid, messageId: targetMsg.id, emoji: em, actorUid: "kundenservice"
+              }).catch(() => {});
+              clearSelection();
+            });
+          }
+        });
+
+        const msgsEl = document.getElementById("umChatMsgs");
+        let pressTimer = null;
+        let didLongPress = false;
+        msgsEl?.addEventListener("pointerdown", e => {
+          const bub = e.target.closest(".um-chat-bubble");
+          if (!bub) return;
+          const id = bub.getAttribute("data-um-msg-id");
+          if (!id) return;
+          didLongPress = false;
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(() => {
+            didLongPress = true;
+            if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
+            else selectedMsgIds.add(id);
+            onMsgs(lastAllMsgs, true);
+          }, 420);
+        });
+        ["pointerup", "pointerleave", "pointercancel"].forEach(evName => {
+          msgsEl?.addEventListener(evName, () => clearTimeout(pressTimer));
+        });
+        msgsEl?.addEventListener("contextmenu", e => {
+          const bub = e.target.closest(".um-chat-bubble");
+          if (!bub) return;
+          const id = bub.getAttribute("data-um-msg-id");
+          if (!id) return;
+          e.preventDefault();
+          if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
+          else selectedMsgIds.add(id);
+          onMsgs(lastAllMsgs, true);
+        });
+        msgsEl?.addEventListener("click", async e => {
+          if (didLongPress) { didLongPress = false; return; }
+          const reactPill = e.target.closest("[data-um-react-pill]");
+          if (reactPill && global.FKCloud.toggleChatMessageReaction) {
+            const emoji = reactPill.getAttribute("data-um-react-pill");
+            const messageId = reactPill.getAttribute("data-msg-id");
+            const sourceCol = reactPill.getAttribute("data-msg-col") || (isRealTicket ? "ticket" : "direct");
+            await global.FKCloud.toggleChatMessageReaction({
+              sourceCol, ticketId, chatId, customerUid: uid, messageId, emoji, actorUid: "kundenservice"
+            }).catch(() => {});
+            return;
+          }
+          if (selectedMsgIds.size > 0) {
+            const bub = e.target.closest(".um-chat-bubble");
+            const id = bub && bub.getAttribute("data-um-msg-id");
+            if (id) {
+              if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
+              else selectedMsgIds.add(id);
+              onMsgs(lastAllMsgs, true);
+              return;
+            }
+          }
+          const mediaBox = e.target.closest(".um-media-thumb");
+          if (mediaBox) {
+            const msgKey = mediaBox.getAttribute("data-msg-key") || "";
+            const meta = renderedMsgMetaMap[msgKey] || { fromName: name };
+            openMediaViewer(mediaBox.getAttribute("data-media"), meta, chatId, uid);
+          }
+        });
+
+        const uploadAndSendFile = async ({ file: editedFile, caption, isHd, mediaMime, mediaOverlayJson, isAudio }) => {
+          const msgEl = document.getElementById("umChatMsg");
+          const tempId = "up_" + Date.now();
+          const localPreviewUrl = URL.createObjectURL(editedFile);
+          const replyExtra = activeReplyTarget
+            ? { replyToId: activeReplyTarget.id, replyToSender: activeReplyTarget.sender, replyToText: activeReplyTarget.text }
+            : {};
+          activeReplyTarget = null;
+          const rBar = document.getElementById("umChatReplyBar");
+          if (rBar) rBar.style.display = "none";
+
+          const pendingObj = Object.assign({
+            localTempId: tempId,
+            from: "me",
+            sender: "Kundenservice",
+            staffName: staffActorName,
+            text: caption || "",
+            mediaUrls: isAudio ? [] : [localPreviewUrl],
+            audioUrl: isAudio ? localPreviewUrl : "",
+            mediaMime,
+            mediaOverlayJson: mediaOverlayJson || "",
+            isHd: !!isHd,
+            isUploading: true,
+            progress: 0,
+            bytesTransferred: 0,
+            totalBytes: editedFile.size || 0,
+            time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+            timestamp: Date.now()
+          }, replyExtra);
+          pendingChatUploads.push(pendingObj);
+          mergeMsgs();
+          if (msgEl) msgEl.textContent = isAudio ? "Lade Sprachnachricht hoch…" : "Lade Datei hoch…";
+          try {
+            const targetStorageChatId = String(chatId).startsWith("service_")
+              ? [uid, "kundenservice"].sort().join("_")
+              : chatId;
+            const url = await global.FKCloud.uploadChatImage(targetStorageChatId, editedFile, prog => {
+              pendingObj.progress = prog.progress;
+              pendingObj.bytesTransferred = prog.bytesTransferred;
+              pendingObj.totalBytes = prog.totalBytes;
+              const txtEl = document.getElementById("umUpTxt_" + tempId);
+              const barEl = document.getElementById("umUpBar_" + tempId);
+              if (txtEl) txtEl.textContent = "Wird hochgeladen: " + formatMbProgressText(prog.bytesTransferred, prog.totalBytes, prog.progress);
+              if (barEl) barEl.style.width = `${prog.progress}%`;
+            });
+            await global.FKCloud.sendKundenserviceMedia(chatId, uid, staffActorName, url, caption || "", Object.assign({
+              isHd: !!isHd,
+              mediaMime,
+              mediaOverlayJson: mediaOverlayJson || "",
+              isAudio: !!isAudio
+            }, replyExtra, ticketExtraBase));
+            pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
+            URL.revokeObjectURL(localPreviewUrl);
+            mergeMsgs();
+            if (msgEl) msgEl.textContent = url ? "✓ Gesendet" : "Upload fehlgeschlagen";
+          } catch (err) {
+            pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
+            URL.revokeObjectURL(localPreviewUrl);
+            mergeMsgs();
+            if (msgEl) msgEl.textContent = String(err.message || err);
+          }
+        };
+
+        document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
+          document.getElementById("umChatFile")?.click();
+        });
+        document.getElementById("umChatFile")?.addEventListener("change", e => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!file) return;
+          openChatMediaEditor(file, name, res => uploadAndSendFile(res));
+        });
+
+        // Live Waveform Voice Recorder in WebTool
+        let webRec = null, webStream = null, webChunks = [], webAudioCtx = null, webRaf = null;
+        let webRecStart = 0, webWaveBars = [], webLocked = false;
+        const stopWebRecorder = async shouldSend => {
+          cancelAnimationFrame(webRaf);
+          if (webAudioCtx) { try { webAudioCtx.close(); } catch (_) {} webAudioCtx = null; }
+          const vBar = document.getElementById("umVoiceBar");
+          const iAct = document.getElementById("umChatInputActions");
+          if (vBar) vBar.style.display = "none";
+          if (iAct) iAct.style.display = "flex";
+          if (!webRec) return;
+          const rec = webRec;
+          webRec = null;
+          const done = new Promise(res => { rec.onstop = res; });
+          try { if (rec.state !== "inactive") rec.stop(); } catch (_) {}
+          await done;
+          if (webStream) { webStream.getTracks().forEach(t => t.stop()); webStream = null; }
+          if (shouldSend && webChunks.length) {
+            const mime = rec.mimeType || "audio/webm";
+            const blob = new Blob(webChunks, { type: mime });
+            if (blob.size > 0) {
+              const ext = mime.includes("mp4") ? "m4a" : "webm";
+              const audioFile = new File([blob], `voice_${Date.now()}.${ext}`, { type: mime });
+              await uploadAndSendFile({ file: audioFile, caption: "", isHd: false, mediaMime: mime, mediaOverlayJson: "", isAudio: true });
+            }
+          }
+          webChunks = [];
+        };
+        const startWebRecorder = async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert("Mikrofon wird von diesem Browser nicht unterstützt.");
+            return;
+          }
+          try {
+            webStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+            webRec = mime ? new MediaRecorder(webStream, { mimeType: mime }) : new MediaRecorder(webStream);
+            webChunks = [];
+            webWaveBars = [];
+            webLocked = false;
+            webRec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) webChunks.push(ev.data); };
+            webRec.start(150);
+            webRecStart = Date.now();
+
+            const vBar = document.getElementById("umVoiceBar");
+            const iAct = document.getElementById("umChatInputActions");
+            const lockBtn = document.getElementById("umVoiceLock");
+            if (iAct) iAct.style.display = "none";
+            if (vBar) vBar.style.display = "flex";
+            if (lockBtn) { lockBtn.textContent = "🔒 Sperren"; lockBtn.style.background = "#1f2937"; }
+
+            const AC = window.AudioContext || window.webkitAudioContext;
+            let analyser = null, freqData = null;
+            if (AC) {
+              webAudioCtx = new AC();
+              const src = webAudioCtx.createMediaStreamSource(webStream);
+              analyser = webAudioCtx.createAnalyser();
+              analyser.fftSize = 64;
+              src.connect(analyser);
+              freqData = new Uint8Array(analyser.frequencyBinCount);
+            }
+            const waveCanvas = document.getElementById("umVoiceWave");
+            const wctx = waveCanvas ? waveCanvas.getContext("2d") : null;
+            let lastSample = 0;
+            const drawWave = () => {
+              const now = Date.now();
+              const sec = Math.floor((now - webRecStart) / 1000);
+              const tEl = document.getElementById("umVoiceTime");
+              if (tEl) tEl.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+              if (now - lastSample > 70) {
+                lastSample = now;
+                let amp = 0.15;
+                if (analyser && freqData) {
+                  analyser.getByteFrequencyData(freqData);
+                  const sum = freqData.reduce((a, b) => a + b, 0);
+                  amp = Math.min(1, Math.max(0.1, (sum / freqData.length) / 110));
+                }
+                webWaveBars.push(amp);
+                if (webWaveBars.length > 48) webWaveBars.shift();
+              }
+              if (wctx && waveCanvas) {
+                wctx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+                wctx.fillStyle = "#ef4444";
+                const bw = 3, gap = 2, cy = waveCanvas.height / 2;
+                let x = waveCanvas.width - bw;
+                for (let i = webWaveBars.length - 1; i >= 0 && x >= 0; i--) {
+                  const bh = Math.max(4, webWaveBars[i] * (waveCanvas.height * 0.85));
+                  wctx.fillRect(x, cy - bh / 2, bw, bh);
+                  x -= (bw + gap);
+                }
+              }
+              if (webRec) webRaf = requestAnimationFrame(drawWave);
+            };
+            drawWave();
+          } catch (err) {
+            alert("Mikrofon-Zugriff verweigert: " + (err.message || err));
+          }
+        };
+        document.getElementById("umVoiceTrash")?.addEventListener("click", () => stopWebRecorder(false));
+        document.getElementById("umVoiceSend")?.addEventListener("click", () => stopWebRecorder(true));
+        document.getElementById("umVoiceLock")?.addEventListener("click", e => {
+          webLocked = !webLocked;
+          e.currentTarget.textContent = webLocked ? "🔒 Gesperrt" : "🔒 Sperren";
+          e.currentTarget.style.background = webLocked ? "#dc2626" : "#1f2937";
+        });
+
+        document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
+          const replyEl = document.getElementById("umChatReply");
+          const text = replyEl ? replyEl.value.trim() : "";
+          const msg = document.getElementById("umChatMsg");
+          if (!text) {
+            await startWebRecorder();
+            return;
+          }
+          try {
+            const replyExtra = activeReplyTarget
+              ? { replyToId: activeReplyTarget.id, replyToSender: activeReplyTarget.sender, replyToText: activeReplyTarget.text }
+              : {};
+            await global.FKCloud.sendKundenserviceReply(chatId, uid, staffActorName, text, Object.assign({}, replyExtra, ticketExtraBase));
+            activeReplyTarget = null;
+            const rBar = document.getElementById("umChatReplyBar");
+            if (rBar) rBar.style.display = "none";
+            if (global.FKCloud.setTypingStatus) {
+              global.FKCloud.setTypingStatus({ uid: "kundenservice", save_username: "Kundenservice" }, null);
+            }
+            replyEl.value = "";
+            updateSendMicButton();
+            msg.textContent = "✓ Gesendet";
+          } catch (err) { msg.textContent = String(err.message || err); }
+        });
+      };
+
+      const renderFilteredTicketList = () => {
         const listEl = document.getElementById("umChatList");
         if (!listEl) return;
-        if (!list.length) { listEl.innerHTML = `<p style="padding:12px;opacity:.75;">Noch keine Kundenservice-Nachrichten.</p>`; return; }
-        listEl.innerHTML = list.map(tk => {
+        updateFolderHighlights();
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = allTickets.filter(tk => {
+          const st = STATUS_META[tk.status] ? tk.status : "offen";
+          if (activeFolder !== "alle" && st !== activeFolder) return false;
+          if (!q) return true;
+          const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+          const displayName = cust ? getFullName(cust) : (tk.userName || "");
+          return displayName.toLowerCase().includes(q)
+            || String(tk.ticketNumber || "").toLowerCase().includes(q)
+            || String(tk.subject || "").toLowerCase().includes(q)
+            || String(tk.lastMessageText || "").toLowerCase().includes(q);
+        });
+
+        if (!filtered.length) {
+          const emptyLabel = activeFolder === "offen"
+            ? "Keine offenen Tickets vorhanden."
+            : activeFolder === "alle"
+              ? "Noch keine Kundenservice-Tickets."
+              : `Keine Tickets im Reiter „${(STATUS_META[activeFolder] || {}).label || activeFolder}“.`;
+          listEl.innerHTML = `<p style="padding:16px;opacity:.75;">${emptyLabel}</p>`;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(tk => {
+          const key = ticketKeyOf(tk);
           const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
           const displayName = cust ? getFullName(cust) : (tk.userName && tk.userName !== tk.uid ? tk.userName : "Kunde");
           const avatar = cust ? avatarHtml(cust, 44)
             : (tk.userAvatar && tk.userAvatar !== "default"
               ? `<img src="${esc(tk.userAvatar)}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none'">`
               : `<div style="width:44px;height:44px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-weight:700;">${esc(displayName.slice(0, 1).toUpperCase())}</div>`);
-          return `<div data-um-chat-id="${esc(tk.chatId)}" data-um-chat-uid="${esc(tk.uid)}" data-um-chat-name="${esc(displayName)}" style="padding:12px 150px 12px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
-          <div style="display:flex;gap:12px;align-items:center;">
-            ${avatar}
-            <div>
-              <strong>${esc(displayName)}</strong>
-              <div style="opacity:.75;font-size:13px;">${esc(tk.lastMessageText || "")}</div>
-            </div>
-          </div>
-          <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
-            <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
-              <button type="button" data-um-chat-edit="${esc(tk.chatId)}" title="Oeffnen / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">✎</button>
-              <button type="button" data-um-chat-info="${esc(tk.chatId)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">ⓘ</button>
-              <button type="button" data-um-chat-trash="${esc(tk.chatId)}" title="Loeschen" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">🗑</button>
-            </div>
-            <div style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
-              <div style="font-size:11px;opacity:.85;">vor</div>
-              <div style="font-size:20px;font-weight:800;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).num : "–"}</div>
-              <div style="font-size:11px;opacity:.85;">${tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()).unit : ""}</div>
-            </div>
-          </div>
-        </div>`;
-        }).join("");
-        listEl.querySelectorAll("[data-um-chat-edit]").forEach(btn => {
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            btn.closest("[data-um-chat-id]")?.click();
-          });
-        });
-        listEl.querySelectorAll("[data-um-chat-info]").forEach(btn => {
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            const row = btn.closest("[data-um-chat-id]");
-            row?.click();
-            const detail = document.getElementById("umChatDetail");
-            const tk = list.find(x => x.chatId === btn.getAttribute("data-um-chat-info"));
-            if (detail && tk) {
-              const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
-              detail.innerHTML = `<h3 style="margin-top:0;">Info zum Chat</h3>
-                <table style="width:100%;border-collapse:collapse;">
-                  ${[["Kunde", esc(row.getAttribute("data-um-chat-name"))],
-                     ["Login-ID", esc(cust ? (cust.save_username || "—") : "—")],
-                     ["Status", esc(cust ? getCustomerStatusLabel(getCustomerStatusKey(cust)) : "—")],
-                     ["Letzte Nachricht", esc(tk.lastMessageText || "")],
-                     ["Kanal", "App-Chat"]]
-                    .map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:10px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:10px;">${v}</td></tr>`).join("")}
-                </table>`;
-            }
-          });
-        });
-        listEl.querySelectorAll("[data-um-chat-trash]").forEach(btn => {
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            const row = btn.closest("[data-um-chat-id]");
-            const detail = document.getElementById("umChatDetail");
-            detail.innerHTML = `<h3 style="margin-top:0;">Chat wirklich loeschen?</h3>
-              <p><strong>${esc(row.getAttribute("data-um-chat-name"))}</strong></p>
-              <p style="opacity:.8;">Der Verlauf wird fuer den Kundenservice entfernt.</p>
-              <div style="display:flex;gap:10px;margin-top:16px;">
-                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatTrashYes">Ja, loeschen</button>
-                <button type="button" class="bs-chip-btn" id="umChatTrashNo">Abbrechen</button>
-              </div>`;
-            document.getElementById("umChatTrashNo")?.addEventListener("click", () => {
-              detail.innerHTML = `<p style="opacity:.75;">Abgebrochen, nichts geloescht.</p>`;
-            });
-            document.getElementById("umChatTrashYes")?.addEventListener("click", () => {
-              row.style.transition = "transform .45s ease, opacity .45s ease";
-              row.style.transform = "translateX(-110%)";
-              row.style.opacity = "0";
-              setTimeout(() => row.remove(), 460);
-              detail.innerHTML = `<p>✓ Chat entfernt.</p>`;
-            });
-          });
-        });
-        listEl.querySelectorAll("[data-um-chat-id]").forEach(row => {
-          row.addEventListener("click", () => {
-            listEl.querySelectorAll("[data-um-chat-id]").forEach(r => {
-              const sel = r === row;
-              r.style.borderTop = sel ? "2px solid #dc2626" : "";
-              r.style.borderBottom = sel ? "2px solid #dc2626" : "2px solid #9ca3af";
-              r.style.background = sel ? "#fef2f2" : "";
-            });
-            const chatId = row.getAttribute("data-um-chat-id");
-            const uid = row.getAttribute("data-um-chat-uid");
-            const name = row.getAttribute("data-um-chat-name");
-            const detail = document.getElementById("umChatDetail");
-            detail.innerHTML = `
-              <div style="flex:0 0 auto;position:relative;">
-                <div id="umChatHeaderNormal">
-                  <h3 style="margin:0;">${esc(name)}</h3>
-                  <div id="umChatStatus" style="font-size:13px;opacity:.75;min-height:18px;"></div>
+          const stKey = STATUS_META[tk.status] ? tk.status : "offen";
+          const stInfo = STATUS_META[stKey];
+          const isSel = key === selectedTicketKey;
+          const age = tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()) : { num: "–", unit: "" };
+          const unreadPill = Number(tk.unreadByAdmin || 0) > 0
+            ? `<span style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 6px;font-size:10px;font-weight:700;">${tk.unreadByAdmin} neu</span>` : "";
+          return `<div data-um-ticket-key="${esc(key)}" style="padding:12px 150px 12px 12px;border-bottom:2px solid ${isSel ? "#dc2626" : "#9ca3af"};${isSel ? "border-top:2px solid #dc2626;background:#fef2f2;" : ""}cursor:pointer;position:relative;">
+            <div style="display:flex;gap:10px;align-items:center;">
+              ${avatar}
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(displayName)}</strong>
+                  <span style="background:${stInfo.bg};color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">${esc(stInfo.label)}</span>
+                  ${unreadPill}
                 </div>
-                <div id="umChatSelBar" style="display:none;align-items:center;gap:6px;background:#111B21;color:#fff;padding:8px 10px;border-radius:10px;margin-bottom:4px;">
-                  <button type="button" id="umSelClose" title="Auswahl aufheben" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:2px 6px;">←</button>
-                  <strong id="umSelCount" style="flex:1;font-size:15px;">1</strong>
-                  <button type="button" id="umSelReply" title="Antworten" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">↩</button>
-                  <button type="button" id="umSelStar" title="Markieren" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">★</button>
-                  <button type="button" id="umSelCopy" title="Kopieren" style="background:none;border:none;color:#fff;font-size:15px;cursor:pointer;padding:4px 8px;">📋</button>
-                  <button type="button" id="umSelDelete" title="Löschen" style="background:none;border:none;color:#fca5a5;font-size:16px;cursor:pointer;padding:4px 8px;">🗑</button>
-                  <button type="button" id="umSelForward" title="Weiterleiten" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:4px 8px;">↪</button>
-                </div>
-                <div id="umChatReactBanner" style="display:none;align-items:center;gap:4px;background:#1F2937;color:#fff;padding:5px 10px;border-radius:22px;margin-top:4px;width:fit-content;box-shadow:0 6px 20px rgba(0,0,0,.3);"></div>
+                <div style="font-size:11px;opacity:.7;margin-top:1px;">#${esc(tk.ticketNumber || "Chat")}${tk.assignedTo ? ` · 👤 ${esc(tk.assignedTo)}` : ""}</div>
+                <div style="opacity:.82;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(tk.lastMessageText || tk.subject || "")}</div>
               </div>
-              <div id="umChatMsgs" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 0;">Lade Verlauf…</div>
-              <div style="flex:0 0 auto;">
-                <hr>
-                <div id="umChatReplyBar" style="display:none;align-items:center;gap:8px;padding:6px 10px;background:#f3f4f6;border-left:4px solid #dc2626;border-radius:6px;margin-bottom:6px;">
-                  <div style="flex:1;min-width:0;">
-                    <div id="umChatReplySender" style="font-size:12px;font-weight:700;color:#dc2626;"></div>
-                    <div id="umChatReplyText" style="font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-                  </div>
-                  <button type="button" id="umChatReplyCancel" style="background:none;border:none;font-size:16px;cursor:pointer;">✕</button>
-                </div>
-                <label><strong>Antworten als Kundenservice</strong></label>
-                <textarea id="umChatReply" rows="3" style="width:100%;"></textarea>
-                <input type="file" id="umChatFile" accept="image/*,video/*,application/pdf" style="display:none;">
-                <div id="umVoiceBar" style="display:none;align-items:center;gap:8px;padding:8px 10px;background:#111827;color:#fff;border-radius:12px;margin-top:8px;">
-                  <button type="button" id="umVoiceTrash" title="Aufnahme löschen" style="background:none;border:none;color:#ef4444;font-size:18px;cursor:pointer;">🗑</button>
-                  <strong id="umVoiceTime" style="color:#ef4444;font-size:13px;min-width:42px;">00:00</strong>
-                  <canvas id="umVoiceWave" width="220" height="32" style="flex:1;height:32px;min-width:80px;"></canvas>
-                  <button type="button" id="umVoiceLock" title="Sperren (freihändig)" style="background:#1f2937;border:1px solid #4b5563;color:#fff;border-radius:14px;padding:4px 9px;font-size:12px;cursor:pointer;">🔒 Sperren</button>
-                  <button type="button" id="umVoiceSend" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 14px;">Senden</button>
-                </div>
-                <div id="umChatInputActions" style="display:flex;gap:8px;margin-top:10px;align-items:center;">
-                  <button type="button" class="bs-chip-btn" id="umChatAttachBtn" title="Bild, Video oder PDF anhängen">📎 Datei</button>
-                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umChatSendBtn">🎤 Sprachnachricht</button>
-                  <span id="umChatMsg" style="align-self:center;font-size:13px;"></span>
-                </div>
-              </div>`;
-            if (global.FKCloud.subscribeUserStatus) {
-              global.FKCloud.subscribeUserStatus(uid, st => {
-                const el = document.getElementById("umChatStatus");
-                if (!el || !st) return;
-                el.textContent = st.isTyping ? "schreibt…" : st.isOnline ? "● online" : "offline";
-                el.style.color = st.isTyping ? "#dc2626" : st.isOnline ? "#16a34a" : "";
-              });
+            </div>
+            <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
+              <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
+                <button type="button" data-um-tk-open="${esc(key)}" title="Öffnen / Antworten" style="background:none;border:none;cursor:pointer;font-size:15px;color:#fff;">✎</button>
+                <button type="button" data-um-tk-info="${esc(key)}" title="Ticket-Info" style="background:none;border:none;cursor:pointer;font-size:15px;color:#fff;">ⓘ</button>
+                <button type="button" data-um-tk-close="${esc(key)}" title="${stKey === "erledigt" ? "Wieder öffnen" : "Ticket schließen"}" style="background:none;border:none;cursor:pointer;font-size:15px;color:${stKey === "erledigt" ? "#86efac" : "#fca5a5"};">${stKey === "erledigt" ? "🔓" : "✓"}</button>
+              </div>
+              <div style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
+                <div style="font-size:11px;opacity:.85;">vor</div>
+                <div style="font-size:20px;font-weight:800;">${age.num}</div>
+                <div style="font-size:11px;opacity:.85;">${age.unit}</div>
+              </div>
+            </div>
+          </div>`;
+        }).join("");
+
+        listEl.querySelectorAll("[data-um-ticket-key]").forEach(row => {
+          row.addEventListener("click", () => {
+            const key = row.getAttribute("data-um-ticket-key");
+            const tk = allTickets.find(x => ticketKeyOf(x) === key);
+            if (tk) {
+              openTicketDetail(tk);
+              renderFilteredTicketList();
             }
-            let pendingChatUploads = [];
-            let renderedMsgMetaMap = {};
-            let lastAllMsgs = [];
-            const selectedMsgIds = new Set();
-            let activeReplyTarget = null;
-
-            const getQuickWebReactions = () => {
-              try {
-                const saved = JSON.parse(localStorage.getItem("FK_RECENT_REACTIONS") || "[]");
-                const merged = [];
-                (Array.isArray(saved) ? saved : []).concat(CLASSIC_CHAT_REACTIONS).forEach(em => {
-                  if (em && !merged.includes(em)) merged.push(em);
-                });
-                return merged.slice(0, 7);
-              } catch (_) { return CLASSIC_CHAT_REACTIONS; }
-            };
-            const rememberWebReaction = em => {
-              try {
-                const cur = JSON.parse(localStorage.getItem("FK_RECENT_REACTIONS") || "[]").filter(x => x !== em);
-                cur.unshift(em);
-                localStorage.setItem("FK_RECENT_REACTIONS", JSON.stringify(cur.slice(0, 5)));
-              } catch (_) {}
-            };
-
-            const updateSelectionUi = () => {
-              const selBar = document.getElementById("umChatSelBar");
-              const hdrNorm = document.getElementById("umChatHeaderNormal");
-              const reactBanner = document.getElementById("umChatReactBanner");
-              const countEl = document.getElementById("umSelCount");
-              const replyBtn = document.getElementById("umSelReply");
-              const copyBtn = document.getElementById("umSelCopy");
-              if (!selBar || !hdrNorm || !reactBanner) return;
-              const selectedMsgs = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              if (!selectedMsgs.length) {
-                selBar.style.display = "none";
-                reactBanner.style.display = "none";
-                hdrNorm.style.display = "block";
-                return;
-              }
-              hdrNorm.style.display = "none";
-              selBar.style.display = "flex";
-              if (countEl) countEl.textContent = String(selectedMsgs.length);
-              if (replyBtn) replyBtn.style.display = selectedMsgs.length === 1 ? "inline-block" : "none";
-              if (copyBtn) copyBtn.style.display = selectedMsgs.some(m => (m.text || "").trim()) ? "inline-block" : "none";
-              if (selectedMsgs.length === 1) {
-                const single = selectedMsgs[0];
-                const myReact = (single.reactions || {}).kundenservice || "";
-                reactBanner.style.display = "flex";
-                reactBanner.innerHTML = getQuickWebReactions().map(em =>
-                  `<button type="button" data-um-banner-react="${esc(em)}" style="background:${myReact === em ? "#dc2626" : "transparent"};border:none;border-radius:14px;font-size:18px;cursor:pointer;padding:2px 6px;">${em}</button>`
-                ).join("") +
-                `<button type="button" id="umBannerReactAll" title="Alle Emojis" style="background:#374151;color:#fff;border:none;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;padding:2px 8px;">＋</button>` +
-                (myReact ? `<button type="button" data-um-banner-react="${esc(myReact)}" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:12px;font-size:12px;cursor:pointer;padding:2px 8px;">✕</button>` : "");
-              } else {
-                reactBanner.style.display = "none";
-              }
-            };
-
-            const clearSelection = () => {
-              selectedMsgIds.clear();
-              updateSelectionUi();
-              onMsgs(lastAllMsgs, true);
-            };
-
-            const onMsgs = (msgs, keepScroll) => {
-                const wrap = document.getElementById("umChatMsgs");
-                if (!wrap) return;
-                const prevScroll = wrap.scrollTop;
-                lastAllMsgs = msgs;
-                const combined = msgs.concat(pendingChatUploads);
-                renderedMsgMetaMap = {};
-                let lastDay = "";
-                wrap.innerHTML = combined.length ? combined.map((m, mIdx) => {
-                  const mine = m.from === "me";
-                  const msgKey = m.id || m.localTempId || ("idx_" + mIdx);
-                  renderedMsgMetaMap[msgKey] = {
-                    fromName: mine ? "Kundenservice" : name,
-                    timestamp: m.timestamp || 0,
-                    isHd: !!m.isHd,
-                    mediaMime: m.mediaMime || "",
-                    reactions: m.reactions || {},
-                    overlayJson: m.mediaOverlayJson || "",
-                    text: m.text || "",
-                    isMine: mine
-                  };
-                  const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
-                  const sep = day && day !== lastDay
-                    ? `<div style="text-align:center;margin:12px 0;"><span style="background:#6b7280;color:#fff;padding:2px 10px;border-radius:6px;font-size:12px;">${esc(day)}</span></div>` : "";
-                  lastDay = day || lastDay;
-                  const isSelected = m.id && selectedMsgIds.has(m.id);
-                  const isStarred = !!m.isStarred || (Array.isArray(m.starredBy) && m.starredBy.includes("kundenservice"));
-                  const bubble = mine
-                    ? "background:#fff;color:#000;border:1px solid #ccc;border-radius:16px 16px 4px 16px;"
-                    : "background:#2196F3;color:#fff;border-radius:16px 16px 16px 4px;";
-                  const reactionsObj = m.reactions && typeof m.reactions === "object" ? m.reactions : {};
-                  const counts = {};
-                  Object.values(reactionsObj).forEach(em => { if (em) counts[em] = (counts[em] || 0) + 1; });
-                  const myReaction = reactionsObj.kundenservice || "";
-                  const reactionPills = Object.keys(counts).map(em => {
-                    const isMine = em === myReaction;
-                    const label = isMine ? (counts[em] > 1 ? `${em} ${counts[em]} ✕` : `${em} ✕`) : (counts[em] > 1 ? `${em} ${counts[em]}` : em);
-                    return `<button type="button" data-um-react-pill="${esc(em)}" data-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}" title="${isMine ? "Klicken zum Entfernen" : "Reaktion setzen"}"
-                      style="border:none;border-radius:12px;padding:2px 7px;font-size:12px;cursor:pointer;background:${isMine ? "#dc2626" : "#374151"};color:#fff;">${esc(label)}</button>`;
-                  }).join("");
-                  const replyQuote = (m.replyToSender || m.replyToText) ? `
-                    <div style="margin-bottom:6px;padding:5px 8px;border-left:3px solid #dc2626;background:rgba(0,0,0,.08);border-radius:6px;font-size:12px;">
-                      <div style="font-weight:700;">${esc(m.replyToSender || "Nachricht")}</div>
-                      <div style="opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.replyToText || "Medien")}</div>
-                    </div>` : "";
-                  const audioBlock = m.audioUrl ? `
-                    <div style="margin-bottom:6px;">
-                      <audio controls src="${esc(m.audioUrl)}" style="max-width:260px;height:36px;"></audio>
-                    </div>` : "";
-                  const uploadBlock = m.isUploading ? `
-                    <div id="umUpWrap_${esc(m.localTempId)}" style="margin-top:6px;">
-                      <div id="umUpTxt_${esc(m.localTempId)}" style="font-size:11px;font-weight:700;margin-bottom:4px;">
-                        Wird hochgeladen: ${esc(formatMbProgressText(m.bytesTransferred, m.totalBytes, m.progress))}
-                      </div>
-                      <div style="width:100%;height:7px;background:#e5e7eb;border-radius:99px;overflow:hidden;">
-                        <div id="umUpBar_${esc(m.localTempId)}" style="height:100%;width:${Math.max(0, Math.min(100, m.progress || 0))}%;background:#dc2626;transition:width .15s;"></div>
-                      </div>
-                    </div>` : "";
-                  return sep + `<div data-um-msg-row="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}" style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;padding:2px 4px;border-radius:10px;background:${isSelected ? "rgba(220,38,38,.18)" : "transparent"};">
-                    <div class="um-chat-bubble" data-um-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || "direct")}" style="max-width:300px;padding:12px;user-select:none;${bubble}">
-                      ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">Kundenservice${m.isHd ? " · HD" : ""}</div>` : ""}
-                      ${replyQuote}
-                      ${(m.mediaUrls || []).map(u => {
-                        const isV = m.mediaMime && m.mediaMime.startsWith("video/") || /\.(mp4|mov|webm)(\?|$)/i.test(u);
-                        const isP = m.mediaMime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
-                        const ov = renderOverlaySvgHtml(m.mediaOverlayJson);
-                        return isV
-                          ? `<div style="position:relative;display:inline-block;margin-bottom:6px;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}">
-                               <video src="${esc(u)}" preload="metadata" muted playsinline style="max-width:260px;border-radius:10px;display:block;pointer-events:none;"></video>
-                               ${ov}
-                               <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);border-radius:10px;">
-                                 <span style="width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;">▶</span>
-                               </div>
-                             </div>`
-                          : isP
-                            ? `<div style="position:relative;width:220px;height:160px;margin-bottom:6px;border-radius:10px;overflow:hidden;border:1px solid #d1d5db;background:#fff;cursor:pointer;" class="um-media-thumb" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}">
-                                 <iframe src="${esc(u)}#page=1&toolbar=0&navpanes=0&scrollbar=0" style="width:100%;height:100%;border:none;pointer-events:none;background:#fff;"></iframe>
-                                 ${ov}
-                                 <div style="position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.74);color:#fff;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;">📄 PDF</div>
-                               </div>`
-                            : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
-                      }).join("")}
-                      ${audioBlock}
-                      <div style="font-size:16px;">${esc(m.text || (((m.mediaUrls || []).length || m.audioUrl) ? "" : "(kein Text)"))}</div>
-                      ${uploadBlock}
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
-                        <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-                          ${reactionPills}
-                        </div>
-                        <div style="font-size:11px;opacity:.75;white-space:nowrap;">${isStarred ? "★ " : ""}${esc(m.time || "")}${mine ? (m.isUploading ? " ⏳" : " ✓✓") : ""}</div>
-                      </div>
-                    </div></div>`;
-                }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten.</p>`;
-                wrap.scrollTop = keepScroll ? prevScroll : wrap.scrollHeight;
-                updateSelectionUi();
-            };
-            let directMsgs = [], serviceMsgs = [];
-            const mergeMsgs = () => {
-              const all = directMsgs.concat(serviceMsgs)
-                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-              onMsgs(all);
-            };
-            if (global.FKCloud.subscribeChatMessages) {
-              global.FKCloud.subscribeChatMessages("direct", String(chatId).startsWith("service_") ? [uid, "kundenservice"].sort().join("_") : chatId, "kundenservice", "Kundenservice",
-                msgs => { directMsgs = msgs; mergeMsgs(); });
-            }
-            if (global.FKCloud.subscribeServiceMessages) {
-              global.FKCloud.subscribeServiceMessages(uid,
-                msgs => { serviceMsgs = msgs; mergeMsgs(); });
-            }
-            window.addEventListener("beforeunload", () => {
-              if (global.FKCloud.setTypingStatus) {
-                global.FKCloud.setTypingStatus({ uid: "kundenservice", save_username: "Kundenservice" }, null);
-              }
-            });
-
-            const updateSendMicButton = () => {
-              const replyEl = document.getElementById("umChatReply");
-              const btn = document.getElementById("umChatSendBtn");
-              if (!replyEl || !btn) return;
-              const hasText = replyEl.value.trim().length > 0;
-              btn.textContent = hasText ? "Antwort senden" : "🎤 Sprachnachricht";
-            };
-            document.getElementById("umChatReply")?.addEventListener("input", e => {
-              updateSendMicButton();
-              if (global.FKCloud.setTypingStatus) {
-                global.FKCloud.setTypingStatus(
-                  { uid: "kundenservice", save_username: "Kundenservice" },
-                  e.target.value.trim() ? uid : null
-                );
-              }
-            });
-
-            // Selection Bar & Reaction Banner Actions
-            document.getElementById("umSelClose")?.addEventListener("click", clearSelection);
-            document.getElementById("umSelReply")?.addEventListener("click", () => {
-              const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              if (sel.length !== 1) return;
-              const t = sel[0];
-              activeReplyTarget = {
-                id: t.id,
-                sender: t.from === "me" ? "Kundenservice" : name,
-                text: t.text || (t.audioUrl ? "🎤 Sprachnachricht" : "📎 Medien")
-              };
-              const bar = document.getElementById("umChatReplyBar");
-              document.getElementById("umChatReplySender").textContent = activeReplyTarget.sender;
-              document.getElementById("umChatReplyText").textContent = activeReplyTarget.text;
-              if (bar) bar.style.display = "flex";
-              clearSelection();
-            });
-            document.getElementById("umChatReplyCancel")?.addEventListener("click", () => {
-              activeReplyTarget = null;
-              const bar = document.getElementById("umChatReplyBar");
-              if (bar) bar.style.display = "none";
-            });
-            document.getElementById("umSelStar")?.addEventListener("click", async () => {
-              const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              for (const m of sel) {
-                await global.FKCloud.toggleChatMessageStar?.({
-                  sourceCol: m.sourceCol || "direct", chatId, customerUid: uid, messageId: m.id, actorUid: "kundenservice"
-                }).catch(() => {});
-              }
-              clearSelection();
-            });
-            document.getElementById("umSelCopy")?.addEventListener("click", () => {
-              const txt = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id)).map(m => (m.text || "").trim()).filter(Boolean).join("\n");
-              if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
-              const msgEl = document.getElementById("umChatMsg");
-              if (msgEl && txt) msgEl.textContent = "✓ Kopiert";
-              clearSelection();
-            });
-            document.getElementById("umSelDelete")?.addEventListener("click", async () => {
-              const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              if (!sel.length || !confirm(`${sel.length} Nachricht(en) wirklich löschen?`)) return;
-              for (const m of sel) {
-                await global.FKCloud.deleteChatMessage?.({
-                  sourceCol: m.sourceCol || "direct", chatId, customerUid: uid, messageId: m.id
-                }).catch(() => {});
-              }
-              clearSelection();
-            });
-            document.getElementById("umSelForward")?.addEventListener("click", async () => {
-              const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              if (!sel.length) return;
-              const targets = Array.from(listEl.querySelectorAll("[data-um-chat-id]")).map(r => ({
-                chatId: r.getAttribute("data-um-chat-id"),
-                uid: r.getAttribute("data-um-chat-uid"),
-                name: r.getAttribute("data-um-chat-name")
-              }));
-              const choiceStr = prompt("Weiterleiten an (Nummer eingeben):\n" + targets.map((t, i) => `${i + 1}. ${t.name}`).join("\n"));
-              const idx = Number(choiceStr) - 1;
-              const target = Number.isInteger(idx) && targets[idx] ? targets[idx] : null;
-              if (!target) return;
-              for (const m of sel) {
-                if ((m.mediaUrls && m.mediaUrls.length) || m.audioUrl) {
-                  const u = m.audioUrl || m.mediaUrls[0];
-                  await global.FKCloud.sendKundenserviceMedia(target.chatId, target.uid, "Kundenservice", u, m.text || "", {
-                    isHd: !!m.isHd, mediaMime: m.mediaMime || "", mediaOverlayJson: m.mediaOverlayJson || "", isAudio: !!m.audioUrl
-                  }).catch(() => {});
-                } else if (m.text) {
-                  await global.FKCloud.sendKundenserviceReply(target.chatId, target.uid, "Kundenservice", m.text).catch(() => {});
-                }
-              }
-              const msgEl = document.getElementById("umChatMsg");
-              if (msgEl) msgEl.textContent = `✓ Weitergeleitet an ${target.name}`;
-              clearSelection();
-            });
-            document.getElementById("umChatReactBanner")?.addEventListener("click", async e => {
-              const sel = lastAllMsgs.filter(m => m.id && selectedMsgIds.has(m.id));
-              if (sel.length !== 1) return;
-              const targetMsg = sel[0];
-              const pickBtn = e.target.closest("[data-um-banner-react]");
-              if (pickBtn) {
-                const em = pickBtn.getAttribute("data-um-banner-react");
-                rememberWebReaction(em);
-                await global.FKCloud.toggleChatMessageReaction?.({
-                  sourceCol: targetMsg.sourceCol || "direct", chatId, customerUid: uid, messageId: targetMsg.id, emoji: em, actorUid: "kundenservice"
-                }).catch(() => {});
-                clearSelection();
-                return;
-              }
-              if (e.target.closest("#umBannerReactAll")) {
-                openEmojiPickerModal("Reaktion wählen", async em => {
-                  rememberWebReaction(em);
-                  await global.FKCloud.toggleChatMessageReaction?.({
-                    sourceCol: targetMsg.sourceCol || "direct", chatId, customerUid: uid, messageId: targetMsg.id, emoji: em, actorUid: "kundenservice"
-                  }).catch(() => {});
-                  clearSelection();
-                });
-              }
-            });
-
-            // Long-press or right-click selects a message; tap in selection mode toggles it
-            const msgsEl = document.getElementById("umChatMsgs");
-            let pressTimer = null;
-            let didLongPress = false;
-            msgsEl?.addEventListener("pointerdown", e => {
-              const bub = e.target.closest(".um-chat-bubble");
-              if (!bub) return;
-              const id = bub.getAttribute("data-um-msg-id");
-              if (!id) return;
-              didLongPress = false;
-              clearTimeout(pressTimer);
-              pressTimer = setTimeout(() => {
-                didLongPress = true;
-                if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
-                else selectedMsgIds.add(id);
-                onMsgs(lastAllMsgs, true);
-              }, 420);
-            });
-            ["pointerup", "pointerleave", "pointercancel"].forEach(evName => {
-              msgsEl?.addEventListener(evName, () => clearTimeout(pressTimer));
-            });
-            msgsEl?.addEventListener("contextmenu", e => {
-              const bub = e.target.closest(".um-chat-bubble");
-              if (!bub) return;
-              const id = bub.getAttribute("data-um-msg-id");
-              if (!id) return;
-              e.preventDefault();
-              if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
-              else selectedMsgIds.add(id);
-              onMsgs(lastAllMsgs, true);
-            });
-            msgsEl?.addEventListener("click", async e => {
-              if (didLongPress) { didLongPress = false; return; }
-              const reactPill = e.target.closest("[data-um-react-pill]");
-              if (reactPill && global.FKCloud.toggleChatMessageReaction) {
-                const emoji = reactPill.getAttribute("data-um-react-pill");
-                const messageId = reactPill.getAttribute("data-msg-id");
-                const sourceCol = reactPill.getAttribute("data-msg-col") || "direct";
-                await global.FKCloud.toggleChatMessageReaction({
-                  sourceCol, chatId, customerUid: uid, messageId, emoji, actorUid: "kundenservice"
-                }).catch(() => {});
-                return;
-              }
-              if (selectedMsgIds.size > 0) {
-                const bub = e.target.closest(".um-chat-bubble");
-                const id = bub && bub.getAttribute("data-um-msg-id");
-                if (id) {
-                  if (selectedMsgIds.has(id)) selectedMsgIds.delete(id);
-                  else selectedMsgIds.add(id);
-                  onMsgs(lastAllMsgs, true);
-                  return;
-                }
-              }
-              const mediaBox = e.target.closest(".um-media-thumb");
-              if (mediaBox) {
-                const msgKey = mediaBox.getAttribute("data-msg-key") || "";
-                const meta = renderedMsgMetaMap[msgKey] || { fromName: name };
-                openMediaViewer(mediaBox.getAttribute("data-media"), meta, chatId, uid);
-              }
-            });
-
-            // Unified upload with live progress bar (media + audio)
-            const uploadAndSendFile = async ({ file: editedFile, caption, isHd, mediaMime, mediaOverlayJson, isAudio }) => {
-              const msgEl = document.getElementById("umChatMsg");
-              const tempId = "up_" + Date.now();
-              const localPreviewUrl = URL.createObjectURL(editedFile);
-              const replyExtra = activeReplyTarget
-                ? { replyToId: activeReplyTarget.id, replyToSender: activeReplyTarget.sender, replyToText: activeReplyTarget.text }
-                : {};
-              activeReplyTarget = null;
-              const rBar = document.getElementById("umChatReplyBar");
-              if (rBar) rBar.style.display = "none";
-
-              const pendingObj = Object.assign({
-                localTempId: tempId,
-                from: "me",
-                sender: "Kundenservice",
-                text: caption || "",
-                mediaUrls: isAudio ? [] : [localPreviewUrl],
-                audioUrl: isAudio ? localPreviewUrl : "",
-                mediaMime,
-                mediaOverlayJson: mediaOverlayJson || "",
-                isHd: !!isHd,
-                isUploading: true,
-                progress: 0,
-                bytesTransferred: 0,
-                totalBytes: editedFile.size || 0,
-                time: new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
-                timestamp: Date.now()
-              }, replyExtra);
-              pendingChatUploads.push(pendingObj);
-              mergeMsgs();
-              if (msgEl) msgEl.textContent = isAudio ? "Lade Sprachnachricht hoch…" : "Lade Datei hoch…";
-              try {
-                const targetStorageChatId = String(chatId).startsWith("service_")
-                  ? [uid, "kundenservice"].sort().join("_")
-                  : chatId;
-                const url = await global.FKCloud.uploadChatImage(targetStorageChatId, editedFile, prog => {
-                  pendingObj.progress = prog.progress;
-                  pendingObj.bytesTransferred = prog.bytesTransferred;
-                  pendingObj.totalBytes = prog.totalBytes;
-                  const txtEl = document.getElementById("umUpTxt_" + tempId);
-                  const barEl = document.getElementById("umUpBar_" + tempId);
-                  if (txtEl) txtEl.textContent = "Wird hochgeladen: " + formatMbProgressText(prog.bytesTransferred, prog.totalBytes, prog.progress);
-                  if (barEl) barEl.style.width = `${prog.progress}%`;
-                });
-                await global.FKCloud.sendKundenserviceMedia(chatId, uid, "Kundenservice", url, caption || "", Object.assign({
-                  isHd: !!isHd,
-                  mediaMime,
-                  mediaOverlayJson: mediaOverlayJson || "",
-                  isAudio: !!isAudio
-                }, replyExtra));
-                pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
-                URL.revokeObjectURL(localPreviewUrl);
-                mergeMsgs();
-                if (msgEl) msgEl.textContent = url ? "✓ Gesendet" : "Upload fehlgeschlagen";
-              } catch (err) {
-                pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
-                URL.revokeObjectURL(localPreviewUrl);
-                mergeMsgs();
-                if (msgEl) msgEl.textContent = String(err.message || err);
-              }
-            };
-
-            document.getElementById("umChatAttachBtn")?.addEventListener("click", () => {
-              document.getElementById("umChatFile")?.click();
-            });
-            document.getElementById("umChatFile")?.addEventListener("change", e => {
-              const file = e.target.files && e.target.files[0];
-              e.target.value = "";
-              if (!file) return;
-              openChatMediaEditor(file, name, res => uploadAndSendFile(res));
-            });
-
-            // Live Waveform Voice Recorder in WebTool
-            let webRec = null, webStream = null, webChunks = [], webAudioCtx = null, webRaf = null;
-            let webRecStart = 0, webWaveBars = [], webLocked = false;
-            const stopWebRecorder = async shouldSend => {
-              cancelAnimationFrame(webRaf);
-              if (webAudioCtx) { try { webAudioCtx.close(); } catch (_) {} webAudioCtx = null; }
-              const vBar = document.getElementById("umVoiceBar");
-              const iAct = document.getElementById("umChatInputActions");
-              if (vBar) vBar.style.display = "none";
-              if (iAct) iAct.style.display = "flex";
-              if (!webRec) return;
-              const rec = webRec;
-              webRec = null;
-              const done = new Promise(res => { rec.onstop = res; });
-              try { if (rec.state !== "inactive") rec.stop(); } catch (_) {}
-              await done;
-              if (webStream) { webStream.getTracks().forEach(t => t.stop()); webStream = null; }
-              if (shouldSend && webChunks.length) {
-                const mime = rec.mimeType || "audio/webm";
-                const blob = new Blob(webChunks, { type: mime });
-                if (blob.size > 0) {
-                  const ext = mime.includes("mp4") ? "m4a" : "webm";
-                  const audioFile = new File([blob], `voice_${Date.now()}.${ext}`, { type: mime });
-                  await uploadAndSendFile({ file: audioFile, caption: "", isHd: false, mediaMime: mime, mediaOverlayJson: "", isAudio: true });
-                }
-              }
-              webChunks = [];
-            };
-            const startWebRecorder = async () => {
-              if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                alert("Mikrofon wird von diesem Browser nicht unterstützt.");
-                return;
-              }
-              try {
-                webStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
-                webRec = mime ? new MediaRecorder(webStream, { mimeType: mime }) : new MediaRecorder(webStream);
-                webChunks = [];
-                webWaveBars = [];
-                webLocked = false;
-                webRec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) webChunks.push(ev.data); };
-                webRec.start(150);
-                webRecStart = Date.now();
-
-                const vBar = document.getElementById("umVoiceBar");
-                const iAct = document.getElementById("umChatInputActions");
-                const lockBtn = document.getElementById("umVoiceLock");
-                if (iAct) iAct.style.display = "none";
-                if (vBar) vBar.style.display = "flex";
-                if (lockBtn) { lockBtn.textContent = "🔒 Sperren"; lockBtn.style.background = "#1f2937"; }
-
-                const AC = window.AudioContext || window.webkitAudioContext;
-                let analyser = null, freqData = null;
-                if (AC) {
-                  webAudioCtx = new AC();
-                  const src = webAudioCtx.createMediaStreamSource(webStream);
-                  analyser = webAudioCtx.createAnalyser();
-                  analyser.fftSize = 64;
-                  src.connect(analyser);
-                  freqData = new Uint8Array(analyser.frequencyBinCount);
-                }
-                const waveCanvas = document.getElementById("umVoiceWave");
-                const wctx = waveCanvas ? waveCanvas.getContext("2d") : null;
-                let lastSample = 0;
-                const drawWave = () => {
-                  const now = Date.now();
-                  const sec = Math.floor((now - webRecStart) / 1000);
-                  const tEl = document.getElementById("umVoiceTime");
-                  if (tEl) tEl.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
-                  if (now - lastSample > 70) {
-                    lastSample = now;
-                    let amp = 0.15;
-                    if (analyser && freqData) {
-                      analyser.getByteFrequencyData(freqData);
-                      const sum = freqData.reduce((a, b) => a + b, 0);
-                      amp = Math.min(1, Math.max(0.1, (sum / freqData.length) / 110));
-                    }
-                    webWaveBars.push(amp);
-                    if (webWaveBars.length > 48) webWaveBars.shift();
-                  }
-                  if (wctx && waveCanvas) {
-                    wctx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
-                    wctx.fillStyle = "#ef4444";
-                    const bw = 3, gap = 2, cy = waveCanvas.height / 2;
-                    let x = waveCanvas.width - bw;
-                    for (let i = webWaveBars.length - 1; i >= 0 && x >= 0; i--) {
-                      const bh = Math.max(4, webWaveBars[i] * (waveCanvas.height * 0.85));
-                      wctx.fillRect(x, cy - bh / 2, bw, bh);
-                      x -= (bw + gap);
-                    }
-                  }
-                  if (webRec) webRaf = requestAnimationFrame(drawWave);
-                };
-                drawWave();
-              } catch (err) {
-                alert("Mikrofon-Zugriff verweigert: " + (err.message || err));
-              }
-            };
-            document.getElementById("umVoiceTrash")?.addEventListener("click", () => stopWebRecorder(false));
-            document.getElementById("umVoiceSend")?.addEventListener("click", () => stopWebRecorder(true));
-            document.getElementById("umVoiceLock")?.addEventListener("click", e => {
-              webLocked = !webLocked;
-              e.currentTarget.textContent = webLocked ? "🔒 Gesperrt" : "🔒 Sperren";
-              e.currentTarget.style.background = webLocked ? "#dc2626" : "#1f2937";
-            });
-
-            document.getElementById("umChatSendBtn")?.addEventListener("click", async () => {
-              const replyEl = document.getElementById("umChatReply");
-              const text = replyEl ? replyEl.value.trim() : "";
-              const msg = document.getElementById("umChatMsg");
-              if (!text) {
-                await startWebRecorder();
-                return;
-              }
-              try {
-                const replyExtra = activeReplyTarget
-                  ? { replyToId: activeReplyTarget.id, replyToSender: activeReplyTarget.sender, replyToText: activeReplyTarget.text }
-                  : {};
-                await global.FKCloud.sendKundenserviceReply(chatId, uid, "Kundenservice", text, replyExtra);
-                activeReplyTarget = null;
-                const rBar = document.getElementById("umChatReplyBar");
-                if (rBar) rBar.style.display = "none";
-                if (global.FKCloud.setTypingStatus) {
-                  global.FKCloud.setTypingStatus({ uid: "kundenservice", save_username: "Kundenservice" }, null);
-                }
-                replyEl.value = "";
-                updateSendMicButton();
-                msg.textContent = "✓ Gesendet";
-              } catch (err) { msg.textContent = String(err.message || err); }
-            });
           });
         });
-      }).catch(() => {});
+        listEl.querySelectorAll("[data-um-tk-open]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            btn.closest("[data-um-ticket-key]")?.click();
+          });
+        });
+        listEl.querySelectorAll("[data-um-tk-info]").forEach(btn => {
+          btn.addEventListener("click", e => {
+            e.stopPropagation();
+            const key = btn.getAttribute("data-um-tk-info");
+            const tk = allTickets.find(x => ticketKeyOf(x) === key);
+            const detail = document.getElementById("umChatDetail");
+            if (!detail || !tk) return;
+            const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+            const displayName = cust ? getFullName(cust) : (tk.userName || "Kunde");
+            detail.innerHTML = `<h3 style="margin-top:0;">Ticket-Info #${esc(tk.ticketNumber || "Chat")}</h3>
+              <table style="width:100%;border-collapse:collapse;">
+                ${[
+                  ["Ticket-Nummer", "#" + esc(tk.ticketNumber || "Legacy-Chat")],
+                  ["Status", esc((STATUS_META[tk.status] || STATUS_META.offen).label)],
+                  ["Bearbeiter", esc(tk.assignedTo || "Nicht zugewiesen")],
+                  ["Kunde", esc(displayName)],
+                  ["Login-ID", esc(cust ? (cust.save_username || "—") : (tk.userUsername || "—"))],
+                  ["Kundenstatus", esc(cust ? getCustomerStatusLabel(getCustomerStatusKey(cust)) : "—")],
+                  ["Erste Nachricht", esc(tk.subject || "—")],
+                  ["Letzte Nachricht", esc(tk.lastMessageText || "—")],
+                  ["Erstellt am", tk.createdAt ? new Date(tk.createdAt).toLocaleString("de-DE") : "—"],
+                  ["Geschlossen", tk.closedAt ? `${new Date(tk.closedAt).toLocaleString("de-DE")} (${esc(tk.closedBy || "—")})` : "Offen"],
+                  ["Kanal", "App Kundenservice-Ticket"]
+                ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:9px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:9px;">${v}</td></tr>`).join("")}
+              </table>
+              <div style="margin-top:14px;">
+                <button type="button" id="umBackToTicketChat" class="onboarding-btn-primary wt-preview-btn">Zurück zum Ticket-Chat</button>
+              </div>`;
+            document.getElementById("umBackToTicketChat")?.addEventListener("click", () => openTicketDetail(tk));
+          });
+        });
+        listEl.querySelectorAll("[data-um-tk-close]").forEach(btn => {
+          btn.addEventListener("click", async e => {
+            e.stopPropagation();
+            const key = btn.getAttribute("data-um-tk-close");
+            const tk = allTickets.find(x => ticketKeyOf(x) === key);
+            if (!tk || !tk.ticketId || !global.FKCloud.updateSupportTicketStatus) return;
+            const nextStatus = tk.status === "erledigt" ? "offen" : "erledigt";
+            await global.FKCloud.updateSupportTicketStatus(tk.ticketId, nextStatus, {
+              actorName: staffActorName,
+              ticketNumber: tk.ticketNumber,
+              chatId: tk.chatId,
+              addSystemMessage: true
+            }).catch(err => alert("Fehler: " + (err.message || err)));
+          });
+        });
+      };
+
+      box.querySelectorAll("[data-um-chat-cat]").forEach(el => {
+        el.addEventListener("click", () => {
+          activeFolder = el.getAttribute("data-um-chat-cat") || "offen";
+          renderFilteredTicketList();
+        });
+      });
+      document.getElementById("umTicketSearch")?.addEventListener("input", e => {
+        searchQuery = e.target.value || "";
+        renderFilteredTicketList();
+      });
+
+      if (global.FKCloud && typeof global.FKCloud.subscribeKundenserviceTickets === "function") {
+        state.unsubTicketList = global.FKCloud.subscribeKundenserviceTickets(list => {
+          allTickets = Array.isArray(list) ? list : [];
+          renderFilteredTicketList();
+        });
+      } else if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
+        global.FKCloud.getKundenserviceTickets().then(list => {
+          allTickets = Array.isArray(list) ? list : [];
+          renderFilteredTicketList();
+        }).catch(() => {});
+      }
     };
   }
 

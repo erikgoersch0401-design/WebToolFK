@@ -3979,46 +3979,261 @@
       }
     },
 
+    normalizeTicketStatus(raw) {
+      const s = String(raw || "").trim().toLowerCase();
+      if (s === "offen" || s === "open" || s === "neu" || s === "new") return "offen";
+      if (s === "bearbeitung" || s === "in_bearbeitung" || s === "in_progress" || s === "progress") return "bearbeitung";
+      if (s === "beantwortet" || s === "answered" || s === "replied") return "beantwortet";
+      if (s === "erledigt" || s === "geschlossen" || s === "closed" || s === "abgeschlossen" || s === "done") return "erledigt";
+      return "offen";
+    },
+
+    mapSupportTicketDoc(doc) {
+      const d = doc.data ? (doc.data() || {}) : (doc || {});
+      const id = doc.id || d.ticketId || "";
+      const uid = String(d.customerUid || d.uid || "");
+      const chatId = d.chatId || (uid ? [uid, "kundenservice"].sort().join("_") : "");
+      return {
+        ticketId: id,
+        ticketNumber: String(d.ticketNumber || ("TK-" + String(id).slice(-6).toUpperCase())),
+        chatId,
+        uid,
+        userName: String(d.customerName || d.customerUsername || uid || "Kunde"),
+        userUsername: String(d.customerUsername || ""),
+        userAvatar: String(d.customerAvatar || "default"),
+        status: this.normalizeTicketStatus(d.status),
+        assignedTo: String(d.assignedTo || ""),
+        subject: String(d.subject || d.lastMessageText || ""),
+        lastMessageText: String(d.lastMessageText || ""),
+        lastMessageSender: String(d.lastMessageSender || ""),
+        lastMessageSenderUid: String(d.lastMessageSenderUid || ""),
+        lastMessageTimestamp: Number(d.lastMessageTimestamp || d.updatedAt || d.createdAt || 0),
+        createdAt: Number(d.createdAt || 0),
+        updatedAt: Number(d.updatedAt || d.lastMessageTimestamp || d.createdAt || 0),
+        closedAt: Number(d.closedAt || 0),
+        closedBy: String(d.closedBy || ""),
+        messageCount: Number(d.messageCount || 0),
+        unreadByAdmin: Number(d.unreadByAdmin || 0),
+        unreadByCustomer: Number(d.unreadByCustomer || 0),
+        channel: String(d.channel || "app_chat"),
+        isTicket: true
+      };
+    },
+
+    subscribeKundenserviceTickets(onUpdate) {
+      if (!init()) return () => {};
+      let ticketRows = [];
+      let legacyRows = [];
+      const emit = () => {
+        const uidsWithTickets = new Set(ticketRows.map(t => t.uid).filter(Boolean));
+        const merged = ticketRows.concat(legacyRows.filter(l => l.uid && !uidsWithTickets.has(l.uid)));
+        merged.sort((a, b) => (b.lastMessageTimestamp || b.updatedAt || 0) - (a.lastMessageTimestamp || a.updatedAt || 0));
+        if (typeof onUpdate === "function") onUpdate(merged);
+      };
+
+      // Einmalig Legacy-Chats (vor Ticket-System) laden, falls ein Kunde noch kein Ticket hat
+      db.collection("direct_chats").where("uids", "array-contains", "kundenservice").get()
+        .then(snap => {
+          const out = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const uid = (Array.isArray(d.uids) ? d.uids : []).find(u => u !== "kundenservice") || "";
+            if (!uid) return;
+            const lastText = String(d.lastMessageText || "");
+            if (!lastText || lastText === "Schreib uns, wir helfen dir.") return;
+            out.push({
+              ticketId: "",
+              ticketNumber: "Legacy-Chat",
+              chatId: doc.id,
+              uid,
+              userName: (d.userNames && d.userNames[uid]) || uid,
+              userAvatar: (d.userAvatars && d.userAvatars[uid]) || "default",
+              status: "offen",
+              assignedTo: "",
+              subject: lastText,
+              lastMessageText: lastText,
+              lastMessageTimestamp: Number(d.lastMessageTimestamp || 0),
+              createdAt: Number(d.createdAt || d.lastMessageTimestamp || 0),
+              updatedAt: Number(d.lastMessageTimestamp || 0),
+              unreadByAdmin: Number(d["unreadCount_kundenservice"] || 0),
+              isTicket: false
+            });
+          });
+          legacyRows = out;
+          emit();
+        })
+        .catch(() => {});
+
+      const unsub = db.collection("support_tickets").onSnapshot(
+        snap => {
+          const rows = [];
+          snap.forEach(doc => rows.push(this.mapSupportTicketDoc(doc)));
+          ticketRows = rows;
+          emit();
+        },
+        err => console.warn("subscribeKundenserviceTickets:", err)
+      );
+      return () => { try { unsub(); } catch (_) {} };
+    },
+
+    subscribeSupportTicketMessages(ticketId, onUpdate) {
+      if (!init() || !ticketId) return () => {};
+      return db.collection("support_tickets").doc(String(ticketId)).collection("messages")
+        .orderBy("timestamp", "asc")
+        .onSnapshot(snap => {
+          const msgs = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const isSystem = !!d.isSystemMessage || d.senderUid === "system";
+            const mine = !isSystem && (d.senderUid === "kundenservice" || d.sender === "Kundenservice");
+            msgs.push({
+              id: doc.id,
+              sourceCol: "ticket",
+              ticketId: String(ticketId),
+              isSystemMessage: isSystem,
+              from: isSystem ? "system" : (mine ? "me" : "other"),
+              sender: d.sender || "",
+              staffName: d.staffName || "",
+              text: d.text || d.message || d.content || "",
+              mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls.filter(Boolean) : [],
+              audioUrl: d.audioUrl || "",
+              audioDurationMs: Number(d.audioDurationMs || 0),
+              reactions: d.reactions && typeof d.reactions === "object" ? d.reactions : {},
+              mediaOverlayJson: d.mediaOverlayJson || "",
+              mediaMime: d.mediaMime || "",
+              isHd: !!d.isHd,
+              replyToId: d.replyToId || "",
+              replyToSender: d.replyToSender || "",
+              replyToText: d.replyToText || "",
+              isStarred: !!d.isStarred,
+              starredBy: Array.isArray(d.starredBy) ? d.starredBy : [],
+              status: typeof d.status === "number" ? d.status : 1,
+              time: formatTimeShort(d.timestamp),
+              timestamp: Number(d.timestamp || 0)
+            });
+          });
+          if (typeof onUpdate === "function") onUpdate(msgs);
+        }, err => console.warn("subscribeSupportTicketMessages:", err));
+    },
+
+    async markSupportTicketRead(ticketId, chatId) {
+      if (!init()) return;
+      try {
+        if (ticketId) {
+          await db.collection("support_tickets").doc(String(ticketId)).set({ unreadByAdmin: 0 }, { merge: true });
+        }
+        if (chatId && !String(chatId).startsWith("service_")) {
+          await db.collection("direct_chats").doc(String(chatId)).set({
+            ["readBy_kundenservice"]: true,
+            ["unreadCount_kundenservice"]: 0
+          }, { merge: true });
+        }
+      } catch (err) {
+        console.warn("markSupportTicketRead:", err);
+      }
+    },
+
+    async updateSupportTicketStatus(ticketId, newStatus, extra) {
+      if (!init() || !ticketId) throw new Error("Ticket-ID fehlt");
+      const opts = extra && typeof extra === "object" ? extra : {};
+      const norm = this.normalizeTicketStatus(newStatus);
+      const nowMs = Date.now();
+      const actor = String(opts.actorName || "Kundenservice");
+      const ticketNumber = String(opts.ticketNumber || "");
+      const chatId = String(opts.chatId || "");
+
+      const updates = {
+        status: norm,
+        updatedAt: nowMs
+      };
+      if (opts.assignedTo !== undefined) updates.assignedTo = String(opts.assignedTo || "");
+      if (norm === "erledigt") {
+        updates.closedAt = nowMs;
+        updates.closedBy = actor;
+        updates.unreadByAdmin = 0;
+        updates.unreadByCustomer = 0;
+        updates.lastMessageText = "🔒 Ticket geschlossen";
+        updates.lastMessageSender = "Ticket-System";
+        updates.lastMessageSenderUid = "system";
+        updates.lastMessageTimestamp = nowMs;
+      } else {
+        updates.closedAt = 0;
+        updates.closedBy = "";
+      }
+
+      await db.collection("support_tickets").doc(String(ticketId)).set(updates, { merge: true });
+
+      if (opts.addSystemMessage) {
+        const label = norm === "erledigt"
+          ? `🔒 Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} geschlossen.`
+          : norm === "bearbeitung"
+            ? `🛠️ Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wird jetzt von ${actor} bearbeitet.`
+            : `🔓 Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} auf „${norm === "offen" ? "Offen" : "Beantwortet"}“ gesetzt.`;
+        await db.collection("support_tickets").doc(String(ticketId)).collection("messages").add({
+          sender: "Ticket-System",
+          senderUid: "system",
+          isSystemMessage: true,
+          text: label,
+          timestamp: nowMs,
+          status: 1,
+          ticketId: String(ticketId),
+          ticketNumber
+        });
+      }
+
+      if (chatId && !chatId.startsWith("service_")) {
+        const chatSummary = {
+          activeTicketStatus: norm,
+          lastMessageTimestamp: nowMs
+        };
+        if (norm === "erledigt") {
+          chatSummary.activeTicketId = "";
+          chatSummary.lastMessageText = `Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}geschlossen`;
+        } else {
+          chatSummary.activeTicketId = String(ticketId);
+          if (ticketNumber) chatSummary.activeTicketNumber = ticketNumber;
+        }
+        await db.collection("direct_chats").doc(chatId).set(chatSummary, { merge: true }).catch(() => {});
+      }
+    },
+
     async getKundenserviceTickets() {
       if (!init()) return [];
       try {
-        const snap = await db.collection("direct_chats").where("uids", "array-contains", "kundenservice").get();
         const out = [];
+        const uidsWithTickets = new Set();
+        try {
+          const tkSnap = await db.collection("support_tickets").get();
+          tkSnap.forEach(doc => {
+            const mapped = this.mapSupportTicketDoc(doc);
+            out.push(mapped);
+            if (mapped.uid) uidsWithTickets.add(mapped.uid);
+          });
+        } catch (err) { console.warn("support_tickets:", err); }
+
+        const snap = await db.collection("direct_chats").where("uids", "array-contains", "kundenservice").get();
         snap.forEach(doc => {
           const d = doc.data() || {};
           const uid = (Array.isArray(d.uids) ? d.uids : []).find(u => u !== "kundenservice") || "";
+          if (!uid || uidsWithTickets.has(uid)) return;
+          const lastText = String(d.lastMessageText || "");
+          if (!lastText || lastText === "Schreib uns, wir helfen dir.") return;
           out.push({
-            chatId: doc.id, uid,
+            ticketId: "",
+            ticketNumber: "Legacy-Chat",
+            chatId: doc.id,
+            uid,
             userName: (d.userNames && d.userNames[uid]) || uid,
             userAvatar: (d.userAvatars && d.userAvatars[uid]) || "default",
-            lastMessageText: d.lastMessageText || "",
-            lastMessageTimestamp: Number(d.lastMessageTimestamp || 0)
+            status: "offen",
+            subject: lastText,
+            lastMessageText: lastText,
+            lastMessageTimestamp: Number(d.lastMessageTimestamp || 0),
+            unreadByAdmin: Number(d["unreadCount_kundenservice"] || 0),
+            isTicket: false
           });
         });
-        try {
-          const srSnap = await db.collection("service_requests").get();
-          for (const doc of srSnap.docs) {
-            const msgs = await db.collection("service_requests").doc(doc.id)
-              .collection("messages").orderBy("timestamp", "desc").limit(1).get();
-            let lastText = "", lastTs = 0;
-            msgs.forEach(m => {
-              const md = m.data() || {};
-              lastText = md.text || "";
-              lastTs = Number(md.timestamp || 0);
-            });
-            out.push({
-              chatId: "service_" + doc.id, uid: doc.id,
-              userName: doc.id, userAvatar: "default",
-              lastMessageText: lastText, lastMessageTimestamp: lastTs,
-              serviceRequest: true
-            });
-          }
-        } catch (err) { console.warn("service_requests:", err); }
-        const byUid = {};
-        out.forEach(tk => {
-          if (!byUid[tk.uid] || tk.lastMessageTimestamp > byUid[tk.uid].lastMessageTimestamp) byUid[tk.uid] = tk;
-        });
-        return Object.values(byUid).sort((a, b) => b.lastMessageTimestamp - a.lastMessageTimestamp);
+        return out.sort((a, b) => (b.lastMessageTimestamp || b.updatedAt || 0) - (a.lastMessageTimestamp || a.updatedAt || 0));
       } catch (err) {
         console.warn("getKundenserviceTickets:", err);
         return [];
@@ -4065,6 +4280,8 @@
       const nowMs = Date.now();
       const opts = extra && typeof extra === "object" ? extra : {};
       const isAudio = !!(opts.isAudio || (opts.mediaMime && opts.mediaMime.startsWith("audio/")));
+      const previewText = caption || (isAudio ? "🎤 Sprachnachricht" : (opts.mediaMime === "application/pdf" ? "📄 PDF-Anhang" : "📎 Medien"));
+      const FV = global.firebase.firestore.FieldValue;
       const msg = {
         sender: "Kundenservice", senderUid: "kundenservice",
         staffName: staffName || "Kundenservice", text: caption || "",
@@ -4079,14 +4296,47 @@
         replyToText: opts.replyToText || "",
         reactions: {}
       };
+      if (opts.ticketId) {
+        msg.ticketId = String(opts.ticketId);
+        if (opts.ticketNumber) msg.ticketNumber = String(opts.ticketNumber);
+        await db.collection("support_tickets").doc(String(opts.ticketId)).collection("messages").add(msg);
+        await db.collection("support_tickets").doc(String(opts.ticketId)).set({
+          lastMessageText: previewText,
+          lastMessageSender: staffName || "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs,
+          updatedAt: nowMs,
+          status: "beantwortet",
+          messageCount: FV.increment(1),
+          unreadByAdmin: 0,
+          unreadByCustomer: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+        const resolvedChatId = chatId && !String(chatId).startsWith("service_")
+          ? String(chatId)
+          : [String(customerUid), "kundenservice"].sort().join("_");
+        await db.collection("direct_chats").doc(resolvedChatId).set({
+          lastUpdate: FV.serverTimestamp(),
+          lastMessageText: previewText,
+          lastMessageSender: "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs,
+          isKundenservice: true,
+          activeTicketId: String(opts.ticketId),
+          activeTicketStatus: "beantwortet",
+          ["readBy_kundenservice"]: true,
+          ["unreadCount_kundenservice"]: 0,
+          ["readBy_" + customerUid]: false,
+          ["unreadCount_" + customerUid]: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+        return;
+      }
       if (String(chatId).startsWith("service_")) {
         await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
       } else {
         await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
-        const FV = global.firebase.firestore.FieldValue;
         await db.collection("direct_chats").doc(chatId).set({
           lastUpdate: FV.serverTimestamp(),
-          lastMessageText: caption || (isAudio ? "🎤 Sprachnachricht" : "Medien"),
+          lastMessageText: previewText,
           lastMessageSender: "Kundenservice",
           lastMessageSenderUid: "kundenservice",
           lastMessageTimestamp: nowMs
@@ -4095,6 +4345,9 @@
     },
 
     resolveChatMessageRef(params) {
+      if (params.sourceCol === "ticket" && params.ticketId) {
+        return db.collection("support_tickets").doc(String(params.ticketId)).collection("messages").doc(String(params.messageId));
+      }
       return params.sourceCol === "service"
         ? db.collection("service_requests").doc(String(params.customerUid)).collection("messages").doc(String(params.messageId))
         : db.collection("direct_chats").doc(
@@ -4136,7 +4389,7 @@
     },
 
     async sendKundenserviceReply(chatId, customerUid, staffName, text, extra) {
-      if (!init() || !chatId || !text) throw new Error("Cloud nicht verbunden");
+      if (!init() || !text) throw new Error("Cloud nicht verbunden");
       const nowMs = Date.now();
       const opts = extra && typeof extra === "object" ? extra : {};
       const FV = global.firebase.firestore.FieldValue;
@@ -4152,6 +4405,41 @@
         replyToSender: opts.replyToSender || "",
         replyToText: opts.replyToText || ""
       };
+      if (opts.ticketId) {
+        msg.ticketId = String(opts.ticketId);
+        if (opts.ticketNumber) msg.ticketNumber = String(opts.ticketNumber);
+        await db.collection("support_tickets").doc(String(opts.ticketId)).collection("messages").add(msg);
+        await db.collection("support_tickets").doc(String(opts.ticketId)).set({
+          lastMessageText: text,
+          lastMessageSender: staffName || "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs,
+          updatedAt: nowMs,
+          status: "beantwortet",
+          messageCount: FV.increment(1),
+          unreadByAdmin: 0,
+          unreadByCustomer: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+        const resolvedChatId = chatId && !String(chatId).startsWith("service_")
+          ? String(chatId)
+          : [String(customerUid), "kundenservice"].sort().join("_");
+        await db.collection("direct_chats").doc(resolvedChatId).set({
+          lastUpdate: FV.serverTimestamp(),
+          lastMessageText: text,
+          lastMessageSender: "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs,
+          isKundenservice: true,
+          activeTicketId: String(opts.ticketId),
+          activeTicketStatus: "beantwortet",
+          ["readBy_kundenservice"]: true,
+          ["unreadCount_kundenservice"]: 0,
+          ["readBy_" + customerUid]: false,
+          ["unreadCount_" + customerUid]: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+        return;
+      }
+      if (!chatId) throw new Error("Chat-ID fehlt");
       if (String(chatId).startsWith("service_")) {
         await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
         return;
