@@ -342,6 +342,10 @@
           state.internals = admins;
           ensureCurrentAdminSeeded(ctx);
         }
+        if (!state._catPhotoSynced && typeof cloud.syncCategoryPhotosFromStaff === "function") {
+          state._catPhotoSynced = true;
+          cloud.syncCategoryPhotosFromStaff().catch(() => {});
+        }
         state.lastSyncAt = Date.now();
         state.loaded = true;
         saveLocalCache();
@@ -1209,7 +1213,7 @@
         box.innerHTML = `
           <div style="max-width:420px;margin:0 auto;border:1px solid #d1d5db;border-radius:16px;padding:20px;text-align:center;">
             <span style="text-align:center;display:inline-block;">
-              ${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default" }, 110)}
+              <span id="umCentralAvatarSlot">${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default", photoUpdatedAt: (prof && (prof.photoUpdatedAt || prof.updatedAt)) || 0 }, 110)}</span>
               <div style="font-size:9px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
             </span>
             <div style="text-align:left;margin-top:14px;">
@@ -1252,9 +1256,13 @@
           if (msg) msg.textContent = url ? "✓ Foto gespeichert" : "Foto-Upload fehlgeschlagen";
           if (url) {
             const now = Date.now();
-            const bustUrl = url + (url.includes("?") ? "&v=" : "?v=") + now;
-            // Live im WebTool anzeigen, ohne Neuladen
-            box.querySelectorAll("img").forEach(img => { img.src = bustUrl; img.style.display = "block"; });
+            const slot = document.getElementById("umCentralAvatarSlot");
+            if (slot) {
+              slot.innerHTML = avatarHtml({ view_username: cat.label, profilePicUrl: url, photoUpdatedAt: now }, 110);
+            } else {
+              const bustUrl = url + (url.includes("?") ? "&v=" : "?v=") + now;
+              box.querySelectorAll("img").forEach(img => { img.src = bustUrl; img.style.display = "block"; });
+            }
             state.internals.forEach(item => {
               if (Array.isArray(item.categories) && item.categories.includes(key)) {
                 item.profilePicUrl = url;

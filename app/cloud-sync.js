@@ -282,6 +282,7 @@
       iban: data.iban || "",
       bic: data.bic || "",
       profilePicUrl: data.profilePicUrl || "default",
+      photoUpdatedAt: Number(data.photoUpdatedAt || 0),
       internalPhotoUrl: data.internalPhotoUrl || "",
       bio: data.bio || "",
       instagram: data.instagram || "",
@@ -402,6 +403,7 @@
       categories: Array.isArray(d.categories) ? d.categories : [],
       notes: d.notes || "",
       profilePicUrl: d.profilePicUrl || "default",
+      photoUpdatedAt: Number(d.photoUpdatedAt || 0),
       createdAt: Number(d.createdAt || 0),
       lastLoginAt: Number(d.lastLoginAt || 0),
       updatedAt: Number(d.updatedAt || d.createdAt || 0)
@@ -1147,7 +1149,71 @@
       }
 
       if (docId) {
+        const beforeSnap = await db.collection("webtool_admins").doc(docId).get();
+        const beforeData = beforeSnap.exists ? (beforeSnap.data() || {}) : {};
+        const curPic = String(beforeData.profilePicUrl || "").trim();
+        const hasOwnPic = !!(curPic && curPic !== "default");
+        const ownPicAt = Number(beforeData.photoUpdatedAt || beforeData.updatedAt || 0);
+        const normCats = baseData.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean);
+        if (!hasOwnPic && normCats.length) {
+          let inheritedPic = "";
+          let inheritedAt = 0;
+          for (const cat of normCats) {
+            try {
+              const catSnap = await db.collection("users").doc(cat).get();
+              const cd = catSnap.exists ? (catSnap.data() || {}) : null;
+              const pic = cd && cd.profilePicUrl ? String(cd.profilePicUrl).trim() : "";
+              const ts = Number((cd && (cd.photoUpdatedAt || cd.updatedAt)) || 0);
+              if (pic && pic !== "default" && ts >= inheritedAt) {
+                inheritedPic = pic;
+                inheritedAt = ts;
+              }
+            } catch (_) {}
+          }
+          if (inheritedPic) {
+            baseData.profilePicUrl = inheritedPic;
+            baseData.photoUpdatedAt = inheritedAt || now;
+          }
+        }
         await db.collection("webtool_admins").doc(docId).set(baseData, { merge: true });
+        if (hasOwnPic && normCats.length) {
+          const catLabels = {
+            kundenservice: "Kundenservice",
+            trainer: "Trainer",
+            studioleitung: "Studioleitung",
+            redakteur: "Redakteur / Marketing",
+            empfang: "Empfang & Service",
+            service: "Service",
+            admin: "Admin"
+          };
+          for (const cat of normCats) {
+            try {
+              const catRef = db.collection("users").doc(cat);
+              const catSnap = await catRef.get();
+              const cd = catSnap.exists ? (catSnap.data() || {}) : {};
+              const catPic = String(cd.profilePicUrl || "").trim();
+              if (!catPic || catPic === "default") {
+                const label = catLabels[cat] || cat;
+                const catPayload = {
+                  profilePicUrl: curPic,
+                  photoUpdatedAt: ownPicAt || now,
+                  updatedAt: now,
+                  isServiceAccount: true
+                };
+                if (!cd.uid) catPayload.uid = cat;
+                if (!cd.save_username) catPayload.save_username = cat;
+                if (!cd.view_username) catPayload.view_username = label;
+                if (!cd.profileName) catPayload.profileName = label;
+                if (!cd.accountStatus) {
+                  catPayload.accountStatus = "member";
+                  catPayload.isMember = true;
+                  catPayload.isGuest = false;
+                }
+                await catRef.set(catPayload, { merge: true });
+              }
+            } catch (_) {}
+          }
+        }
         const fresh = await db.collection("webtool_admins").doc(docId).get();
         return { ok: true, admin: mapWebToolAdminDoc(docId, fresh.exists ? fresh.data() : baseData) };
       } else {
@@ -2457,9 +2523,123 @@
         { merge: true });
       return true;
     },
+    async _prepareAvatarBlob(fileOrBlob) {
+      if (!fileOrBlob) return fileOrBlob;
+      try {
+        const size = Number(fileOrBlob.size || 0);
+        const type = String(fileOrBlob.type || "").toLowerCase();
+        if (size > 0 && size <= 1500 * 1024 && (type === "image/jpeg" || type === "image/png" || type === "image/webp")) {
+          return fileOrBlob;
+        }
+        if (typeof document === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) {
+          return fileOrBlob;
+        }
+        return await new Promise(resolve => {
+          const objUrl = URL.createObjectURL(fileOrBlob);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const maxSide = 1024;
+              const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+              const w = Math.max(1, Math.round((img.naturalWidth || maxSide) * scale));
+              const h = Math.max(1, Math.round((img.naturalHeight || maxSide) * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) { URL.revokeObjectURL(objUrl); resolve(fileOrBlob); return; }
+              ctx.drawImage(img, 0, 0, w, h);
+              canvas.toBlob(outBlob => {
+                URL.revokeObjectURL(objUrl);
+                resolve(outBlob || fileOrBlob);
+              }, "image/jpeg", 0.88);
+            } catch (_) {
+              URL.revokeObjectURL(objUrl);
+              resolve(fileOrBlob);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            resolve(fileOrBlob);
+          };
+          img.src = objUrl;
+        });
+      } catch (_) {
+        return fileOrBlob;
+      }
+    },
+
+    async syncCategoryPhotosFromStaff() {
+      if (!init()) return 0;
+      try {
+        const catLabels = {
+          kundenservice: "Kundenservice",
+          trainer: "Trainer",
+          studioleitung: "Studioleitung",
+          redakteur: "Redakteur / Marketing",
+          empfang: "Empfang & Service",
+          service: "Service"
+        };
+        const snap = await db.collection("webtool_admins").get();
+        const bestByCat = {};
+        snap.docs.forEach(d => {
+          const data = d.data() || {};
+          const pic = String(data.profilePicUrl || "").trim();
+          if (!pic || pic === "default") return;
+          const ts = Number(data.photoUpdatedAt || data.updatedAt || data.createdAt || 0);
+          const cats = Array.isArray(data.categories)
+            ? data.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+            : [];
+          cats.forEach(cat => {
+            if (!catLabels[cat]) return;
+            if (!bestByCat[cat] || ts >= bestByCat[cat].ts) {
+              bestByCat[cat] = { url: pic, ts: ts || Date.now() };
+            }
+          });
+        });
+        let updated = 0;
+        const now = Date.now();
+        for (const catKey of Object.keys(bestByCat)) {
+          try {
+            const catRef = db.collection("users").doc(catKey);
+            const existing = await catRef.get();
+            const existingData = existing.exists ? (existing.data() || {}) : {};
+            const curPic = String(existingData.profilePicUrl || "").trim();
+            const curTs = Number(existingData.photoUpdatedAt || existingData.updatedAt || 0);
+            const best = bestByCat[catKey];
+            if (!curPic || curPic === "default" || best.ts > curTs) {
+              const label = catLabels[catKey] || catKey;
+              const payload = {
+                profilePicUrl: best.url,
+                photoUpdatedAt: best.ts || now,
+                updatedAt: now,
+                isServiceAccount: true
+              };
+              if (!existingData.uid) payload.uid = catKey;
+              if (!existingData.save_username) payload.save_username = catKey;
+              if (!existingData.view_username) payload.view_username = label;
+              if (!existingData.profileName) payload.profileName = label;
+              if (!existingData.accountStatus) {
+                payload.accountStatus = "member";
+                payload.isMember = true;
+                payload.isGuest = false;
+              }
+              await catRef.set(payload, { merge: true });
+              updated++;
+            }
+          } catch (_) {}
+        }
+        return updated;
+      } catch (err) {
+        console.warn("syncCategoryPhotosFromStaff warning:", err);
+        return 0;
+      }
+    },
+
     async uploadCentralPhoto(key, fileOrBlob) {
       if (!init() || !storage || !fileOrBlob || !key) return null;
       try {
+        const uploadBlob = await this._prepareAvatarBlob(fileOrBlob);
         const catKey = String(key).trim().toLowerCase();
         const catLabels = {
           kundenservice: "Kundenservice",
@@ -2471,8 +2651,8 @@
           admin: "Admin"
         };
         const ref = storage.ref().child("profile_pics/" + catKey + ".jpg");
-        await ref.put(fileOrBlob, {
-          contentType: fileOrBlob.type || "image/jpeg",
+        await ref.put(uploadBlob, {
+          contentType: (uploadBlob && uploadBlob.type) || "image/jpeg",
           cacheControl: "no-cache"
         });
         const url = await ref.getDownloadURL();
@@ -2516,6 +2696,7 @@
     async uploadStaffPhoto(docId, fileOrBlob, categories) {
       if (!init() || !storage || !fileOrBlob || !docId) return null;
       try {
+        const uploadBlob = await this._prepareAvatarBlob(fileOrBlob);
         const catLabels = {
           kundenservice: "Kundenservice",
           trainer: "Trainer",
@@ -2530,8 +2711,8 @@
           : [];
         const key = cats.length ? cats[0] : ("webtool_" + docId);
         const ref = storage.ref().child("profile_pics/" + key + ".jpg");
-        await ref.put(fileOrBlob, {
-          contentType: fileOrBlob.type || "image/jpeg",
+        await ref.put(uploadBlob, {
+          contentType: (uploadBlob && uploadBlob.type) || "image/jpeg",
           cacheControl: "no-cache"
         });
         const url = await ref.getDownloadURL();
