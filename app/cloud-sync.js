@@ -2457,14 +2457,27 @@
       }
     },
 
-    async uploadStaffPhoto(docId, fileOrBlob) {
+    async uploadStaffPhoto(docId, fileOrBlob, categories) {
       if (!init() || !storage || !fileOrBlob || !docId) return null;
       try {
-        const ref = storage.ref().child("profile_pics/webtool_" + docId + ".jpg");
+        const cats = Array.isArray(categories) ? categories.filter(Boolean) : [];
+        const key = cats.length ? cats[0] : ("webtool_" + docId);
+        const ref = storage.ref().child("profile_pics/" + key + ".jpg");
         await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
         const url = await ref.getDownloadURL();
+        const now = Date.now();
+        // Kategorie-Foto gilt fuer alle Mitarbeiter dieser Kategorie.
+        // Mehrfach-Kategorie: letzte Aenderung gewinnt, weil sie zuletzt ueberschreibt.
+        for (const cat of cats) {
+          await db.collection("users").doc(String(cat)).set(
+            { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
+          const snap = await db.collection("webtool_admins").where("categories", "array-contains", cat).get();
+          const batch = db.batch();
+          snap.docs.forEach(d => batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true }));
+          await batch.commit();
+        }
         await db.collection("webtool_admins").doc(String(docId)).set(
-          { profilePicUrl: url, updatedAt: Date.now() }, { merge: true });
+          { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
         return url;
       } catch (err) {
         console.warn("Staff photo upload warning:", err);

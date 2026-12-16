@@ -2036,7 +2036,7 @@
                   <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umStaffCamCancelBtn">Abbrechen</button>
                 </div>
               </div>
-              <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto wird sofort gespeichert, wie beim Kunden-Studiofoto." : "Foto wird nach dem Anlegen gespeichert."}</small>
+              <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto gilt für alle Mitarbeiter der gewählten Kategorie. Bei mehreren Kategorien gewinnt die letzte Änderung." : "Foto wird nach dem Anlegen gespeichert."}</small>
             </div>
           </div>
           <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
@@ -2111,7 +2111,8 @@
       if (prev) prev.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`;
       if (!isEdit) { showToast("Foto vorgemerkt, wird nach dem Anlegen gespeichert."); return; }
       if (!global.FKCloud || typeof global.FKCloud.uploadStaffPhoto !== "function") return;
-      const url = await global.FKCloud.uploadStaffPhoto(a.docId || a.uid, blob);
+      const cats = Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category"));
+      const url = await global.FKCloud.uploadStaffPhoto(a.docId || a.uid, blob, cats);
       if (!url) { showToast("Foto konnte nicht gespeichert werden (Storage-Regeln prüfen).", true); return; }
       a.profilePicUrl = url;
       pendingStaffPhoto = null;
@@ -2297,7 +2298,7 @@
             return;
           }
           if (res.admin && pendingStaffPhoto && typeof global.FKCloud.uploadStaffPhoto === "function") {
-            const photoUrl = await global.FKCloud.uploadStaffPhoto(res.admin.docId || res.admin.uid, pendingStaffPhoto);
+            const photoUrl = await global.FKCloud.uploadStaffPhoto(res.admin.docId || res.admin.uid, pendingStaffPhoto, payload.categories);
             if (photoUrl) res.admin.profilePicUrl = photoUrl;
           }
           if (res.admin) {
