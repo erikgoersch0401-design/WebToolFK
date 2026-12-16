@@ -371,3 +371,18 @@ Jeder Banner-Slot kann ein optionales Objekt speichern:
 - **Inhalt-Editor Pro:** Quick-Action-Bar, Banner-Skalierer, Mehrfach-Bearbeitung (Batch-Save), KI-Modus mit automatischer Werterkennung, Vorschau-Klick-Tool und **echte 1:1 System-Vorschau ohne App-Emulation** (`Android FitnessKindV6` | `WebApp Desktop/Tablet/Mobil` | `iOS` ausgegraut).
 - **Cloud-Medien-Speicher:** Animierte GIFs bis 25 MB über Firebase Storage + automatischen Firestore-Chunk-Fallback ohne Größenfehler.
 ```
+
+
+---
+
+## Update-Log (immer pflegen)
+
+Regel: Jede erledigte Arbeit hier eintragen und mit Zeitstempel abhaken.
+Format: - [x] YYYY-MM-DD HH:MM Beschreibung
+Offene Punkte: - [ ] Beschreibung
+
+- [x] 2026-12-16 12:24 Update-Log in beiden Projekten angelegt
+- [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
+- [ ] Galerie-Raster und Video zuschneiden
+- [ ] Neuer User Erstellung Test
+- [ ] PDF-Anhang Test
