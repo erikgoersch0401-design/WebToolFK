@@ -136,9 +136,14 @@
     const initials = `<span class="um-avatar is-cust" style="width:${s}px;height:${s}px;position:absolute;inset:0;">${esc(getInitials(u))}</span>`;
     if (url && url !== "default") {
       const direct = /^(https?:|data:)/i.test(url);
+      let renderUrl = url;
+      const ver = Number((u && (u.photoUpdatedAt || u.updatedAt)) || 0);
+      if (/^https?:/i.test(url) && ver > 0 && !/[?&]v=/.test(url)) {
+        renderUrl = url + (url.includes("?") ? "&v=" : "?v=") + ver;
+      }
       return `<span style="position:relative;display:inline-block;width:${s}px;height:${s}px;flex:0 0 ${s}px;">
         ${initials}
-        <img ${direct ? `src="${esc(url)}"` : `data-um-avatar="${esc(url)}"`} alt="" loading="lazy"
+        <img ${direct ? `src="${esc(renderUrl)}"` : `data-um-avatar="${esc(url)}"`} alt="" loading="lazy"
           style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;position:absolute;inset:0;z-index:1;"
           onerror="this.remove()">${dot}</span>`;
     }
@@ -1246,8 +1251,16 @@
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = url ? "✓ Foto gespeichert" : "Foto-Upload fehlgeschlagen";
           if (url) {
+            const now = Date.now();
+            const bustUrl = url + (url.includes("?") ? "&v=" : "?v=") + now;
             // Live im WebTool anzeigen, ohne Neuladen
-            box.querySelectorAll("img").forEach(img => { img.src = url; img.style.display = "block"; });
+            box.querySelectorAll("img").forEach(img => { img.src = bustUrl; img.style.display = "block"; });
+            state.internals.forEach(item => {
+              if (Array.isArray(item.categories) && item.categories.includes(key)) {
+                item.profilePicUrl = url;
+                item.photoUpdatedAt = now;
+              }
+            });
           }
         });
         document.getElementById("umCentralSaveBtn")?.addEventListener("click", async () => {
@@ -2114,7 +2127,17 @@
       const cats = Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category"));
       const url = await global.FKCloud.uploadStaffPhoto(a.docId || a.uid, blob, cats);
       if (!url) { showToast("Foto konnte nicht gespeichert werden (Storage-Regeln prüfen).", true); return; }
+      const now = Date.now();
       a.profilePicUrl = url;
+      a.photoUpdatedAt = now;
+      if (cats.length) {
+        state.internals.forEach(item => {
+          if (Array.isArray(item.categories) && item.categories.some(c => cats.includes(c))) {
+            item.profilePicUrl = url;
+            item.photoUpdatedAt = now;
+          }
+        });
+      }
       pendingStaffPhoto = null;
       showToast("Foto gespeichert.");
     };

@@ -382,7 +382,16 @@ Format: - [x] YYYY-MM-DD HH:MM Beschreibung
 Offene Punkte: - [ ] Beschreibung
 
 - [x] 2026-12-16 12:24 Update-Log in beiden Projekten angelegt
+- [x] 2026-12-16 16:48 Neuer User erstellen (erledigt, Profil erstellt sich mit kurzem Verzug)
+- [x] 2026-12-16 16:48 Interne Nutzer Foto & Kategorie-Logik im WebTool (`uploadCentralPhoto`/`uploadStaffPhoto` mit `photoUpdatedAt`, sicheren Kategorie-Metadaten, Cache-Busting & Vererbung für neue interne Nutzer)
+- [x] 2026-12-16 16:48 Sprachnachrichten-Anbindung & Storage-Regeln (`FitnessKindV6/storage.rules`) für Direkt-, Gruppen- & Kundenservice-Chat abgestimmt
 - [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
-- [ ] Galerie-Raster und Video zuschneiden
-- [ ] Neuer User Erstellung Test
+- [ ] Galerie-Raster mit Mehrfachauswahl, Bild/Video zuschneiden, Video stumm schalten
+- [ ] Echtes Erhalten-am in Medienansicht
+- [ ] HEVC-Videos ohne Handy-Einstellung
 - [ ] PDF-Anhang Test
+- [ ] Ticket-Feinheiten (Status, Ich übernehme, Kategorien pro Kunde)
+- [ ] Umfragen mit Balkendiagramm
+- [ ] Telegram & WhatsApp Business (Meta) als externe Kanäle
+- [ ] SEPA-Tab (Vertrag & SEPA)
+- [ ] Projekte wieder privat stellen & WebTool-Admins für neue Leute anlegen

@@ -1152,9 +1152,24 @@
         return { ok: true, admin: mapWebToolAdminDoc(docId, fresh.exists ? fresh.data() : baseData) };
       } else {
         const uid = (isAdmin ? "WT-ADMIN-" : "WT-STAFF-") + now;
+        let initialPic = "default";
+        let initialPicAt = 0;
+        for (const cat of baseData.categories) {
+          try {
+            const catSnap = await db.collection("users").doc(String(cat)).get();
+            const cd = catSnap.exists ? (catSnap.data() || {}) : null;
+            const pic = cd && cd.profilePicUrl ? String(cd.profilePicUrl).trim() : "";
+            const ts = Number((cd && (cd.photoUpdatedAt || cd.updatedAt)) || 0);
+            if (pic && pic !== "default" && ts >= initialPicAt) {
+              initialPic = pic;
+              initialPicAt = ts;
+            }
+          } catch (_) {}
+        }
         const newDoc = Object.assign({
           uid,
-          profilePicUrl: "default",
+          profilePicUrl: initialPic,
+          photoUpdatedAt: initialPicAt,
           createdAt: now,
           lastLoginAt: 0
         }, baseData);
@@ -2445,11 +2460,52 @@
     async uploadCentralPhoto(key, fileOrBlob) {
       if (!init() || !storage || !fileOrBlob || !key) return null;
       try {
-        const ref = storage.ref().child("profile_pics/" + key + ".jpg");
-        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        const catKey = String(key).trim().toLowerCase();
+        const catLabels = {
+          kundenservice: "Kundenservice",
+          trainer: "Trainer",
+          studioleitung: "Studioleitung",
+          redakteur: "Redakteur / Marketing",
+          empfang: "Empfang & Service",
+          service: "Service",
+          admin: "Admin"
+        };
+        const ref = storage.ref().child("profile_pics/" + catKey + ".jpg");
+        await ref.put(fileOrBlob, {
+          contentType: fileOrBlob.type || "image/jpeg",
+          cacheControl: "no-cache"
+        });
         const url = await ref.getDownloadURL();
-        await db.collection("users").doc(String(key)).set(
-          { profilePicUrl: url, updatedAt: Date.now() }, { merge: true });
+        const now = Date.now();
+        const docRef = db.collection("users").doc(catKey);
+        const existing = await docRef.get();
+        const existingData = existing.exists ? (existing.data() || {}) : {};
+        const label = catLabels[catKey] || catKey;
+        const payload = {
+          profilePicUrl: url,
+          photoUpdatedAt: now,
+          updatedAt: now,
+          isServiceAccount: true
+        };
+        if (!existingData.uid) payload.uid = catKey;
+        if (!existingData.save_username) payload.save_username = catKey;
+        if (!existingData.view_username) payload.view_username = label;
+        if (!existingData.profileName) payload.profileName = label;
+        if (!existingData.accountStatus) {
+          payload.accountStatus = "member";
+          payload.isMember = true;
+          payload.isGuest = false;
+        }
+        await docRef.set(payload, { merge: true });
+        // Auch alle Mitarbeiter dieser Kategorie aktualisieren (letzte Aenderung gewinnt)
+        try {
+          const snap = await db.collection("webtool_admins").where("categories", "array-contains", catKey).get();
+          if (!snap.empty) {
+            const batch = db.batch();
+            snap.docs.forEach(d => batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true }));
+            await batch.commit();
+          }
+        } catch (_) {}
         return url;
       } catch (err) {
         console.warn("Central photo upload warning:", err);
@@ -2460,17 +2516,49 @@
     async uploadStaffPhoto(docId, fileOrBlob, categories) {
       if (!init() || !storage || !fileOrBlob || !docId) return null;
       try {
-        const cats = Array.isArray(categories) ? categories.filter(Boolean) : [];
+        const catLabels = {
+          kundenservice: "Kundenservice",
+          trainer: "Trainer",
+          studioleitung: "Studioleitung",
+          redakteur: "Redakteur / Marketing",
+          empfang: "Empfang & Service",
+          service: "Service",
+          admin: "Admin"
+        };
+        const cats = Array.isArray(categories)
+          ? categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+          : [];
         const key = cats.length ? cats[0] : ("webtool_" + docId);
         const ref = storage.ref().child("profile_pics/" + key + ".jpg");
-        await ref.put(fileOrBlob, { contentType: fileOrBlob.type || "image/jpeg" });
+        await ref.put(fileOrBlob, {
+          contentType: fileOrBlob.type || "image/jpeg",
+          cacheControl: "no-cache"
+        });
         const url = await ref.getDownloadURL();
         const now = Date.now();
         // Kategorie-Foto gilt fuer alle Mitarbeiter dieser Kategorie.
         // Mehrfach-Kategorie: letzte Aenderung gewinnt, weil sie zuletzt ueberschreibt.
         for (const cat of cats) {
-          await db.collection("users").doc(String(cat)).set(
-            { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
+          const catRef = db.collection("users").doc(cat);
+          const existing = await catRef.get();
+          const existingData = existing.exists ? (existing.data() || {}) : {};
+          const label = catLabels[cat] || cat;
+          const catPayload = {
+            profilePicUrl: url,
+            photoUpdatedAt: now,
+            updatedAt: now,
+            isServiceAccount: true
+          };
+          if (!existingData.uid) catPayload.uid = cat;
+          if (!existingData.save_username) catPayload.save_username = cat;
+          if (!existingData.view_username) catPayload.view_username = label;
+          if (!existingData.profileName) catPayload.profileName = label;
+          if (!existingData.accountStatus) {
+            catPayload.accountStatus = "member";
+            catPayload.isMember = true;
+            catPayload.isGuest = false;
+          }
+          await catRef.set(catPayload, { merge: true });
           const snap = await db.collection("webtool_admins").where("categories", "array-contains", cat).get();
           const batch = db.batch();
           snap.docs.forEach(d => batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true }));
@@ -3693,11 +3781,12 @@
         const chatRef = db.collection("direct_chats").doc(chatId);
         const chatSnap = await chatRef.get();
         if (!chatSnap.exists) {
+          const ksPic = (ksSnap.exists && ksSnap.data() && ksSnap.data().profilePicUrl) ? String(ksSnap.data().profilePicUrl) : "default";
           await chatRef.set({
             uids: [uid, "kundenservice"],
             users: [uid, "kundenservice"],
             userNames: { kundenservice: "Kundenservice" },
-            userAvatars: { kundenservice: "default" },
+            userAvatars: { kundenservice: ksPic },
             lastMessageText: "Schreib uns, wir helfen dir.",
             lastMessageTimestamp: Date.now(),
             isKundenservice: true,
