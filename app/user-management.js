@@ -545,7 +545,7 @@
                   const isAdm = a.role !== "staff";
                   return `
                     <div class="um-mini-row" data-um-edit-int="${esc(a.docId || a.uid)}">
-                      <span class="um-avatar is-int">${esc(getInitials(a))}</span>
+                      ${avatarHtml(a, 40)}
                       <div class="um-mini-info">
                         <strong>${esc(getFullName(a))}</strong>
                         <small>@${esc(a.view_username)} · ${esc(a.staffTitle || (isAdm ? "Administrator" : "Mitarbeiter"))}</small>
