@@ -247,6 +247,10 @@
             <span>Unternehmensadresse (Briefkopf)</span>
             <span class="menu-arrow">›</span>
         </button>
+        <button type="button" class="menu-item menu-item-btn" id="openSystemUpdatePopup">
+            <span>Cloud-Key &amp; App-Updater</span>
+            <span class="menu-arrow">›</span>
+        </button>
         <div class="menu-item">Hilfe & Informationen</div>
         <button class="close-btn" id="closeMenu">Schließen</button>
     </div>
@@ -339,6 +343,59 @@
     </div>
 </div>
 
+<!-- Cloud-Key & App-Updater PopUp -->
+<div class="appearance-sheet company-sheet" id="systemUpdatePopup" role="dialog" aria-modal="true" aria-label="Cloud-Key und App-Updater">
+    <div class="appearance-ph">
+        <h2>Cloud-Key &amp; App-Updater</h2>
+        <button type="button" class="appearance-x" id="closeSystemUpdatePopup" aria-label="Schließen">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+            </svg>
+        </button>
+    </div>
+    <div class="appearance-body">
+        <div class="sys-section-box">
+            <h3 class="sys-section-title">Cloud-Verbindung &amp; API-Key</h3>
+            <div class="sys-status-box" id="wtSysCloudStatus">Cloud-Status wird geprüft…</div>
+            <div class="company-form-grid">
+                <label for="wtCloudApiKeyInput">Firebase Web API-Key
+                    <div class="password-input-wrap">
+                        <input type="password" id="wtCloudApiKeyInput" placeholder="Firebase API-Key eingeben (AIza...)" autocomplete="off">
+                        <button type="button" class="password-eye-btn" data-toggle-pw="wtCloudApiKeyInput" aria-label="API-Key anzeigen" aria-pressed="false" title="API-Key anzeigen">
+                            <svg class="eye-icon eye-open" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+                            <svg class="eye-icon eye-closed" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                                <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>
+                                <path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.35"/>
+                                <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                <line x1="1" y1="1" x2="23" y2="23"/>
+                            </svg>
+                        </button>
+                    </div>
+                </label>
+            </div>
+            <div class="sys-btn-row">
+                <button type="button" class="appearance-save-btn sys-inline-btn" id="btnSaveCloudApiKey">Key speichern &amp; verbinden</button>
+                <button type="button" class="sys-secondary-btn" id="btnImportCloudConfigFile" style="display:none;">cloud-config.local.js laden…</button>
+            </div>
+            <div id="wtCloudKeyMsg" class="company-save-msg"></div>
+        </div>
+
+        <div class="sys-section-box" style="margin-top:16px;">
+            <h3 class="sys-section-title">App-Updater</h3>
+            <div class="sys-status-box" id="wtUpdaterVersionInfo">Version wird ermittelt…</div>
+            <div class="sys-update-detail" id="wtUpdaterStatusText">Klicke auf „Nach Updates suchen“, um den aktuellen GitHub-Stand zu prüfen.</div>
+            <div class="sys-btn-row">
+                <button type="button" class="sys-secondary-btn" id="btnCheckAppUpdates">Nach Updates suchen</button>
+                <button type="button" class="appearance-save-btn sys-inline-btn" id="btnInstallAppUpdate" style="display:none;">Update installieren</button>
+            </div>
+            <div id="wtUpdaterMsg" class="company-save-msg"></div>
+        </div>
+    </div>
+</div>
+
 <!-- Profil-Menü (von links) -->
 <div class="side-menu" id="profileMenu">
     <div class="side-menu-content">
@@ -390,7 +447,7 @@
 
 <!-- Cloud Bridge & Konfiguration -->
 <script src="cloud-config.local.js"></script>
-<script src="cloud-sync.js?v=20261217p"></script>
+<script src="cloud-sync.js?v=20261217q"></script>
 <script src="webseite-agent.js"></script>
 <script src="website-builder.js"></script>
 <script src="content-editor-tools.js"></script>
@@ -398,6 +455,6 @@
 <script src="emoji-catalog.js?v=20261216a"></script>
 <script src="email-providers.js?v=20261217l"></script>
 <script src="user-management.js?v=20261217o"></script>
-<script src="script.js?v=20261217l"></script>
+<script src="script.js?v=20261217q"></script>
 </body>
 </html>

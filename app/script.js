@@ -31,6 +31,9 @@ const openCompanyAddressPopupBtn = document.getElementById('openCompanyAddressPo
 const companyAddressPopup = document.getElementById('companyAddressPopup');
 const closeCompanyAddressPopupBtn = document.getElementById('closeCompanyAddressPopup');
 const btnSaveCompanyAddress = document.getElementById('btnSaveCompanyAddress');
+const openSystemUpdatePopupBtn = document.getElementById('openSystemUpdatePopup');
+const systemUpdatePopup = document.getElementById('systemUpdatePopup');
+const closeSystemUpdatePopupBtn = document.getElementById('closeSystemUpdatePopup');
 const appearanceScrim = document.getElementById('appearanceScrim');
 const appearancePopup = document.getElementById('appearancePopup');
 const closeAppearancePopupBtn = document.getElementById('closeAppearancePopup');
@@ -213,8 +216,15 @@ function updateCloudStatusBadge() {
     } else {
         cloudStatusBadge.classList.add('is-offline');
         const reason = window.FKCloud && window.FKCloud.getLastError ? window.FKCloud.getLastError() : 'Cloud nicht erreichbar';
-        if (textEl) textEl.textContent = `Cloud getrennt: ${reason}`;
+        if (textEl) textEl.textContent = `Cloud getrennt: ${reason} (Klicken für Key-Setup)`;
     }
+}
+if (cloudStatusBadge) {
+    cloudStatusBadge.addEventListener('click', () => {
+        if (!window.FKCloud || !window.FKCloud.isReady()) {
+            if (typeof openSystemUpdateModal === 'function') openSystemUpdateModal(true);
+        }
+    });
 }
 
 function showOnboardingStep(step) {
@@ -4210,6 +4220,7 @@ function openAppearanceModal() {
     profileMenu.classList.remove('active');
     if (switchAppPopup) switchAppPopup.classList.remove('on');
     if (companyAddressPopup) companyAddressPopup.classList.remove('on');
+    if (systemUpdatePopup) systemUpdatePopup.classList.remove('on');
     const currentMode = localStorage.getItem('fk_webapp_theme') || (document.body.classList.contains('dark-mode') ? 'dark' : 'light');
     document.querySelectorAll('input[name="wtThemeMode"]').forEach(r => {
         r.checked = (r.value === currentMode);
@@ -4223,6 +4234,7 @@ function openSwitchAppModal() {
     profileMenu.classList.remove('active');
     if (appearancePopup) appearancePopup.classList.remove('on');
     if (companyAddressPopup) companyAddressPopup.classList.remove('on');
+    if (systemUpdatePopup) systemUpdatePopup.classList.remove('on');
     if (appearanceScrim) appearanceScrim.classList.add('on');
     if (switchAppPopup) switchAppPopup.classList.add('on');
 }
@@ -4232,6 +4244,7 @@ async function openCompanyAddressModal() {
     profileMenu.classList.remove('active');
     if (appearancePopup) appearancePopup.classList.remove('on');
     if (switchAppPopup) switchAppPopup.classList.remove('on');
+    if (systemUpdatePopup) systemUpdatePopup.classList.remove('on');
     const msgEl = document.getElementById('wtCompanySaveMsg');
     if (msgEl) msgEl.textContent = '';
 
@@ -4269,6 +4282,192 @@ function closeAppearanceModal() {
     if (appearancePopup) appearancePopup.classList.remove('on');
     if (switchAppPopup) switchAppPopup.classList.remove('on');
     if (companyAddressPopup) companyAddressPopup.classList.remove('on');
+    if (systemUpdatePopup) systemUpdatePopup.classList.remove('on');
+}
+
+function refreshSystemUpdateModalState() {
+    const sysCloud = document.getElementById('wtSysCloudStatus');
+    const keyInput = document.getElementById('wtCloudApiKeyInput');
+    const importBtn = document.getElementById('btnImportCloudConfigFile');
+    const verInfo = document.getElementById('wtUpdaterVersionInfo');
+    const ready = Boolean(window.FKCloud && window.FKCloud.init());
+    if (sysCloud) {
+        sysCloud.className = 'sys-status-box ' + (ready ? 'is-ok' : 'is-err');
+        sysCloud.textContent = ready
+            ? `Verbunden mit Projekt ${window.FKCloud.getProjectId()}`
+            : (window.FKCloud && window.FKCloud.getLastError ? window.FKCloud.getLastError() : 'Cloud nicht verbunden');
+    }
+    if (keyInput && !keyInput.value) {
+        const cfgKey = window.FITNESSKIND_CLOUD_CONFIG && window.FITNESSKIND_CLOUD_CONFIG.apiKey;
+        const storedKey = localStorage.getItem('fk_cloud_api_key') || sessionStorage.getItem('fk_cloud_api_key') || '';
+        const candidate = (cfgKey && cfgKey !== 'YOUR_FIREBASE_WEB_API_KEY') ? cfgKey : storedKey;
+        if (candidate) keyInput.value = candidate;
+    }
+    const isDesktop = Boolean(window.FKDesktop && window.FKDesktop.isNativeDesktop);
+    if (importBtn) {
+        importBtn.style.display = isDesktop ? '' : 'none';
+    }
+    if (verInfo) {
+        if (isDesktop && typeof window.FKDesktop.getStatus === 'function') {
+            window.FKDesktop.getStatus().then(st => {
+                if (!st) return;
+                const commitPart = st.currentCommit ? ` · Stand ${String(st.currentCommit).slice(0, 7)}` : '';
+                verInfo.textContent = `Windows-App v${st.appVersion || '1.0.0'}${commitPart}`;
+            }).catch(() => {});
+        } else {
+            verInfo.textContent = 'Browser-Version (WebToolFK) aktiv';
+        }
+    }
+}
+
+function openSystemUpdateModal(focusKeyInput) {
+    if (sideMenu) sideMenu.classList.remove('active');
+    if (profileMenu) profileMenu.classList.remove('active');
+    if (appearancePopup) appearancePopup.classList.remove('on');
+    if (switchAppPopup) switchAppPopup.classList.remove('on');
+    if (companyAddressPopup) companyAddressPopup.classList.remove('on');
+    const keyMsg = document.getElementById('wtCloudKeyMsg');
+    const updMsg = document.getElementById('wtUpdaterMsg');
+    if (keyMsg) keyMsg.textContent = '';
+    if (updMsg) updMsg.textContent = '';
+    refreshSystemUpdateModalState();
+    if (appearanceScrim) appearanceScrim.classList.add('on');
+    if (systemUpdatePopup) systemUpdatePopup.classList.add('on');
+    if (focusKeyInput) {
+        const keyInput = document.getElementById('wtCloudApiKeyInput');
+        if (keyInput) setTimeout(() => keyInput.focus(), 80);
+    }
+}
+
+if (openSystemUpdatePopupBtn) {
+    openSystemUpdatePopupBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSystemUpdateModal(false);
+    });
+}
+if (closeSystemUpdatePopupBtn) closeSystemUpdatePopupBtn.addEventListener('click', closeAppearanceModal);
+
+const btnSaveCloudApiKey = document.getElementById('btnSaveCloudApiKey');
+if (btnSaveCloudApiKey) {
+    btnSaveCloudApiKey.addEventListener('click', async () => {
+        const inputEl = document.getElementById('wtCloudApiKeyInput');
+        const msgEl = document.getElementById('wtCloudKeyMsg');
+        const val = (inputEl && inputEl.value ? inputEl.value : '').trim();
+        if (!val) {
+            if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = 'Bitte zuerst einen API-Key eingeben.'; }
+            return;
+        }
+        btnSaveCloudApiKey.disabled = true;
+        try {
+            if (!window.FKCloud || typeof window.FKCloud.saveAndConnectApiKey !== 'function') {
+                throw new Error('Cloud-Bridge nicht geladen.');
+            }
+            const res = await window.FKCloud.saveAndConnectApiKey(val);
+            updateCloudStatusBadge();
+            refreshSystemUpdateModalState();
+            if (msgEl) {
+                msgEl.style.color = res.connected ? '#16a34a' : '#dc2626';
+                msgEl.textContent = res.connected
+                    ? '✓ Cloud-Key gespeichert und direkt verbunden.'
+                    : ('Key gespeichert, aber Cloud nicht bereit: ' + (res.lastError || res.status));
+            }
+        } catch (err) {
+            if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = err && err.message ? err.message : String(err); }
+        } finally {
+            btnSaveCloudApiKey.disabled = false;
+        }
+    });
+}
+
+const btnImportCloudConfigFile = document.getElementById('btnImportCloudConfigFile');
+if (btnImportCloudConfigFile) {
+    btnImportCloudConfigFile.addEventListener('click', async () => {
+        const msgEl = document.getElementById('wtCloudKeyMsg');
+        if (!window.FKDesktop || typeof window.FKDesktop.importCloudConfig !== 'function') return;
+        const res = await window.FKDesktop.importCloudConfig();
+        if (res && res.error && msgEl) {
+            msgEl.style.color = '#dc2626';
+            msgEl.textContent = res.error;
+        } else if (res && res.ok && msgEl) {
+            msgEl.style.color = '#16a34a';
+            msgEl.textContent = '✓ cloud-config.local.js übernommen – Seite wird neu geladen.';
+        }
+    });
+}
+
+const btnCheckAppUpdates = document.getElementById('btnCheckAppUpdates');
+const btnInstallAppUpdate = document.getElementById('btnInstallAppUpdate');
+if (btnCheckAppUpdates) {
+    btnCheckAppUpdates.addEventListener('click', async () => {
+        const statusEl = document.getElementById('wtUpdaterStatusText');
+        const msgEl = document.getElementById('wtUpdaterMsg');
+        if (msgEl) msgEl.textContent = '';
+        if (!window.FKDesktop || typeof window.FKDesktop.checkForUpdates !== 'function') {
+            if (statusEl) statusEl.textContent = 'Im Browser wird stets die aktuelle geladene Version angezeigt. Lade die Seite bei Bedarf neu.';
+            if (btnInstallAppUpdate) {
+                btnInstallAppUpdate.textContent = 'Seite neu laden';
+                btnInstallAppUpdate.style.display = '';
+                btnInstallAppUpdate.onclick = () => window.location.reload();
+            }
+            return;
+        }
+        btnCheckAppUpdates.disabled = true;
+        if (statusEl) statusEl.textContent = 'Prüfe GitHub auf neue Versionen…';
+        try {
+            const res = await window.FKDesktop.checkForUpdates();
+            if (!res || !res.ok) {
+                if (statusEl) statusEl.textContent = (res && res.error) ? res.error : 'Update-Prüfung fehlgeschlagen.';
+                return;
+            }
+            const curVer = res.currentVersion || '1.0.0';
+            const remVer = res.remoteVersion || curVer;
+            const remSha = res.remoteShortSha ? ` (${res.remoteShortSha})` : '';
+            const msgLine = res.remoteMessage ? ` · ${res.remoteMessage}` : '';
+            if (res.hasUpdate) {
+                if (statusEl) statusEl.textContent = `Neues Update verfügbar: v${remVer}${remSha}${msgLine}`;
+                if (btnInstallAppUpdate) {
+                    btnInstallAppUpdate.textContent = res.canAutoUpdate ? 'Update jetzt installieren' : 'Auf GitHub öffnen';
+                    btnInstallAppUpdate.style.display = '';
+                }
+            } else {
+                if (statusEl) statusEl.textContent = `Du nutzt bereits den aktuellsten Stand (v${curVer}${remSha}${msgLine}).`;
+                if (btnInstallAppUpdate) {
+                    btnInstallAppUpdate.style.display = res.canAutoUpdate ? '' : 'none';
+                    btnInstallAppUpdate.textContent = 'Setup / Sync erneut ausführen';
+                }
+            }
+        } catch (err) {
+            if (statusEl) statusEl.textContent = 'Fehler bei Update-Prüfung: ' + (err && err.message ? err.message : String(err));
+        } finally {
+            btnCheckAppUpdates.disabled = false;
+        }
+    });
+}
+if (btnInstallAppUpdate) {
+    btnInstallAppUpdate.addEventListener('click', async () => {
+        const msgEl = document.getElementById('wtUpdaterMsg');
+        const statusEl = document.getElementById('wtUpdaterStatusText');
+        if (!window.FKDesktop || typeof window.FKDesktop.installAppUpdate !== 'function') return;
+        btnInstallAppUpdate.disabled = true;
+        if (msgEl) { msgEl.style.color = '#6b7280'; msgEl.textContent = 'Update wird vorbereitet und geladen… (Setup startet automatisch)'; }
+        try {
+            const res = await window.FKDesktop.installAppUpdate();
+            if (res && res.ok) {
+                if (msgEl) { msgEl.style.color = '#16a34a'; msgEl.textContent = res.message || '✓ Setup-Installer für das Update wurde gestartet.'; }
+            } else if (res && res.fallbackUrl) {
+                if (statusEl) statusEl.textContent = res.error || 'Kein direkter Auto-Install möglich – GitHub wird geöffnet.';
+                if (typeof window.FKDesktop.openExternal === 'function') {
+                    await window.FKDesktop.openExternal(res.fallbackUrl);
+                }
+            } else {
+                if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = (res && res.error) || 'Update konnte nicht installiert werden.'; }
+            }
+        } catch (err) {
+            if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = err && err.message ? err.message : String(err); }
+        } finally {
+            btnInstallAppUpdate.disabled = false;
+        }
+    });
 }
 
 applyWebToolTheme(localStorage.getItem('fk_webapp_theme') || 'light');
