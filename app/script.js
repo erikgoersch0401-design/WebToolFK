@@ -380,6 +380,9 @@ function enterWebToolDashboard(userObj, loginInputUser) {
     if (window.FKCloud && typeof window.FKCloud.startEmailOutboxAutoDispatcher === 'function') {
         window.FKCloud.startEmailOutboxAutoDispatcher();
     }
+    if (window.FKStudioExtensions && typeof window.FKStudioExtensions.startGlobalListeners === 'function') {
+        window.FKStudioExtensions.startGlobalListeners({ currentUser: userObj });
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -860,6 +863,9 @@ logoutBtn.addEventListener('click', () => {
     if (window.FKCloud && typeof window.FKCloud.stopEmailOutboxAutoDispatcher === 'function') {
         window.FKCloud.stopEmailOutboxAutoDispatcher();
     }
+    if (window.FKStudioExtensions && typeof window.FKStudioExtensions.stopGlobalListeners === 'function') {
+        window.FKStudioExtensions.stopGlobalListeners();
+    }
     localStorage.removeItem('stayLoggedInUser');
     currentUser = null;
     pendingInitialOwner = null;
@@ -945,6 +951,7 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="inhalte-daten">Daten Zusammenfassung</div>
             <div class="right-menu-item" data-target="inhalte-editor">App &amp; WebApp Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-webseite">Webseite Inhalte</div>
+            <div class="right-menu-item" data-target="inhalte-briefkopf">Briefkopf (PDF)</div>
             <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
         `;
     } else if (resolvedPlatform === 'nutzer') {
@@ -953,10 +960,12 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
             ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-warnungen">Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
+            <div class="right-menu-item" data-target="nutzer-wiedervorlagen">Wiedervorlagen <span id="umFollowUpRightBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
             ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
             <div class="right-menu-item" data-target="nutzer-email">E-Mail-Management</div>
+            <div class="right-menu-item" data-target="nutzer-systemmails">System-Mails</div>
             <div class="right-menu-item" data-target="nutzer-chat">Chat-Management</div>
             <div class="right-menu-item" data-target="nutzer-anruf">Anrufbeantworter</div>
         `;
@@ -989,6 +998,10 @@ function updateRightMenuForPlatform(platform) {
             showView(target);
         });
     });
+
+    if (window.FKStudioExtensions && typeof window.FKStudioExtensions.updateGlobalReminderUi === 'function') {
+        window.FKStudioExtensions.updateGlobalReminderUi();
+    }
 }
 
 window.selectPlatform = function(platform, initialTarget) {
@@ -1996,23 +2009,44 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderWebseiteContentEditor();
+    } else if (target === 'inhalte-briefkopf') {
+        if (activePlatform !== 'inhalte') {
+            activePlatform = 'inhalte';
+            updateRightMenuForPlatform('inhalte');
+            document.querySelectorAll('.right-menu-item').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-target') === 'inhalte-briefkopf');
+            });
+        }
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderBriefkopfEditor === 'function') {
+            window.FKStudioExtensions.renderBriefkopfEditor(placeholderText);
+        }
     } else if (target === 'inhalte-cloud') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         if (window.FKAndroidContentEditor) {
             window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
         }
-    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern' || target === 'nutzer-warnungen' || target === 'nutzer-email' || target === 'nutzer-chat' || target === 'nutzer-anruf') {
+    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern' || target === 'nutzer-warnungen' || target === 'nutzer-wiedervorlagen' || target === 'nutzer-email' || target === 'nutzer-systemmails' || target === 'nutzer-chat' || target === 'nutzer-anruf') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        if (window.FKUserManagement) {
-            const umCtx = {
-                currentUser,
-                members: ALL_MEMBERS,
-                studios: STUDIOS,
-                contracts: ALL_CONTRACTS,
-                onNavigate: nextTarget => showView(nextTarget)
-            };
+        const umCtx = {
+            currentUser,
+            members: ALL_MEMBERS,
+            studios: STUDIOS,
+            contracts: ALL_CONTRACTS,
+            onNavigate: nextTarget => showView(nextTarget)
+        };
+        if (target === 'nutzer-wiedervorlagen') {
+            if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderFollowUpsView === 'function') {
+                window.FKStudioExtensions.renderFollowUpsView(placeholderText, umCtx);
+            }
+        } else if (target === 'nutzer-systemmails') {
+            if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderSystemMailsView === 'function') {
+                window.FKStudioExtensions.renderSystemMailsView(placeholderText, umCtx);
+            }
+        } else if (window.FKUserManagement) {
             if (target === 'nutzer-kunden') window.FKUserManagement.renderCustomers(placeholderText, umCtx);
             else if (target === 'nutzer-warnungen') window.FKUserManagement.renderWarnings(placeholderText, umCtx);
             else if (target === 'nutzer-email') window.FKUserManagement.renderTickets(placeholderText, umCtx, 'email');
@@ -4242,38 +4276,9 @@ function openSwitchAppModal() {
 async function openCompanyAddressModal() {
     sideMenu.classList.remove('active');
     profileMenu.classList.remove('active');
-    if (appearancePopup) appearancePopup.classList.remove('on');
-    if (switchAppPopup) switchAppPopup.classList.remove('on');
-    if (systemUpdatePopup) systemUpdatePopup.classList.remove('on');
-    const msgEl = document.getElementById('wtCompanySaveMsg');
-    if (msgEl) msgEl.textContent = '';
-
-    let data = {};
-    try {
-        data = JSON.parse(localStorage.getItem('fk_webtool_company_profile_v1') || '{}') || {};
-    } catch (_) {}
-    const fillInputs = d => {
-        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
-        setVal('wtCompanyName', d.companyName);
-        setVal('wtCompanyDept', d.department);
-        setVal('wtCompanyStreet', d.street);
-        setVal('wtCompanyZip', d.zipCode);
-        setVal('wtCompanyCity', d.city);
-        setVal('wtCompanyCountry', d.country || 'Deutschland');
-        setVal('wtCompanyPhone', d.phone);
-        setVal('wtCompanyEmail', d.email);
-        setVal('wtCompanyFooter', d.footerNote);
-    };
-    fillInputs(data);
-    if (appearanceScrim) appearanceScrim.classList.add('on');
-    if (companyAddressPopup) companyAddressPopup.classList.add('on');
-
-    if (window.FKCloud && typeof window.FKCloud.getCompanyProfile === 'function') {
-        const cloudProfile = await window.FKCloud.getCompanyProfile().catch(() => null);
-        if (cloudProfile) {
-            fillInputs(cloudProfile);
-            try { localStorage.setItem('fk_webtool_company_profile_v1', JSON.stringify(cloudProfile)); } catch (_) {}
-        }
+    closeAppearanceModal();
+    if (typeof window.selectPlatform === 'function') {
+        window.selectPlatform('inhalte', 'inhalte-briefkopf');
     }
 }
 

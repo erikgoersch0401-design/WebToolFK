@@ -343,15 +343,23 @@ const server = http.createServer(async (req, res) => {
       const token = await accessToken();
       if (!token) return json(401, { ok: false, error: "Nicht verbunden" });
       const bodyB64 = Buffer.from(String(data.body || ""), "utf8").toString("base64");
-      const mime = [
+      const replyToAddr = stripHeaderBreaks(data.replyTo || "");
+      const mimeHeaders = [
         `To: ${toAddr}`,
-        `Subject: ${encodeMimeSubject(data.subject || "Kundenservice")}`,
+        `Subject: ${encodeMimeSubject(data.subject || "Kundenservice")}`
+      ];
+      if (replyToAddr && replyToAddr.includes("@")) {
+        const cleanFromName = stripHeaderBreaks(data.fromName || "").replace(/["<>]/g, "").trim();
+        mimeHeaders.push(cleanFromName ? `Reply-To: ${encodeMimeSubject(cleanFromName)} <${replyToAddr}>` : `Reply-To: ${replyToAddr}`);
+      }
+      mimeHeaders.push(
         "MIME-Version: 1.0",
         "Content-Type: text/plain; charset=UTF-8",
         "Content-Transfer-Encoding: base64",
         "",
         bodyB64
-      ].join("\r\n");
+      );
+      const mime = mimeHeaders.join("\r\n");
       const encoded = Buffer.from(mime, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
       const res2 = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>FitnessKind</title>
-    <link rel="stylesheet" href="style.css?v=20261217s">
+    <link rel="stylesheet" href="style.css?v=20261217t">
 <script>
 (function(){
   // WebTool ist ein Desktop-Werkzeug: Handy/Tablet sind zu klein.
@@ -252,10 +252,6 @@
             <span>Erscheinungsbild</span>
             <span class="menu-arrow">›</span>
         </button>
-        <button type="button" class="menu-item menu-item-btn" id="openCompanyAddressPopup">
-            <span>Unternehmensadresse (Briefkopf)</span>
-            <span class="menu-arrow">›</span>
-        </button>
         <div class="menu-item">Hilfe & Informationen</div>
         <button type="button" class="menu-item menu-item-btn" id="openSystemUpdatePopup">
             <span>Cloud-Key &amp; App-Updater</span>
@@ -317,38 +313,6 @@
                 <small>Mitglieder-App &amp; Login</small>
             </span>
         </a>
-    </div>
-</div>
-
-<!-- Unternehmensadresse / Briefkopf PopUp -->
-<div class="appearance-sheet company-sheet" id="companyAddressPopup" role="dialog" aria-modal="true" aria-label="Unternehmensadresse">
-    <div class="appearance-ph">
-        <h2>Unternehmensadresse (Briefkopf)</h2>
-        <button type="button" class="appearance-x" id="closeCompanyAddressPopup" aria-label="Schließen">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-            </svg>
-        </button>
-    </div>
-    <div class="appearance-body">
-        <p class="company-sheet-note">Diese Anschrift erscheint rechts oben als Briefkopf auf allen Ticket-PDF-Dokumenten.</p>
-        <div class="company-form-grid">
-            <label>Unternehmensname *<input type="text" id="wtCompanyName" placeholder="z. B. FitnessKing GmbH &amp; Co. KG"></label>
-            <label>Abteilung / Zusatz<input type="text" id="wtCompanyDept" placeholder="z. B. Kundenservice &amp; Verwaltung"></label>
-            <label>Straße &amp; Hausnummer *<input type="text" id="wtCompanyStreet" placeholder="z. B. Musterstraße 123"></label>
-            <div class="company-form-row">
-                <label>PLZ *<input type="text" id="wtCompanyZip" placeholder="z. B. 50127"></label>
-                <label>Ort *<input type="text" id="wtCompanyCity" placeholder="z. B. Bergheim"></label>
-            </div>
-            <div class="company-form-row">
-                <label>Land<input type="text" id="wtCompanyCountry" placeholder="Deutschland"></label>
-                <label>Telefon<input type="text" id="wtCompanyPhone" placeholder="z. B. 02271 7552597"></label>
-            </div>
-            <label>E-Mail<input type="email" id="wtCompanyEmail" placeholder="service@fitnessking.de"></label>
-            <label>Fußzeile (PDF)<input type="text" id="wtCompanyFooter" placeholder="z. B. DSGVO-konforme Ticket-Dokumentation"></label>
-        </div>
-        <div id="wtCompanySaveMsg" class="company-save-msg"></div>
-        <button type="button" class="appearance-save-btn" id="btnSaveCompanyAddress">☁ Briefkopf speichern</button>
     </div>
 </div>
 
@@ -462,14 +426,15 @@
 
 <!-- Cloud Bridge & Konfiguration -->
 <script src="cloud-config.local.js"></script>
-<script src="cloud-sync.js?v=20261217q"></script>
+<script src="cloud-sync.js?v=20261217t"></script>
+<script src="studiomanager-extensions.js?v=20261217t"></script>
 <script src="webseite-agent.js"></script>
 <script src="website-builder.js"></script>
 <script src="content-editor-tools.js"></script>
 <script src="android-content-editor.js?v=20261217j"></script>
 <script src="emoji-catalog.js?v=20261216a"></script>
 <script src="email-providers.js?v=20261217l"></script>
-<script src="user-management.js?v=20261217o"></script>
-<script src="script.js?v=20261217s"></script>
+<script src="user-management.js?v=20261217t"></script>
+<script src="script.js?v=20261217t"></script>
 </body>
 </html>

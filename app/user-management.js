@@ -3345,6 +3345,7 @@
           <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:13px;padding:9px 14px;">E-Mail-Konto verbinden (Cloud)</button>
           <button type="button" class="bs-chip-btn" id="umMailConnectLocalBtn" style="font-size:13px;padding:9px 14px;" title="Lokales Backup direkt einrichten oder Google-Anmeldung öffnen">E-Mail-Konto verbinden (Lokal)</button>
           <button type="button" class="bs-chip-btn" id="umMailLoadLocalBtn" style="font-size:13px;padding:9px 14px;" title="Fallback über den lokalen Backup-Dienst">E-Mail-Tickets laden (Lokal)</button>
+          <button type="button" class="bs-chip-btn" id="umMailOpenSystemMailsBtn" style="font-size:13px;padding:9px 14px;" title="System-Mail-Vorlagen, Vorschau, Testversand und Domain-Anleitung öffnen">System-Mails</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;">
           <span id="umMailCloudPill" style="padding:5px 10px;border-radius:999px;background:#f3f4f6;color:#374151;font-weight:700;">Cloud-Mail: prüfe…</span>
@@ -3372,7 +3373,8 @@
           <div data-um-mail-cat="status:bearbeitung" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>In Bearbeitung</span><span data-um-mcat-count="status:bearbeitung" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-mail-cat="status:beantwortet" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Beantwortet</span><span data-um-mcat-count="status:beantwortet" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-mail-cat="status:erledigt" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Erledigt</span><span data-um-mcat-count="status:erledigt" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
-          <div data-um-mail-cat="outbox" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Wiedervorlagen</span><span data-um-mcat-count="outbox" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="wiedervorlagen" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Wiedervorlagen</span><span data-um-mcat-count="wiedervorlagen" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="outbox" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Auto-Mails (Outbox)</span><span data-um-mcat-count="outbox" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div class="um-ticket-divider"></div>
           <div data-um-mail-cat="kunde" style="padding:9px 10px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Kunden</span><span data-um-mcat-count="kunde" style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-mail-cat="newsletter" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Newsletter</span><span data-um-mcat-count="newsletter" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
@@ -3645,6 +3647,9 @@
         counts[stKey] = (counts[stKey] || 0) + 1;
       });
       const pendingOutboxCount = outboxItems.filter(x => x.status !== "sent").length;
+      const fupStats = global.FKStudioExtensions && typeof global.FKStudioExtensions.getFollowUpStats === "function"
+        ? global.FKStudioExtensions.getFollowUpStats()
+        : { openCount: 0, overdueCount: 0, todayCount: 0 };
       box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
         const cat = el.getAttribute("data-um-mail-cat");
         const active = cat === activeFolder;
@@ -3654,12 +3659,19 @@
         if (badge) {
           if (cat === "trash") {
             badge.textContent = trashLoaded ? String(trashTickets.length) : "–";
+          } else if (cat === "wiedervorlagen") {
+            badge.textContent = String(fupStats.openCount || 0);
           } else {
             badge.textContent = String(counts[cat] || 0);
           }
-          const highlightRed = active || (cat === "status:offen" && counts["status:offen"] > 0) || (cat === "outbox" && pendingOutboxCount > 0);
-          badge.style.background = highlightRed ? "#dc2626" : "#e5e7eb";
-          badge.style.color = highlightRed ? "#fff" : "#111";
+          const highlightRed = active
+            || (cat === "status:offen" && counts["status:offen"] > 0)
+            || (cat === "outbox" && pendingOutboxCount > 0)
+            || (cat === "wiedervorlagen" && (fupStats.overdueCount > 0 || fupStats.todayCount > 0));
+          badge.style.background = (cat === "wiedervorlagen" && fupStats.overdueCount === 0 && fupStats.todayCount > 0)
+            ? "#d97706"
+            : (highlightRed ? "#dc2626" : "#e5e7eb");
+          badge.style.color = (highlightRed || (cat === "wiedervorlagen" && fupStats.todayCount > 0)) ? "#fff" : "#111";
         }
       });
     };
@@ -3721,6 +3733,7 @@
               <div style="font-size:12px;opacity:.78;margin-top:4px;">An: <strong>${esc(item.toEmail || "—")}</strong> · Gesendet von: ${esc(item.staffLabel || "Kundenservice")} · Weg: ${esc(chLabel)}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="umOutboxFollowUpBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;">Wiedervorlage</button>
               ${item.ticketId ? `<button type="button" id="umOutboxJumpChatBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:7px 12px;font-size:12.5px;">Im Chat-Management öffnen</button>` : ""}
               ${!isSent ? `<button type="button" id="umOutboxRetryBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;">Jetzt senden</button>` : ""}
             </div>
@@ -3731,6 +3744,19 @@
           <div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:6px;">Betreff: ${esc(item.subject || "")}</div>
           <pre style="white-space:pre-wrap;font-family:inherit;background:rgba(243,244,246,.6);padding:14px;border-radius:10px;border:1px solid #e5e7eb;margin:0;line-height:1.5;">${esc(item.body || "")}</pre>
         </div>`;
+      document.getElementById("umOutboxFollowUpBtn")?.addEventListener("click", () => {
+        if (global.FKStudioExtensions && typeof global.FKStudioExtensions.openFollowUpModal === "function") {
+          global.FKStudioExtensions.openFollowUpModal({
+            sourceType: item.ticketId ? "ticket" : "email",
+            sourceId: item.ticketId || item.id,
+            sourceNumber: item.ticketNumber || "",
+            sourceSubject: item.subject || "",
+            customerName: item.customerName || "Kunde",
+            customerEmail: item.toEmail || "",
+            customerUid: item.customerUid || ""
+          }, ctx);
+        }
+      });
       document.getElementById("umOutboxJumpChatBtn")?.addEventListener("click", () => {
         state.pendingOpenTicketId = item.ticketId || item.chatId || "";
         if (ctx && typeof ctx.onNavigate === "function") ctx.onNavigate("nutzer-chat");
@@ -3788,6 +3814,7 @@
                   <option value="beantwortet" ${stKey === "beantwortet" ? "selected" : ""}>Beantwortet</option>
                   <option value="erledigt" ${stKey === "erledigt" ? "selected" : ""}>Erledigt</option>
                 </select>
+                <button type="button" id="umMailCreateFollowUpBtn" class="bs-chip-btn" style="padding:5px 10px;font-size:12px;">Wiedervorlage</button>
                 <button type="button" id="umMailBodyBtn" class="bs-chip-btn" style="padding:5px 10px;font-size:12px;border-color:#dc2626;background:#fee2e2;color:#991b1b;font-weight:700;">Inhalt</button>
                 <button type="button" id="umMailAttachBtn" class="bs-chip-btn" style="padding:5px 10px;font-size:12px;">Anhänge (${(fullTicket.attachments || []).length})</button>
               </div>
@@ -3802,6 +3829,22 @@
               <span id="umMailReplyMsg" style="font-size:13px;"></span>
             </div>
           </div>`;
+
+        document.getElementById("umMailCreateFollowUpBtn")?.addEventListener("click", () => {
+          if (global.FKStudioExtensions && typeof global.FKStudioExtensions.openFollowUpModal === "function") {
+            const rawFrom = String(fullTicket.from || "");
+            const emailMatch = rawFrom.match(/<([^>]+)>/);
+            const senderEmail = emailMatch ? emailMatch[1].trim() : (rawFrom.includes("@") ? rawFrom.trim() : "");
+            const senderName = emailMatch ? rawFrom.replace(/<[^>]+>/, "").replace(/["']/g, "").trim() : rawFrom.split("@")[0].trim();
+            global.FKStudioExtensions.openFollowUpModal({
+              sourceType: "email",
+              sourceId: fullTicket.id,
+              sourceSubject: fullTicket.subject || "(kein Betreff)",
+              customerName: senderName || senderEmail || "E-Mail-Absender",
+              customerEmail: senderEmail
+            }, ctx);
+          }
+        });
 
         document.getElementById("umMailStatusSelect")?.addEventListener("change", async e => {
           const nextSt = e.target.value;
@@ -3927,6 +3970,45 @@
       if (!listEl) return;
       updateMailCounts();
       const q = searchQuery.trim().toLowerCase();
+
+      if (activeFolder === "wiedervorlagen") {
+        const stats = global.FKStudioExtensions && typeof global.FKStudioExtensions.getFollowUpStats === "function"
+          ? global.FKStudioExtensions.getFollowUpStats()
+          : { overdueCount: 0, todayCount: 0, laterCount: 0, openCount: 0, source: "Cloud", syncedAt: Date.now() };
+        const tStr = stats.syncedAt ? new Date(stats.syncedAt).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }) : "--:--";
+        updateChipUi(stats.openCount || 0);
+        listEl.innerHTML = `
+          <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <strong>Wiedervorlagen (Live)</strong>
+              <div style="font-size:12px;opacity:.75;margin-top:3px;">Fällig: ${stats.overdueCount} · Heute: ${stats.todayCount} · Später: ${stats.laterCount}</div>
+              <div style="font-size:11px;opacity:.68;margin-top:2px;">Quelle: ${esc(stats.source || "Cloud")} · Stand: ${esc(tStr)} Uhr</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <button type="button" id="umMailNewFupSideBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:8px 12px;font-size:12.5px;">Neue Wiedervorlage</button>
+              <button type="button" id="umMailFullFupBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12px;">Vollansicht „Wiedervorlagen“ öffnen</button>
+            </div>
+            <div style="font-size:12px;opacity:.78;line-height:1.45;">
+              Rechts siehst du alle echten Wiedervorlagen (fällig, heute, später, erledigt) und kannst sie direkt erledigen oder verschieben.
+            </div>
+          </div>`;
+        document.getElementById("umMailNewFupSideBtn")?.addEventListener("click", () => {
+          global.FKStudioExtensions?.openFollowUpModal({ sourceType: "email" }, ctx);
+        });
+        document.getElementById("umMailFullFupBtn")?.addEventListener("click", () => {
+          if (ctx && typeof ctx.onNavigate === "function") ctx.onNavigate("nutzer-wiedervorlagen");
+          else if (typeof global.selectPlatform === "function") global.selectPlatform("nutzer", "nutzer-wiedervorlagen");
+        });
+        const detail = document.getElementById("umMailDetail");
+        if (detail && global.FKStudioExtensions && typeof global.FKStudioExtensions.renderFollowUpsView === "function") {
+          detail.style.overflowY = "auto";
+          global.FKStudioExtensions.renderFollowUpsView(detail, ctx, { embedded: true });
+        }
+        return;
+      }
+
+      const detailPaneReset = document.getElementById("umMailDetail");
+      if (detailPaneReset) detailPaneReset.style.overflowY = "hidden";
 
       if (activeFolder === "outbox") {
         const filtered = outboxItems.filter(it => {
@@ -4174,6 +4256,10 @@
 
     document.getElementById("umMailLoadCloudBtn")?.addEventListener("click", () => loadTicketsFromSource("cloud"));
     document.getElementById("umMailLoadLocalBtn")?.addEventListener("click", () => loadTicketsFromSource("local"));
+    document.getElementById("umMailOpenSystemMailsBtn")?.addEventListener("click", () => {
+      if (ctx && typeof ctx.onNavigate === "function") ctx.onNavigate("nutzer-systemmails");
+      else if (typeof global.selectPlatform === "function") global.selectPlatform("nutzer", "nutzer-systemmails");
+    });
     document.getElementById("umMailQuickPromoteBtn")?.addEventListener("click", async () => {
       try {
         const res = await global.FKCloud.syncLocalMailServiceToCloud();
@@ -6776,26 +6862,16 @@
           </div>
 
           <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px;">
-            <details class="um-pdf-card" ${companyIncomplete ? "open" : ""}>
-              <summary>🏢 Unternehmensanschrift (Briefkopf rechts oben)${companyIncomplete ? " — Bitte vervollständigen" : ` — ${esc(companyProfile.companyName)}`}</summary>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
-                <label style="font-size:11px;font-weight:700;">Unternehmensname<input type="text" id="umPdfCompName" class="um-pdf-field" value="${esc(companyProfile.companyName)}" placeholder="FitnessKing GmbH &amp; Co. KG"></label>
-                <label style="font-size:11px;font-weight:700;">Abteilung / Zusatz<input type="text" id="umPdfCompDept" class="um-pdf-field" value="${esc(companyProfile.department)}" placeholder="Kundenservice"></label>
-                <label style="font-size:11px;font-weight:700;">Straße &amp; Hausnummer<input type="text" id="umPdfCompStreet" class="um-pdf-field" value="${esc(companyProfile.street)}" placeholder="Musterstraße 123"></label>
-                <div style="display:grid;grid-template-columns:90px 1fr;gap:6px;">
-                  <label style="font-size:11px;font-weight:700;">PLZ<input type="text" id="umPdfCompZip" class="um-pdf-field" value="${esc(companyProfile.zipCode)}" placeholder="50127"></label>
-                  <label style="font-size:11px;font-weight:700;">Ort<input type="text" id="umPdfCompCity" class="um-pdf-field" value="${esc(companyProfile.city)}" placeholder="Bergheim"></label>
+            <div class="um-pdf-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:13px;">Unternehmensanschrift (Briefkopf rechts oben)${companyIncomplete ? " — Bitte in Inhalte vervollständigen" : ""}</strong>
+                <div style="font-size:12px;opacity:.82;margin-top:3px;">
+                  ${esc(companyProfile.companyName || "FitnessKind Studiomanagement")}${companyProfile.department ? ` · ${esc(companyProfile.department)}` : ""}${companyProfile.street ? ` · ${esc(companyProfile.street)}` : ""}${companyProfile.zipCode || companyProfile.city ? `, ${esc([companyProfile.zipCode, companyProfile.city].filter(Boolean).join(" "))}` : ""}
                 </div>
-                <label style="font-size:11px;font-weight:700;">Land<input type="text" id="umPdfCompCountry" class="um-pdf-field" value="${esc(companyProfile.country || "Deutschland")}"></label>
-                <label style="font-size:11px;font-weight:700;">Telefon<input type="text" id="umPdfCompPhone" class="um-pdf-field" value="${esc(companyProfile.phone)}" placeholder="02271 ..."></label>
-                <label style="font-size:11px;font-weight:700;">E-Mail<input type="email" id="umPdfCompEmail" class="um-pdf-field" value="${esc(companyProfile.email)}" placeholder="service@fitnessking.de"></label>
-                <label style="font-size:11px;font-weight:700;">Fußzeile<input type="text" id="umPdfCompFooter" class="um-pdf-field" value="${esc(companyProfile.footerNote)}"></label>
+                <div style="font-size:11px;opacity:.7;margin-top:2px;">Der Briefkopf wird zentral im Bereich <strong>Inhalte → Briefkopf (PDF)</strong> gepflegt und automatisch im nächsten Ticket-PDF verwendet.</div>
               </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:11px;opacity:.75;">Auch über das Zahnrad-/Burger-Menü links → „Unternehmensadresse (Briefkopf)“ pflegbar.</span>
-                <button type="button" id="umPdfSaveCompanyBtn" class="bs-chip-btn" style="padding:5px 12px;font-size:12px;">☁ Briefkopf speichern</button>
-              </div>
-            </details>
+              <button type="button" id="umPdfGotoBriefkopfBtn" class="bs-chip-btn" style="padding:6px 12px;font-size:12px;font-weight:700;">Briefkopf in Inhalte bearbeiten</button>
+            </div>
 
             <details class="um-pdf-card">
               <summary>⏰ Tägliche automatische PDF-Zusammenfassung (${pdfSchedule.enabled ? `Aktiv · ${pad(pdfSchedule.runHour)}:00 Uhr` : "Inaktiv"})</summary>
@@ -6909,29 +6985,12 @@
             renderPdfCreatorWorkspace();
           }
         });
-        document.getElementById("umPdfSaveCompanyBtn")?.addEventListener("click", async () => {
-          const g = id => (document.getElementById(id)?.value || "").trim();
-          const nextComp = {
-            companyName: g("umPdfCompName") || "FitnessKind Studiomanagement",
-            department: g("umPdfCompDept"),
-            street: g("umPdfCompStreet"),
-            zipCode: g("umPdfCompZip"),
-            city: g("umPdfCompCity"),
-            country: g("umPdfCompCountry") || "Deutschland",
-            phone: g("umPdfCompPhone"),
-            email: g("umPdfCompEmail"),
-            footerNote: g("umPdfCompFooter") || "DSGVO-konforme Ticket-Dokumentation"
-          };
-          companyProfile = nextComp;
-          try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
-          if (global.FKCloud && typeof global.FKCloud.saveCompanyProfile === "function") {
-            try {
-              companyProfile = await global.FKCloud.saveCompanyProfile(nextComp);
-              try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
-            } catch (_) {}
+        document.getElementById("umPdfGotoBriefkopfBtn")?.addEventListener("click", () => {
+          if (typeof global.selectPlatform === "function") {
+            global.selectPlatform("inhalte", "inhalte-briefkopf");
+          } else if (ctx && typeof ctx.onNavigate === "function") {
+            ctx.onNavigate("inhalte-briefkopf");
           }
-          showToast("✓ Unternehmensanschrift für Briefköpfe gespeichert.");
-          renderPdfCreatorWorkspace();
         });
         document.getElementById("umPdfSaveSchedBtn")?.addEventListener("click", async () => {
           pdfSchedule = Object.assign({}, pdfSchedule, {
@@ -7275,17 +7334,19 @@
                   </div>
                   <div id="umChatStatus" style="font-size:12px;opacity:.75;min-height:16px;margin-top:2px;"></div>
                 </div>
-                ${isRealTicket ? `
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${isRealTicket ? `
                   <select id="umTicketStatusSelect" class="um-select" style="height:auto;padding:4px 8px;border-radius:8px;font-size:12px;">
                     <option value="offen" ${stKey === "offen" ? "selected" : ""}>Offen</option>
                     <option value="bearbeitung" ${stKey === "bearbeitung" ? "selected" : ""}>In Bearbeitung</option>
                     <option value="beantwortet" ${stKey === "beantwortet" ? "selected" : ""}>Beantwortet</option>
                     <option value="erledigt" ${stKey === "erledigt" ? "selected" : ""}>Erledigt</option>
                   </select>
-                  <button type="button" id="umTicketClaimBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;">👤 Ich übernehme</button>
-                  <button type="button" id="umTicketToggleCloseBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;${isClosed ? "background:#dcfce7;color:#166534;" : "background:#fee2e2;color:#991b1b;"}">${isClosed ? "🔓 Wieder öffnen" : "🔒 Ticket schließen"}</button>
-                </div>` : ""}
+                  <button type="button" id="umTicketClaimBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;">Ich übernehme</button>
+                  <button type="button" id="umTicketToggleCloseBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;${isClosed ? "background:#dcfce7;color:#166534;" : "background:#fee2e2;color:#991b1b;"}">${isClosed ? "Wieder öffnen" : "Ticket schließen"}</button>
+                  ` : ""}
+                  <button type="button" id="umTicketFollowUpBtn" class="bs-chip-btn" style="font-size:12px;padding:4px 10px;">Wiedervorlage</button>
+                </div>
               </div>
               ${customerHistory.length > 1 ? `
               <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
@@ -7453,6 +7514,20 @@
         });
         document.getElementById("umReopenFromBar")?.addEventListener("click", () => {
           applyStatusUpdate("offen");
+        });
+        document.getElementById("umTicketFollowUpBtn")?.addEventListener("click", () => {
+          if (global.FKStudioExtensions && typeof global.FKStudioExtensions.openFollowUpModal === "function") {
+            global.FKStudioExtensions.openFollowUpModal({
+              sourceType: isRealTicket ? "ticket" : "chat",
+              sourceId: tk.ticketId || tk.chatId || "",
+              sourceNumber: ticketNumber || "",
+              sourceSubject: tk.subject || tk.lastMessageText || `Ticket #${ticketNumber}`,
+              customerName: name || "Kunde",
+              customerEmail: resolvedCustEmail || "",
+              customerUid: uid || "",
+              assignee: tk.assignedTo || staffActorName
+            }, Object.assign({}, ctx, { staff: state.staff }));
+          }
         });
 
         const unsubs = [];
@@ -8648,6 +8723,26 @@
         }
       };
       window.addEventListener("fk-company-profile-updated", onCompanyUpdated);
+      if (typeof state.unsubCompanyProfile === "function") {
+        try { state.unsubCompanyProfile(); } catch (_) {}
+        state.unsubCompanyProfile = null;
+      }
+      if (global.FKCloud && typeof global.FKCloud.subscribeCompanyProfile === "function") {
+        state.unsubCompanyProfile = global.FKCloud.subscribeCompanyProfile(comp => {
+          if (!box.isConnected) {
+            if (typeof state.unsubCompanyProfile === "function") {
+              try { state.unsubCompanyProfile(); } catch (_) {}
+              state.unsubCompanyProfile = null;
+            }
+            return;
+          }
+          if (comp) {
+            companyProfile = Object.assign({}, companyProfile, comp);
+            try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
+            if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          }
+        });
+      }
 
       if (global.FKCloud && typeof global.FKCloud.subscribeKundenserviceTickets === "function") {
         state.unsubTicketList = global.FKCloud.subscribeKundenserviceTickets(onTicketsLoaded);
@@ -8882,6 +8977,7 @@
     renderCustomers,
     renderWarnings,
     renderTickets,
+    openTicketById: id => { state.pendingOpenTicketId = String(id || ""); },
     getWarningCounts,
     renderInternal,
     refreshFromCloud,
