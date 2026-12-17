@@ -21,3 +21,5 @@ app/cloud-config.local.js
 mail-service/.google-tokens.json
 mail-service/.mail-config.json
 functions/node_modules/
+client_secret*.json
+

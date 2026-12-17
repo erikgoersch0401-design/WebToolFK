@@ -10,8 +10,9 @@ const PORT = 8765;
 const ENV_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const ENV_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const REDIRECT = `http://localhost:${PORT}/oauth/google/callback`;
-const TOKEN_FILE = path.join(__dirname, ".google-tokens.json");
-const CONFIG_FILE = path.join(__dirname, ".mail-config.json");
+const DATA_DIR = process.env.FK_MAIL_DATA_DIR ? path.resolve(process.env.FK_MAIL_DATA_DIR) : __dirname;
+const TOKEN_FILE = path.join(DATA_DIR, ".google-tokens.json");
+const CONFIG_FILE = path.join(DATA_DIR, ".mail-config.json");
 let lastAuthAttempt = { status: "idle", error: "", at: 0 };
 
 function readConfig() {
@@ -20,6 +21,7 @@ function readConfig() {
 function saveConfig(cfg) {
   const prev = readConfig();
   const next = Object.assign({}, prev, cfg || {});
+  fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
   return next;
 }
@@ -31,7 +33,10 @@ function getClientSecret() { return cleanCred(readConfig().clientSecret || ENV_C
 function readTokens() {
   try { return JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8")); } catch (_) { return null; }
 }
-function saveTokens(t) { fs.writeFileSync(TOKEN_FILE, JSON.stringify(t), { mode: 0o600 }); }
+function saveTokens(t) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(TOKEN_FILE, JSON.stringify(t), { mode: 0o600 });
+}
 
 function stripHeaderBreaks(val) {
   return String(val == null ? "" : val).replace(/[\r\n]+/g, " ").trim();

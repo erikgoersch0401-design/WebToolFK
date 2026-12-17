@@ -413,6 +413,7 @@
     ticketCountdownTimer: null,
     unsubEmailOutbox: null,
     unsubEmailMeta: null,
+    unsubDesktopMailStatus: null,
     emailAgeTimer: null,
     live: { status: "off", error: "", lastEventAt: 0 },
     migration: {
@@ -3295,9 +3296,11 @@
   function renderEmailSetup(box, ctx) {
     if (typeof state.unsubEmailOutbox === "function") { try { state.unsubEmailOutbox(); } catch (_) {} state.unsubEmailOutbox = null; }
     if (typeof state.unsubEmailMeta === "function") { try { state.unsubEmailMeta(); } catch (_) {} state.unsubEmailMeta = null; }
+    if (typeof state.unsubDesktopMailStatus === "function") { try { state.unsubDesktopMailStatus(); } catch (_) {} state.unsubDesktopMailStatus = null; }
     if (state.emailAgeTimer) { clearInterval(state.emailAgeTimer); state.emailAgeTimer = null; }
     if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
     document.getElementById("umMailConnectWrap")?.remove();
+    const desktopApi = (global.FKDesktop && global.FKDesktop.isNativeDesktop) ? global.FKDesktop : null;
 
     const STATUS_META = {
       offen: { label: "Offen", bg: "#dc2626", soft: "#fee2e2" },
@@ -3351,6 +3354,15 @@
       <div id="umMailPromoteBanner" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-bottom:10px;border-radius:10px;background:#fefce8;border:1px solid #fde047;font-size:13px;">
         <span style="color:#854d0e;"><strong>Lokale Verbindung aktiv:</strong> Jetzt einmalig in der Cloud speichern, damit E-Mails dauerhaft und geräteübergreifend auf jedem Computer geladen werden.</span>
         <button type="button" id="umMailQuickPromoteBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 12px;font-size:12px;">In Cloud übernehmen</button>
+      </div>
+      <div id="umMailDesktopBar" class="um-desktop-bar" style="display:${desktopApi ? "flex" : "none"};">
+        <span id="umMailDesktopBadge" class="um-desktop-badge">Windows-App · Hintergrund-Dienst wird geprüft…</span>
+        <div class="um-desktop-actions">
+          <button type="button" class="bs-chip-btn" id="umMailOpenFolderMailBtn" style="padding:5px 10px;font-size:12px;">Mail-Ordner öffnen</button>
+          <button type="button" class="bs-chip-btn" id="umMailOpenFolderAppBtn" style="padding:5px 10px;font-size:12px;">App-Ordner öffnen</button>
+          <button type="button" class="bs-chip-btn" id="umMailRestartBgBtn" style="padding:5px 10px;font-size:12px;">Dienst neu starten</button>
+          <button type="button" class="bs-chip-btn" id="umMailOpenCmdBtn" style="padding:5px 10px;font-size:12px;">Setup-Fenster öffnen</button>
+        </div>
       </div>
       <div id="umMailGridWrap" style="display:grid;grid-template-columns:210px 1fr 1.25fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;height:clamp(360px, calc(100dvh - 360px), 740px);min-height:360px;">
         <div style="border-right:1px solid #d1d5db;padding:12px;overflow-y:auto;min-height:0;overscroll-behavior:contain;">
@@ -3603,6 +3615,20 @@
       if (promote) promote.style.display = canPromote ? "flex" : "none";
       if (modalPromote) modalPromote.style.display = (localStatus.reachable && localStatus.connected) ? "inline-flex" : "none";
       if (discBtn) discBtn.style.display = (cloudCfg && cloudCfg.connected) ? "inline-flex" : "none";
+      const deskBadge = document.getElementById("umMailDesktopBadge");
+      if (deskBadge && desktopApi) {
+        deskBadge.classList.remove("is-running", "is-offline");
+        if (localStatus.reachable && localStatus.connected) {
+          deskBadge.textContent = "Windows-App · Hintergrund-Dienst aktiv & verbunden";
+          deskBadge.classList.add("is-running");
+        } else if (localStatus.reachable) {
+          deskBadge.textContent = "Windows-App · Hintergrund-Dienst aktiv (bereit)";
+          deskBadge.classList.add("is-running");
+        } else {
+          deskBadge.textContent = "Windows-App · Hintergrund-Dienst offline";
+          deskBadge.classList.add("is-offline");
+        }
+      }
     };
 
     const updateMailCounts = () => {
@@ -4779,16 +4805,30 @@
         localStatus = await global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus);
         refreshStatusUi();
       }
+      if (desktopApi && !localStatus.reachable && typeof desktopApi.restartMailService === "function") {
+        await desktopApi.restartMailService().catch(() => {});
+        if (global.FKCloud && typeof global.FKCloud.checkLocalMailServiceStatus === "function") {
+          localStatus = await global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus);
+          refreshStatusUi();
+        }
+      }
       if (localStatus.reachable && localStatus.hasConfig) {
-        window.open("http://localhost:8765/oauth/google/start", "_blank");
+        const oauthUrl = "http://localhost:8765/oauth/google/start";
+        if (desktopApi && typeof desktopApi.openExternal === "function") {
+          desktopApi.openExternal(oauthUrl).catch(() => window.open(oauthUrl, "_blank"));
+        } else {
+          window.open(oauthUrl, "_blank");
+        }
         showToast("Lokale Google-Anmeldung geöffnet – danach auf „In Cloud übernehmen“ klicken.");
         return;
       }
       await openConnectModal();
       setMailMsg(
         localStatus.reachable
-          ? "Lokaler Backup-Dienst läuft: Bitte oben E-Mail, Client-ID & Client-Secret eintragen und unten auf „Lokal verbinden (Backup)“ klicken."
-          : "Lokaler Backup-Dienst noch nicht gestartet: Im Projektordner einmal per Doppelklick „Mail-Backup-Setup.cmd“ starten – oder oben Zugangsdaten eintragen.",
+          ? "Lokaler Backup-Dienst ist aktiv: Bitte oben E-Mail, Client-ID & Client-Secret eintragen und unten auf „Lokal verbinden (Backup)“ klicken."
+          : (desktopApi
+              ? "Der integrierte Hintergrund-Dienst antwortet noch nicht. Nutze „Dienst neu starten“ in der Leiste oder trage deine Zugangsdaten oben für die Cloud ein."
+              : "Lokaler Backup-Dienst noch nicht gestartet: Starte einmalig den lokalen Assistenten im Projektordner – oder trage oben deine Zugangsdaten ein."),
         "info"
       );
     });
@@ -5080,6 +5120,58 @@
       setMailMsg("Cloud-Verbindung getrennt.", "info");
     });
 
+    // Native Windows Desktop-App Aktionen (Phase 1: Ordnerstruktur, Hintergrund-Dienst, Setup-Fenster)
+    if (desktopApi) {
+      document.getElementById("umMailOpenFolderMailBtn")?.addEventListener("click", async () => {
+        if (typeof desktopApi.openFolder !== "function") return;
+        const errMsg = await desktopApi.openFolder("mail").catch(e => String((e && e.message) || e));
+        if (errMsg) showToast("Mail-Ordner konnte nicht geöffnet werden: " + errMsg, true);
+      });
+      document.getElementById("umMailOpenFolderAppBtn")?.addEventListener("click", async () => {
+        if (typeof desktopApi.openFolder !== "function") return;
+        const errMsg = await desktopApi.openFolder("app").catch(e => String((e && e.message) || e));
+        if (errMsg) showToast("App-Ordner konnte nicht geöffnet werden: " + errMsg, true);
+      });
+      document.getElementById("umMailRestartBgBtn")?.addEventListener("click", async e => {
+        if (typeof desktopApi.restartMailService !== "function") return;
+        const btn = e.currentTarget;
+        const prevTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Starte neu…";
+        try {
+          await desktopApi.restartMailService();
+          if (global.FKCloud && typeof global.FKCloud.checkLocalMailServiceStatus === "function") {
+            localStatus = await global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus);
+          }
+          refreshStatusUi();
+          showToast(localStatus.reachable ? "✓ Hintergrund-Mail-Dienst läuft." : "Hintergrund-Mail-Dienst neu gestartet.");
+        } catch (err) {
+          showToast("Neustart fehlgeschlagen: " + String((err && err.message) || err), true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prevTxt;
+        }
+      });
+      document.getElementById("umMailOpenCmdBtn")?.addEventListener("click", async () => {
+        if (typeof desktopApi.openMailSetupCmd !== "function") return;
+        const res = await desktopApi.openMailSetupCmd().catch(err => ({ ok: false, error: String((err && err.message) || err) }));
+        if (res && res.ok === false) {
+          showToast(res.error || "Setup-Fenster konnte nicht geöffnet werden.", true);
+        } else {
+          showToast("Setup-Fenster geöffnet.");
+        }
+      });
+      if (typeof desktopApi.onStatusChanged === "function") {
+        state.unsubDesktopMailStatus = desktopApi.onStatusChanged(async () => {
+          if (!box.isConnected) return;
+          if (global.FKCloud && typeof global.FKCloud.checkLocalMailServiceStatus === "function") {
+            localStatus = await global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus);
+          }
+          refreshStatusUi();
+        });
+      }
+    }
+
     // Live-Abos & Auto-Laden beim Öffnen des Reiters
     if (global.FKCloud) {
       if (typeof global.FKCloud.subscribeEmailOutbox === "function") {
@@ -5122,6 +5214,7 @@
       if (!box.isConnected) {
         clearInterval(state.emailAgeTimer);
         state.emailAgeTimer = null;
+        if (typeof state.unsubDesktopMailStatus === "function") { try { state.unsubDesktopMailStatus(); } catch (_) {} state.unsubDesktopMailStatus = null; }
         if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
         document.getElementById("umMailConnectWrap")?.remove();
         return;
@@ -6008,6 +6101,7 @@
     state.activeCtx = ctx || {};
     if (typeof state.unsubEmailOutbox === "function") { try { state.unsubEmailOutbox(); } catch (_) {} state.unsubEmailOutbox = null; }
     if (typeof state.unsubEmailMeta === "function") { try { state.unsubEmailMeta(); } catch (_) {} state.unsubEmailMeta = null; }
+    if (typeof state.unsubDesktopMailStatus === "function") { try { state.unsubDesktopMailStatus(); } catch (_) {} state.unsubDesktopMailStatus = null; }
     if (state.emailAgeTimer) { clearInterval(state.emailAgeTimer); state.emailAgeTimer = null; }
     if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
     document.getElementById("umMailConnectWrap")?.remove();
