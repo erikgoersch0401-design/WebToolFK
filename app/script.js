@@ -383,6 +383,17 @@ function enterWebToolDashboard(userObj, loginInputUser) {
     if (window.FKStudioExtensions && typeof window.FKStudioExtensions.startGlobalListeners === 'function') {
         window.FKStudioExtensions.startGlobalListeners({ currentUser: userObj });
     }
+    if (window.FKAccessControl && typeof window.FKAccessControl.startRealtimeSubscriptions === 'function') {
+        window.FKAccessControl.startRealtimeSubscriptions();
+        if (!window._fkAcDashBound && typeof window.FKAccessControl.onStateChange === 'function') {
+            window._fkAcDashBound = true;
+            window.FKAccessControl.onStateChange(() => {
+                if (activePlatform === null && homeScreen && homeScreen.style.display !== 'none') {
+                    renderHomeStartScreen();
+                }
+            });
+        }
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -649,11 +660,22 @@ async function syncContractToCloud(contractObj, oldDocId) {
     return saved;
 }
 
+const cloudSyncMeta = {
+    usersSyncedAt: 0,
+    chatsSyncedAt: 0,
+    requestsSyncedAt: 0,
+    usersSource: 'Lokaler Cache',
+    chatsSource: 'Lokaler Cache',
+    requestsSource: 'Lokaler Cache'
+};
+
 function startCloudSubscriptions() {
     if (!window.FKCloud || !window.FKCloud.init()) return;
 
     // 1. Alle Mitglieder / Nutzer abonnieren
     window.FKCloud.subscribeAllUsers((users) => {
+        cloudSyncMeta.usersSyncedAt = Date.now();
+        cloudSyncMeta.usersSource = 'Cloud: users';
         ALL_MEMBERS = users.map(u => {
             const uname = u.view_username;
             if (Array.isArray(u.webtoolBookings)) MOCK_BOOKINGS[uname] = u.webtoolBookings;
@@ -723,6 +745,8 @@ function startCloudSubscriptions() {
     // 2. Service Chats abonnieren
     if (currentUser) {
         window.FKCloud.subscribeDirectChats(currentUser.uid, (chats) => {
+            cloudSyncMeta.chatsSyncedAt = Date.now();
+            cloudSyncMeta.chatsSource = 'Cloud: chats';
             ALL_CHATS = chats.map(c => ({
                 id: c.id,
                 username: c.title,
@@ -731,6 +755,7 @@ function startCloudSubscriptions() {
                 lastMessage: c.lastMessage,
                 time: c.lastTime,
                 studio: c.targetUser?.favStudio || "Unbekannt",
+                unread: Number(c.unread || 0),
                 status: c.unread > 0 ? "open" : "closed",
                 created: window.FKCloud.formatTimeShort(c.timestamp),
                 messageCount: "?"
@@ -787,11 +812,13 @@ function startCloudSubscriptions() {
     // 6. Service-Anfragen live aus Firestore ("service_requests") abonnieren
     if (typeof window.FKCloud.subscribeServiceRequests === 'function') {
         window.FKCloud.subscribeServiceRequests((cloudReqs) => {
+            cloudSyncMeta.requestsSyncedAt = Date.now();
+            cloudSyncMeta.requestsSource = 'Cloud: service_requests';
             if (Array.isArray(cloudReqs) && cloudReqs.length > 0) {
                 ALL_SERVICE_REQUESTS = cloudReqs;
                 saveData();
-                refreshActiveViews();
             }
+            refreshActiveViews();
         });
     }
 
@@ -813,6 +840,10 @@ function startCloudSubscriptions() {
 }
 
 function refreshActiveViews() {
+    if (activePlatform === null && homeScreen && homeScreen.style.display !== 'none') {
+        renderHomeStartScreen();
+        return;
+    }
     const activeView = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
     if (activeView === 'dashboard') renderDashboard();
     if (activeView === 'daten') renderDataSummary();
@@ -865,6 +896,9 @@ logoutBtn.addEventListener('click', () => {
     }
     if (window.FKStudioExtensions && typeof window.FKStudioExtensions.stopGlobalListeners === 'function') {
         window.FKStudioExtensions.stopGlobalListeners();
+    }
+    if (window.FKAccessControl && typeof window.FKAccessControl.stopRealtimeSubscriptions === 'function') {
+        window.FKAccessControl.stopRealtimeSubscriptions();
     }
     localStorage.removeItem('stayLoggedInUser');
     currentUser = null;
@@ -920,11 +954,63 @@ if (brandLogoHome) {
     });
 }
 
+function formatBerlinTimestamp(ts) {
+    if (!ts) return 'Noch nicht geladen';
+    try {
+        const d = new Date(Number(ts));
+        if (isNaN(d.getTime())) return 'Noch nicht geladen';
+        return d.toLocaleString('de-DE', {
+            timeZone: 'Europe/Berlin',
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        }) + ' Uhr';
+    } catch (_) {
+        return 'Noch nicht geladen';
+    }
+}
+
+function escapeHomeHtml(v) {
+    return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 function updateRightMenuForPlatform(platform) {
     if (!rightMenuEl) return;
     if (!platform) {
-        // Im Home-Startscreen bleibt die rechte Auflistung komplett inhaltslos
-        rightMenuEl.innerHTML = '';
+        // Die 4 Hauptbereiche wandern im Startscreen nach rechts in die Reiter
+        rightMenuEl.innerHTML = `
+            <div class="right-menu-header">
+                <div class="right-menu-platform-label">Startscreen · Bereiche</div>
+            </div>
+            <div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>
+            <div style="padding:4px 10px 12px;display:flex;flex-direction:column;gap:4px;">
+                <button type="button" class="rm-home-tab" data-home-platform="anwendungen">
+                    <span class="rm-home-tab-title">Anwendungen Übersicht</span>
+                    <span class="rm-home-tab-sub">Web App, Android App, iOS App &amp; Webseite</span>
+                </button>
+                <button type="button" class="rm-home-tab" data-home-platform="inhalte">
+                    <span class="rm-home-tab-title">Inhalte</span>
+                    <span class="rm-home-tab-sub">Banner, News, Kurse, Preise &amp; Briefkopf (PDF)</span>
+                </button>
+                <button type="button" class="rm-home-tab" data-home-platform="nutzer">
+                    <span class="rm-home-tab-title">Nutzer verwalten</span>
+                    <span class="rm-home-tab-sub">Kunden, Intern, Chips, E-Mail, Chat &amp; Warnungen</span>
+                </button>
+                <button type="button" class="rm-home-tab" data-home-platform="studios">
+                    <span class="rm-home-tab-title">Studio verwalten</span>
+                    <span class="rm-home-tab-sub">Studios, RFID-Zugang, Live-Historie &amp; Verträge</span>
+                </button>
+            </div>
+        `;
+        rightMenuEl.querySelectorAll('[data-home-platform]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = btn.getAttribute('data-home-platform');
+                if (p) selectPlatform(p);
+            });
+        });
         return;
     }
 
@@ -972,6 +1058,8 @@ function updateRightMenuForPlatform(platform) {
     } else {
         itemsHtml = `
             <div class="right-menu-item active" data-target="studios">Studios verwalten</div>
+            <div class="right-menu-item" data-target="zugangskontrolle">Zugangskontrolle &amp; RFID</div>
+            <div class="right-menu-item" data-target="checkin-historie">Check-in Live-Historie</div>
             <div class="right-menu-item" data-target="dashboard">Dashboard Themen</div>
             <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
             <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
@@ -1021,59 +1109,217 @@ window.selectPlatform = function(platform, initialTarget) {
 };
 
 function renderHomeStartScreen() {
+    const nowMs = Date.now();
+    const cloudReady = !!(window.FKCloud && typeof window.FKCloud.isReady === 'function' && window.FKCloud.isReady());
+    const acSummary = (window.FKAccessControl && typeof window.FKAccessControl.getDashboardSummary === 'function')
+        ? window.FKAccessControl.getDashboardSummary(nowMs)
+        : {
+            turnstilesTotal: 0,
+            turnstilesOnline: 0,
+            turnstilesOffline: 0,
+            turnstilesError: '',
+            turnstilesSyncedAt: 0,
+            turnstiles: [],
+            checkInsTodayAllowed: 0,
+            checkInsTodayDenied: 0,
+            recentCheckIns: [],
+            eventsError: '',
+            eventsSyncedAt: 0
+        };
+    const followStats = (window.FKStudioExtensions && typeof window.FKStudioExtensions.getFollowUpStats === 'function')
+        ? window.FKStudioExtensions.getFollowUpStats()
+        : { due: 0, today: 0, later: 0, total: 0, source: 'Nicht geladen', syncedAt: 0, error: '' };
+
+    const totalCustomers = Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS.length : 0;
+    const activeMembers = Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS.filter(m => m.isMember).length : 0;
+    const activeChipCount = Array.isArray(ALL_MEMBERS)
+        ? ALL_MEMBERS.filter(m => m.chipUid && String(m.chipStatus || 'active') !== 'blocked').length
+        : 0;
+    const openServiceCount = Array.isArray(ALL_SERVICE_REQUESTS)
+        ? ALL_SERVICE_REQUESTS.filter(r => r.status !== 'Abgeschlossen').length
+        : 0;
+    const unreadChatCount = Array.isArray(ALL_CHATS)
+        ? ALL_CHATS.filter(c => Number(c.unread || 0) > 0 || c.status === 'open').length
+        : 0;
+
+    const listenerErrors = [];
+    if (acSummary.turnstilesError) listenerErrors.push(`Drehkreuze (access_turnstiles): ${acSummary.turnstilesError}`);
+    if (acSummary.eventsError) listenerErrors.push(`Check-in-Historie (access_checkin_events): ${acSummary.eventsError}`);
+    if (followStats.error) listenerErrors.push(`Wiedervorlagen (webtool_followups): ${followStats.error}`);
+
+    const recentRows = (acSummary.recentCheckIns || []).slice(0, 6);
+    const turnstileList = (acSummary.turnstiles || []).slice(0, 8);
+
     placeholderText.innerHTML = `
-        <div class="home-hub-view">
-            <h2 class="home-hub-title">Was möchten Sie verwalten?</h2>
-            <div class="home-platform-grid">
-                <button type="button" class="home-platform-card" data-platform="anwendungen">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/>
-                        </svg>
+        <div class="home-dash-wrap">
+            <div class="home-dash-head">
+                <div>
+                    <h2>Startscreen Dashboard</h2>
+                    <p class="home-dash-sub">Zentrale Live-Übersicht über Betrieb, Zugangskontrolle, Mitglieder und Aufgaben. Die 4 Hauptbereiche befinden sich rechts in den Reitern.</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="ac-cloud-pill ${cloudReady ? 'is-online' : 'is-offline'}">
+                        ${cloudReady ? 'Cloud verbunden (fitnessapp-c2e81)' : 'Offline (lokaler Stand)'} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(nowMs))}
                     </span>
-                    <span class="home-platform-name">Anwendungen Übersicht</span>
-                    <span class="home-platform-sub">Web App, Android App, iOS App &amp; Webseite</span>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="homeDashRefreshBtn">Aktualisieren</button>
+                </div>
+            </div>
+
+            ${listenerErrors.length ? `
+                <div class="ac-err-banner" role="alert">
+                    Listener-Fehler erkannt: ${escapeHomeHtml(listenerErrors.join(' | '))}
+                </div>
+            ` : ''}
+
+            <div class="home-dash-kpi-grid">
+                <button type="button" class="home-dash-kpi" data-dash-nav="studios:checkin-historie">
+                    <span class="home-dash-kpi-lbl">Check-ins heute (Erlaubt)</span>
+                    <span class="home-dash-kpi-val">${acSummary.checkInsTodayAllowed}</span>
+                    <span class="home-dash-kpi-meta">Abgelehnt heute: ${acSummary.checkInsTodayDenied}</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_checkin_events) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}</span>
                 </button>
 
-                <button type="button" class="home-platform-card" data-platform="inhalte">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">Inhalte</span>
-                    <span class="home-platform-sub">Banner, News, Kurse, Preise &amp; Webseite</span>
+                <button type="button" class="home-dash-kpi" data-dash-nav="studios:zugangskontrolle">
+                    <span class="home-dash-kpi-lbl">Drehkreuze Online</span>
+                    <span class="home-dash-kpi-val" style="color:${acSummary.turnstilesTotal > 0 && acSummary.turnstilesOnline === acSummary.turnstilesTotal ? '#15803d' : (acSummary.turnstilesOffline > 0 ? '#b91c1c' : 'inherit')};">${acSummary.turnstilesOnline} / ${acSummary.turnstilesTotal}</span>
+                    <span class="home-dash-kpi-meta">Offline / Fehler: ${acSummary.turnstilesOffline} · nur echter Heartbeat</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_turnstiles) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.turnstilesSyncedAt))}</span>
                 </button>
 
-                <button type="button" class="home-platform-card" data-platform="nutzer">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">Nutzer verwalten</span>
-                    <span class="home-platform-sub">Kunden (Mitglieder, Gäste) &amp; Intern (Team, Admins)</span>
+                <button type="button" class="home-dash-kpi" data-dash-nav="nutzer:nutzer-kunden">
+                    <span class="home-dash-kpi-lbl">Kunden &amp; Mitglieder</span>
+                    <span class="home-dash-kpi-val">${totalCustomers}</span>
+                    <span class="home-dash-kpi-meta">Mitglieder: ${activeMembers} · Aktive Backup-Chips: ${activeChipCount}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.usersSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.usersSyncedAt))}</span>
                 </button>
 
-                <button type="button" class="home-platform-card" data-platform="studios">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">Studio verwalten</span>
-                    <span class="home-platform-sub">Studios, Dashboard, Verträge &amp; Bankverbindung</span>
+                <button type="button" class="home-dash-kpi" data-dash-nav="nutzer:nutzer-wiedervorlagen">
+                    <span class="home-dash-kpi-lbl">Fällige Wiedervorlagen</span>
+                    <span class="home-dash-kpi-val" style="color:${Number(followStats.due || 0) > 0 ? '#dc2626' : 'inherit'};">${Number(followStats.due || 0)}</span>
+                    <span class="home-dash-kpi-meta">Heute: ${Number(followStats.today || 0)} · Offen gesamt: ${Number(followStats.total || 0)}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(followStats.source || 'Cloud (webtool_followups)')} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(followStats.syncedAt))}</span>
                 </button>
+
+                <button type="button" class="home-dash-kpi" data-dash-nav="studios:studios">
+                    <span class="home-dash-kpi-lbl">Offene Service-Anfragen</span>
+                    <span class="home-dash-kpi-val">${openServiceCount}</span>
+                    <span class="home-dash-kpi-meta">Studios aktiv: ${Array.isArray(STUDIOS) ? STUDIOS.length : 0}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.requestsSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.requestsSyncedAt))}</span>
+                </button>
+
+                <button type="button" class="home-dash-kpi" data-dash-nav="nutzer:nutzer-chat">
+                    <span class="home-dash-kpi-lbl">Offene Service-Chats</span>
+                    <span class="home-dash-kpi-val">${unreadChatCount}</span>
+                    <span class="home-dash-kpi-meta">Chats gesamt: ${Array.isArray(ALL_CHATS) ? ALL_CHATS.length : 0}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.chatsSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.chatsSyncedAt))}</span>
+                </button>
+            </div>
+
+            <div class="home-dash-panels">
+                <div class="home-dash-panel">
+                    <div class="home-dash-panel-head">
+                        <h3>Letzte Check-ins (Live-Historie)</h3>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="studios:checkin-historie">Live-Historie öffnen</button>
+                    </div>
+                    <div class="home-dash-kpi-meta" style="margin-bottom:10px;">
+                        Quelle: Cloud (access_checkin_events) · Aktualisiert: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}
+                    </div>
+                    ${recentRows.length ? `
+                        <div class="table-scroll-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Foto</th>
+                                        <th>Nutzer</th>
+                                        <th>Studio / Methode</th>
+                                        <th>Ergebnis</th>
+                                        <th>Zeit</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${recentRows.map(ev => {
+                                        const allowed = ev.result === 'allowed';
+                                        const methodLabel = ev.method === 'chip' ? 'Chip' : (ev.method === 'manual' ? 'Manuell' : 'QR');
+                                        const photoHtml = ev.studioPhotoUrl
+                                            ? `<img src="${escapeHomeHtml(ev.studioPhotoUrl)}" alt="Studiofoto" style="width:32px;height:32px;border-radius:50%;object-fit:cover;display:block;">`
+                                            : `<span style="display:inline-flex;width:32px;height:32px;border-radius:50%;align-items:center;justify-content:center;background:#e5e7eb;color:#374151;font-size:11px;font-weight:700;">${escapeHomeHtml((ev.userName || '?').slice(0, 2).toUpperCase())}</span>`;
+                                        return `
+                                            <tr>
+                                                <td>${photoHtml}</td>
+                                                <td><strong>${escapeHomeHtml(ev.userName || 'Unbekannt')}</strong></td>
+                                                <td>${escapeHomeHtml(ev.studio || '—')} · ${methodLabel}</td>
+                                                <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${allowed ? '#dcfce7' : '#fee2e2'};color:${allowed ? '#15803d' : '#b91c1c'};">${allowed ? 'Erlaubt' : 'Abgelehnt'}</span></td>
+                                                <td style="white-space:nowrap;font-size:12px;">${escapeHomeHtml(formatBerlinTimestamp(ev.timestamp))}</td>
+                                            </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    ` : `
+                        <div style="padding:14px;border-radius:10px;background:#f9fafb;border:1px solid #e5e7eb;font-size:13px;color:#4b5563;">
+                            Noch keine Live-Check-in-Ereignisse vorhanden. Sobald ein Drehkreuz oder der Check-in-Prüfer einen QR- oder Chip-Scan meldet, erscheint der Eintrag hier sofort.
+                        </div>
+                    `}
+                </div>
+
+                <div class="home-dash-panel">
+                    <div class="home-dash-panel-head">
+                        <h3>Drehkreuz- &amp; RFID-Status</h3>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="studios:zugangskontrolle">Zugangskontrolle öffnen</button>
+                    </div>
+                    <div class="home-dash-kpi-meta" style="margin-bottom:10px;">
+                        Quelle: Cloud (access_turnstiles) · Aktualisiert: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.turnstilesSyncedAt))}
+                    </div>
+                    ${turnstileList.length ? `
+                        <div class="table-scroll-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Drehkreuz / Studio</th>
+                                        <th>Status</th>
+                                        <th>Letzter Heartbeat</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${turnstileList.map(ts => {
+                                        const st = (window.FKCloud && typeof window.FKCloud.evaluateTurnstileOnline === 'function')
+                                            ? window.FKCloud.evaluateTurnstileOnline(ts, nowMs)
+                                            : { online: false, status: 'offline', label: 'Offline' };
+                                        const isOn = !!st.online;
+                                        return `
+                                            <tr>
+                                                <td><strong>${escapeHomeHtml(ts.name || 'Drehkreuz')}</strong><br><small style="opacity:.75;">${escapeHomeHtml(ts.studio || '—')} · ${escapeHomeHtml(ts.vendorLabel || ts.vendorId || 'RFID')}</small></td>
+                                                <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${isOn ? '#dcfce7' : '#fee2e2'};color:${isOn ? '#15803d' : '#b91c1c'};">${isOn ? 'ONLINE' : (st.status === 'error' ? 'FEHLER' : 'OFFLINE')}</span></td>
+                                                <td style="font-size:12px;">${ts.lastHeartbeatAt ? escapeHomeHtml(formatBerlinTimestamp(ts.lastHeartbeatAt)) : 'Noch kein Heartbeat'}</td>
+                                            </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    ` : `
+                        <div style="padding:14px;border-radius:10px;background:#f9fafb;border:1px solid #e5e7eb;font-size:13px;color:#4b5563;">
+                            Noch kein RFID-Leser oder Drehkreuz eingerichtet. Im Bereich „Studio verwalten &rarr; Zugangskontrolle &amp; RFID“ können Systeme aller Hersteller eingerichtet und getestet werden.
+                        </div>
+                    `}
+                </div>
             </div>
         </div>
     `;
 
-    placeholderText.querySelectorAll('.home-platform-card').forEach(card => {
-        card.addEventListener('click', () => {
-            const p = card.getAttribute('data-platform');
-            if (p) selectPlatform(p);
+    placeholderText.querySelectorAll('[data-dash-nav]').forEach(el => {
+        el.addEventListener('click', () => {
+            const raw = el.getAttribute('data-dash-nav') || '';
+            const parts = raw.split(':');
+            if (parts.length === 2) {
+                selectPlatform(parts[0], parts[1]);
+            }
         });
     });
+
+    const refBtn = document.getElementById('homeDashRefreshBtn');
+    if (refBtn) {
+        refBtn.addEventListener('click', () => renderHomeStartScreen());
+    }
 }
 
 function renderApplicationsOverview() {
@@ -1916,7 +2162,7 @@ window.showView = function(target) {
     }
 
     const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
-    const studioTargets = ['studios', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    const studioTargets = ['studios', 'zugangskontrolle', 'checkin-historie', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
     if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
@@ -1947,6 +2193,26 @@ window.showView = function(target) {
         studioSubNav.style.display = 'flex';
         document.body.classList.add('has-sub-nav');
         updateStudioView();
+    } else if (target === 'zugangskontrolle') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAccessControl && typeof window.FKAccessControl.renderAccessControlView === 'function') {
+            window.FKAccessControl.renderAccessControlView(placeholderText, {
+                currentUser,
+                studios: STUDIOS,
+                onNavigate: nextTarget => showView(nextTarget)
+            });
+        }
+    } else if (target === 'checkin-historie') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKAccessControl && typeof window.FKAccessControl.renderCheckInLiveHistoryView === 'function') {
+            window.FKAccessControl.renderCheckInLiveHistoryView(placeholderText, {
+                currentUser,
+                studios: STUDIOS,
+                onNavigate: nextTarget => showView(nextTarget)
+            });
+        }
     } else if (target === 'vertraege') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -2236,16 +2502,21 @@ function renderCheckIns(studios) {
         const filtered = ALL_MEMBERS.filter(m => (studios.length === 0 || studios.includes(m.studio)) && m.isOnline);
         placeholderText.innerHTML = `
             <div class="checkins-view">
-                <div class="view-toggle-buttons">
-                    <button class="toggle-btn active" onclick="setCheckInMode('aktuell')">Aktuell im Studio</button>
-                    <button class="toggle-btn" onclick="setCheckInMode('historie')">Historie</button>
+                <div class="view-toggle-buttons" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:8px;">
+                        <button class="toggle-btn active" onclick="setCheckInMode('aktuell')">Aktuell im Studio (${filtered.length})</button>
+                        <button class="toggle-btn" onclick="setCheckInMode('historie')">Live-Historie</button>
+                    </div>
+                    <div style="font-size:12px;color:#6b7280;">
+                        Quelle: ${escapeHomeHtml(cloudSyncMeta.usersSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.usersSyncedAt))}
+                    </div>
                 </div>
                 <div class="user-grid">
                     ${filtered.map(m => `
                         <div class="user-card" onclick="showUserDetails('${m.uid}')">
-                            <img src="${m.img}" alt="${m.username}">
-                            <div class="user-name">${m.username}</div>
-                            <div class="user-time">${m.lastCheckIn.includes('·') ? m.lastCheckIn.split('·')[1].trim() : m.lastCheckIn}</div>
+                            <img src="${escapeHomeHtml(m.internalPhotoUrl || m.img)}" alt="${escapeHomeHtml(m.username)}">
+                            <div class="user-name">${escapeHomeHtml(m.username)}</div>
+                            <div class="user-time">${escapeHomeHtml(m.lastCheckIn.includes('·') ? m.lastCheckIn.split('·')[1].trim() : m.lastCheckIn)}</div>
                         </div>
                     `).join('')}
                     ${filtered.length === 0 ? '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #888;">Keine Mitglieder aktuell online/im Studio.</div>' : ''}
@@ -2253,42 +2524,27 @@ function renderCheckIns(studios) {
             </div>
         `;
     } else {
-        const filtered = CHECKIN_HISTORY.filter(h => studios.length === 0 || studios.includes(h.studio));
         placeholderText.innerHTML = `
             <div class="checkins-view">
-                <div class="view-toggle-buttons">
-                    <button class="toggle-btn" onclick="setCheckInMode('aktuell')">Aktuell im Studio</button>
-                    <button class="toggle-btn active" onclick="setCheckInMode('historie')">Historie</button>
+                <div class="view-toggle-buttons" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:8px;">
+                        <button class="toggle-btn" onclick="setCheckInMode('aktuell')">Aktuell im Studio</button>
+                        <button class="toggle-btn active" onclick="setCheckInMode('historie')">Live-Historie</button>
+                    </div>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" onclick="showView('zugangskontrolle')">Zugangskontrolle &amp; RFID</button>
                 </div>
-                <div class="table-scroll-wrapper">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Studio</th>
-                                <th>Mitglied</th>
-                                <th>Datum</th>
-                                <th>Check-In</th>
-                                <th>Check-Out</th>
-                                <th>Gesamt</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${filtered.map(h => `
-                                <tr>
-                                    <td>${h.studio}</td>
-                                    <td onclick="showUserDetails('${h.username}')" style="cursor:pointer; font-weight:bold;">${h.username}</td>
-                                    <td>${h.date}</td>
-                                    <td>${h.checkin}</td>
-                                    <td>${h.checkout}</td>
-                                    <td>${h.total}</td>
-                                </tr>
-                            `).join('')}
-                            ${filtered.length === 0 ? '<tr><td colspan="6" style="text-align:center; padding: 20px;">Keine Historie vorhanden.</td></tr>' : ''}
-                        </tbody>
-                    </table>
-                </div>
+                <div id="studioSubTabLiveCheckIns"></div>
             </div>
         `;
+        const mount = document.getElementById('studioSubTabLiveCheckIns');
+        if (mount && window.FKAccessControl && typeof window.FKAccessControl.renderStudioSubTabCheckIns === 'function') {
+            window.FKAccessControl.renderStudioSubTabCheckIns(mount, {
+                selectedStudios: studios,
+                currentUser,
+                studios: STUDIOS,
+                onNavigate: next => showView(next)
+            });
+        }
     }
 }
 

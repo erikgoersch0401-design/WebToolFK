@@ -1881,6 +1881,258 @@
     if (pw2) pw2.addEventListener("input", upd);
     upd();
   }
+  function formatChipTsBerlin(ts) {
+    if (!ts) return "—";
+    try {
+      const d = new Date(Number(ts));
+      if (isNaN(d.getTime())) return "—";
+      return d.toLocaleString("de-DE", {
+        timeZone: "Europe/Berlin",
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      }) + " Uhr";
+    } catch (_) {
+      return "—";
+    }
+  }
+
+  function renderChipCredentialBoxHtml(userObj, isAdmin, prefix, isEdit, isInternal) {
+    const u = userObj || {};
+    const hasChip = !!String(u.chipUid || "").trim();
+    const status = hasChip ? (String(u.chipStatus || "active") === "blocked" ? "blocked" : "active") : "none";
+    const chipType = String(u.chipType || "card") === "wristband" ? "wristband" : "card";
+    const typeLabel = chipType === "wristband" ? "Armband" : "Karte";
+    const masked = hasChip
+      ? (global.FKCloud && typeof global.FKCloud.maskChipUid === "function"
+          ? global.FKCloud.maskChipUid(u.chipUid)
+          : "••••" + String(u.chipUid).slice(-4))
+      : "—";
+    const badgeColor = status === "active" ? "#15803d" : (status === "blocked" ? "#b91c1c" : "#6b7280");
+    const badgeBg = status === "active" ? "#dcfce7" : (status === "blocked" ? "#fee2e2" : "#f3f4f6");
+    const badgeText = status === "active"
+      ? `Aktiv (${typeLabel})`
+      : (status === "blocked" ? `Gesperrt (${typeLabel})` : "Nicht hinterlegt");
+    const qrInfo = u.checkInQrCode
+      ? `Aktiv (aktualisiert: ${formatChipTsBerlin(u.checkInQrUpdatedAt || u.lastCheckInAt)})`
+      : (isInternal ? "QR-Token über Check-in-Prüfer oder Login-ID nutzbar" : "Wird bei Öffnen des App-Check-ins erzeugt");
+
+    if (!isEdit) {
+      return `
+        <div class="um-form-section">Check-in &amp; Backup-Chip-Kennung (Karte / Armband)</div>
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;background:#f9fafb;font-size:12.5px;color:#374151;">
+          Bitte das Konto zuerst anlegen und speichern. Danach kann ein Admin hier in den Stammdaten eine eindeutige Backup-Chip-Kennung (Karte oder Armband) anlernen, ändern oder sperren.
+        </div>`;
+    }
+
+    return `
+      <div class="um-form-section">Check-in &amp; Backup-Chip-Kennung (Karte / Armband)</div>
+      <div id="${prefix}ChipBox" style="padding:12px 14px;border-radius:10px;border:1px solid #d1d5db;background:#f9fafb;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="font-size:12.5px;color:#111827;">
+            <strong>QR-Check-in:</strong> ${esc(qrInfo)}<br>
+            <strong>Backup-Chip:</strong>
+            <span id="${prefix}ChipBadge" style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:${badgeBg};color:${badgeColor};">${esc(badgeText)}</span>
+            <span id="${prefix}ChipMasked" style="font-family:monospace;font-size:12px;color:#374151;margin-left:6px;">${esc(masked)}</span>
+          </div>
+          <div id="${prefix}ChipMeta" style="font-size:11.5px;color:#4b5563;text-align:right;">
+            ${u.chipUpdatedAt ? `Stand: ${esc(formatChipTsBerlin(u.chipUpdatedAt))} · ${esc(u.chipUpdatedBy || "Admin")}` : "Noch keine Chip-Änderung protokolliert"}
+          </div>
+        </div>
+        ${isAdmin ? `
+          <div class="um-grid-3" style="margin-top:8px;">
+            <div class="wb-field">
+              <label for="${prefix}ChipUid">Chip-Kennung / UID (Scanner oder Eingabe)</label>
+              <input type="text" id="${prefix}ChipUid" autocomplete="off" spellcheck="false" placeholder="z. B. 04A1B2C3D4" value="${esc(u.chipUid || "")}">
+            </div>
+            <div class="wb-field">
+              <label for="${prefix}ChipType">Medium</label>
+              <select id="${prefix}ChipType">
+                <option value="card" ${chipType === "card" ? "selected" : ""}>Karte</option>
+                <option value="wristband" ${chipType === "wristband" ? "selected" : ""}>Armband</option>
+              </select>
+            </div>
+            <div class="wb-field">
+              <label for="${prefix}ChipNote">Grund / Hinweis (für Protokoll)</label>
+              <input type="text" id="${prefix}ChipNote" placeholder="z. B. Erstausgabe, Verlust, Ersatz" value="${esc(u.chipNote || "")}">
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="${prefix}ChipSaveBtn">Chip anlernen / speichern</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="${prefix}ChipBlockBtn" ${hasChip ? "" : "disabled"}>${status === "blocked" ? "Chip entsperren" : "Chip sperren"}</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="${prefix}ChipRemoveBtn" ${hasChip ? "" : "disabled"}>Chip entfernen</button>
+          </div>
+          <div id="${prefix}ChipFeedback" style="display:none;margin-top:8px;padding:7px 10px;border-radius:8px;font-size:12px;"></div>
+          <small style="display:block;opacity:.75;margin-top:6px;">
+            Zugangsdaten-Schutz: Nur Admins können Chip-Kennungen pflegen. Doppelte Kennungen werden über Kunden und Interne global verhindert. Jede Änderung wird im Cloud-Audit-Log protokolliert. QR und Chip führen zum selben Check-in inklusive Studiofoto.
+          </small>
+        ` : `
+          <div style="font-size:12px;color:#6b7280;margin-top:6px;">
+            Chip-Kennungen werden wie Zugangsdaten behandelt und dürfen ausschließlich von Admins angelegt, geändert oder gesperrt werden.
+          </div>
+        `}
+      </div>`;
+  }
+
+  function bindChipCredentialHandlers(backdrop, opts) {
+    const { collectionName, userObj, isAdmin, prefix, ctx } = opts || {};
+    if (!backdrop || !isAdmin || !userObj) return;
+    const uidInp = backdrop.querySelector(`#${prefix}ChipUid`);
+    const typeSel = backdrop.querySelector(`#${prefix}ChipType`);
+    const noteInp = backdrop.querySelector(`#${prefix}ChipNote`);
+    const saveBtn = backdrop.querySelector(`#${prefix}ChipSaveBtn`);
+    const blockBtn = backdrop.querySelector(`#${prefix}ChipBlockBtn`);
+    const removeBtn = backdrop.querySelector(`#${prefix}ChipRemoveBtn`);
+    const feedbackEl = backdrop.querySelector(`#${prefix}ChipFeedback`);
+    const badgeEl = backdrop.querySelector(`#${prefix}ChipBadge`);
+    const maskedEl = backdrop.querySelector(`#${prefix}ChipMasked`);
+    const metaEl = backdrop.querySelector(`#${prefix}ChipMeta`);
+    if (!saveBtn) return;
+
+    const showFeedback = (msg, isErr) => {
+      if (!feedbackEl) return;
+      feedbackEl.style.display = "block";
+      feedbackEl.style.background = isErr ? "#fef2f2" : "#f0fdf4";
+      feedbackEl.style.color = isErr ? "#991b1b" : "#166534";
+      feedbackEl.style.border = isErr ? "1px solid #fecaca" : "1px solid #bbf7d0";
+      feedbackEl.textContent = msg;
+    };
+
+    const refreshChipUi = (nextState) => {
+      const hasChip = !!String(nextState.chipUid || "").trim();
+      const status = hasChip ? (nextState.chipStatus === "blocked" ? "blocked" : "active") : "none";
+      const chipType = nextState.chipType === "wristband" ? "wristband" : "card";
+      const typeLabel = chipType === "wristband" ? "Armband" : "Karte";
+      const masked = hasChip
+        ? (global.FKCloud && typeof global.FKCloud.maskChipUid === "function"
+            ? global.FKCloud.maskChipUid(nextState.chipUid)
+            : "••••" + String(nextState.chipUid).slice(-4))
+        : "—";
+      if (badgeEl) {
+        badgeEl.textContent = status === "active"
+          ? `Aktiv (${typeLabel})`
+          : (status === "blocked" ? `Gesperrt (${typeLabel})` : "Nicht hinterlegt");
+        badgeEl.style.background = status === "active" ? "#dcfce7" : (status === "blocked" ? "#fee2e2" : "#f3f4f6");
+        badgeEl.style.color = status === "active" ? "#15803d" : (status === "blocked" ? "#b91c1c" : "#6b7280");
+      }
+      if (maskedEl) maskedEl.textContent = masked;
+      if (metaEl) metaEl.textContent = `Stand: ${formatChipTsBerlin(nextState.chipUpdatedAt || Date.now())} · ${nextState.chipUpdatedBy || "Admin"}`;
+      if (uidInp) uidInp.value = nextState.chipUid || "";
+      if (blockBtn) {
+        blockBtn.disabled = !hasChip;
+        blockBtn.textContent = status === "blocked" ? "Chip entsperren" : "Chip sperren";
+      }
+      if (removeBtn) removeBtn.disabled = !hasChip;
+    };
+
+    const runSave = async (targetUid, targetStatus, defaultReason) => {
+      if (!global.FKCloud || typeof global.FKCloud.saveUserChipCredential !== "function") {
+        showFeedback("Cloud-Funktion für Chip-Kennungen ist nicht verfügbar.", true);
+        return;
+      }
+      const cu = (ctx && ctx.currentUser) || {};
+      const actorName = [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim()
+        || cu.view_username || cu.save_username || "Admin";
+      const actorRole = cu.role === "staff" ? "staff" : "studio_admin";
+      const chipType = (typeSel && typeSel.value === "wristband") ? "wristband" : "card";
+      const reason = ((noteInp && noteInp.value) || "").trim() || defaultReason;
+      const docId = userObj.docId || userObj.uid;
+      saveBtn.disabled = true;
+      if (blockBtn) blockBtn.disabled = true;
+      if (removeBtn) removeBtn.disabled = true;
+      try {
+        const res = await global.FKCloud.saveUserChipCredential({
+          collectionName,
+          docId,
+          userName: getFullName(userObj),
+          chipUid: targetUid,
+          chipType,
+          chipStatus: targetStatus,
+          chipNote: reason,
+          actorUid: cu.uid || cu.docId || "",
+          actorName,
+          actorRole,
+          reason
+        });
+        if (!res || !res.ok) {
+          showFeedback((res && res.error) || "Chip-Kennung konnte nicht gespeichert werden.", true);
+          refreshChipUi(userObj);
+          return;
+        }
+        userObj.chipUid = res.chipUid || "";
+        userObj.chipUidNormalized = res.chipUidNormalized || "";
+        userObj.chipType = res.chipType || chipType;
+        userObj.chipStatus = res.chipStatus || "none";
+        userObj.chipNote = reason;
+        userObj.chipUpdatedAt = res.updatedAt || Date.now();
+        userObj.chipUpdatedBy = actorName;
+
+        // Sync in local cache lists
+        const list = collectionName === "webtool_admins" ? state.internals : state.customers;
+        const match = list.find(item => String(item.docId || item.uid) === String(docId));
+        if (match && match !== userObj) {
+          Object.assign(match, {
+            chipUid: userObj.chipUid,
+            chipUidNormalized: userObj.chipUidNormalized,
+            chipType: userObj.chipType,
+            chipStatus: userObj.chipStatus,
+            chipNote: userObj.chipNote,
+            chipUpdatedAt: userObj.chipUpdatedAt,
+            chipUpdatedBy: userObj.chipUpdatedBy
+          });
+        }
+        saveLocalCache();
+        refreshChipUi(userObj);
+        const actionMsg = res.action === "blocked"
+          ? "Backup-Chip gesperrt und im Audit-Log protokolliert."
+          : res.action === "removed"
+            ? "Backup-Chip entfernt und im Audit-Log protokolliert."
+            : "Backup-Chip gespeichert, Duplikatprüfung bestanden und protokolliert.";
+        showFeedback(actionMsg, false);
+        showToast(actionMsg);
+      } catch (err) {
+        showFeedback("Fehler beim Speichern: " + (err && err.message ? err.message : String(err)), true);
+        refreshChipUi(userObj);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    };
+
+    // Prevent Enter key from RFID USB-HID scanner from submitting the entire customer/internal form
+    if (uidInp) {
+      uidInp.addEventListener("keydown", ev => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          saveBtn.click();
+        }
+      });
+    }
+
+    saveBtn.addEventListener("click", () => {
+      const val = (uidInp ? uidInp.value : "").trim();
+      if (!val || val.replace(/[^a-zA-Z0-9]/g, "").length < 4) {
+        showFeedback("Bitte eine gültige Chip-Kennung (mindestens 4 Zeichen) scannen oder eingeben.", true);
+        return;
+      }
+      runSave(val, "active", userObj.chipUid ? "Chip geändert / neu angelernt" : "Chip neu angelernt");
+    });
+
+    if (blockBtn) {
+      blockBtn.addEventListener("click", () => {
+        const currentUid = String(userObj.chipUid || "").trim();
+        if (!currentUid) return;
+        const nextStatus = userObj.chipStatus === "blocked" ? "active" : "blocked";
+        runSave(currentUid, nextStatus, nextStatus === "blocked" ? "Chip durch Admin gesperrt" : "Chip durch Admin entsperrt");
+      });
+    }
+
+    if (removeBtn) {
+      removeBtn.addEventListener("click", () => {
+        if (!String(userObj.chipUid || "").trim()) return;
+        runSave("", "none", "Chip durch Admin entfernt");
+      });
+    }
+  }
+
   function openCustomerModal(existing, ctx, navMode) {
     if (existing && navMode !== "back" && navMode !== "forward") {
       const id = existing.docId || existing.uid;
@@ -1892,6 +2144,7 @@
     }
     document.getElementById("umModalBackdrop")?.remove();
     const isEdit = !!existing;
+    const isViewerAdmin = !(ctx && ctx.currentUser && ctx.currentUser.role === "staff");
     const c = existing || {};
     const rawStatusKey = isEdit ? getCustomerStatusKey(c) : "member";
     const curStatus = (rawStatusKey === "member" || rawStatusKey === "prospect" || rawStatusKey === "guest" || rawStatusKey === "former_member") ? rawStatusKey : "prospect";
@@ -2048,6 +2301,7 @@
               <small style="display:block;opacity:.75;margin-top:6px;">Internes Erkennungsfoto für Check-in. Der Nutzer kann es nicht selbst ändern.</small>
             </div>
           </div>` : ""}
+          ${renderChipCredentialBoxHtml(c, isViewerAdmin, "umCust", isEdit, false)}
 
           <div class="um-form-section">Vertrag &amp; Zahlungen</div>
           <div class="um-grid-3">
@@ -2275,6 +2529,13 @@
       document.getElementById("umInternalFile")?.addEventListener("change", e => {
         const file = e.target.files && e.target.files[0];
         if (file) saveInternalPhoto(file);
+      });
+      bindChipCredentialHandlers(backdrop, {
+        collectionName: "users",
+        userObj: c,
+        isAdmin: isViewerAdmin,
+        prefix: "umCust",
+        ctx
       });
     }
 
@@ -2666,6 +2927,7 @@
               <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto gilt für alle Mitarbeiter der gewählten Kategorie. Beim Zurücksetzen über „Keine“ wird das Foto auf Standard zurückgesetzt." : "Foto wird nach dem Anlegen gespeichert."}</small>
             </div>
           </div>
+          ${renderChipCredentialBoxHtml(a, !isViewerStaff, "umInt", isEdit, true)}
           <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
           <div class="um-grid-2">
             <div>
@@ -2848,6 +3110,15 @@
     bindLatinNameInput("umIntFirst", "umIntNameHint", syncAutoIdentityFields);
     bindLatinNameInput("umIntLast", "umIntNameHint", syncAutoIdentityFields);
     syncAutoIdentityFields();
+    if (isEdit) {
+      bindChipCredentialHandlers(backdrop, {
+        collectionName: "webtool_admins",
+        userObj: a,
+        isAdmin: !isViewerStaff,
+        prefix: "umInt",
+        ctx
+      });
+    }
 
     let pendingStaffPhoto = null;
     const saveStaffPhoto = async (blob) => {
