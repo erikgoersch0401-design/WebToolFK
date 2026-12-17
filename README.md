@@ -433,3 +433,5 @@ Offene Punkte: - [ ] Beschreibung
 - [ ] SEPA-Tab (Vertrag & SEPA)
 - [ ] **Langfristig · Native Windows-Desktop-App (`WebToolFKWindowsApp`):** Phase 1 (Electron-Wrapper, automatischer Hintergrund-Mail-Dienst ohne CMD, direkte Ordnerstruktur & Setup-Steuerung) umgesetzt; langfristig vollständigen Installer (`.exe` Build / Auto-Update) sowie tiefe OS-Integrationen ausbauen (auch vorgemerkt in [`GEMINI.md`](GEMINI.md))
 - [ ] Projekte wieder privat stellen & WebTool-Admins für neue Leute anlegen
+
+- **2026-12-17, ca. 07:30 Uhr CET (Coding Bro):** Coding Bro wertet ab jetzt alle 10 Minuten alle vier FitnessKind-Projekte auf GitHub aus (FitnessKindV6, WebToolFK, WebToolFKWindowsApp, WebAppFKWindowsApp) und gibt Erik eine Zusammenfassung. Ab hier hatte Coding Bro keine neueste Information mehr als die Stände App/WebTool 7-Uhr-Update vom 17.12.2026 und die beiden neu dazugekommenen Windows-Apps. Neue Stände bitte wie bisher mit Zeitstempel hier eintragen, damit die 10-Minuten-Auswertung sie sicher findet.
