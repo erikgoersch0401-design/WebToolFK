@@ -26,6 +26,219 @@
   const TICKET_AUTO_CLOSE_REASON = "auto_inactivity_48h";
   const TICKET_AUTO_CLOSE_ACTOR = "Auto-Schließung (48 Std. Inaktivität)";
   const autoClosingTicketIds = new Set();
+  const MAIL_SERVICE_URL = "http://localhost:8765";
+  const dispatchingOutboxIds = new Set();
+  let unsubEmailOutboxDispatcher = null;
+  let emailOutboxRetryTimer = null;
+  let cachedPendingOutboxDocs = [];
+  let cachedMailCloudConfig = null;
+  let activeAdminUid = "";
+
+  function classifyMailMessage(from, subject, snippet, labels) {
+    const f = String(from || "");
+    const text = `${f} ${subject || ""} ${snippet || ""}`.toLowerCase();
+    const addr = ((f.match(/<([^>]+)>/) || [null, f])[1] || "").toLowerCase();
+    if (Array.isArray(labels) && labels.includes("SPAM")) return "spam";
+    if (/no[-_.]?reply|noreply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten/.test(addr)) return "noreply";
+    if (/gewinnspiel|gewonnen|glueckwunsch.*preis|preis gewonnen|lotterie|jackpot|casino|wetten/.test(text)) return "gewinnspiel";
+    if (/newsletter|abbestellen|unsubscribe|im browser ansehen|view in browser/.test(text)) return "newsletter";
+    if (/^[a-z0-9]{16,}@/.test(addr) || /(mailer|bulk|marketing|promo|angebot|sale|rabatt|gutschein)/.test(addr)) return "newsletter";
+    return "kunde";
+  }
+
+  function extractGmailHeader(headers, name) {
+    const target = String(name || "").toLowerCase();
+    const h = (Array.isArray(headers) ? headers : []).find(x => String(x && x.name || "").toLowerCase() === target);
+    return h ? String(h.value || "") : "";
+  }
+
+  function decodeBase64UrlToUint8(data) {
+    const norm = String(data || "").replace(/-/g, "+").replace(/_/g, "/");
+    const pad = norm.length % 4 === 0 ? "" : "=".repeat(4 - (norm.length % 4));
+    const bin = atob(norm + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function decodeBase64UrlUtf8(data) {
+    try {
+      const bytes = decodeBase64UrlToUint8(data);
+      return typeof TextDecoder !== "undefined"
+        ? new TextDecoder("utf-8").decode(bytes)
+        : decodeURIComponent(escape(String.fromCharCode.apply(null, bytes)));
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function encodeBase64Utf8(str, urlSafe) {
+    const txt = String(str == null ? "" : str);
+    let bytes;
+    if (typeof TextEncoder !== "undefined") {
+      bytes = new TextEncoder().encode(txt);
+    } else {
+      const utf8 = unescape(encodeURIComponent(txt));
+      bytes = new Uint8Array(utf8.length);
+      for (let i = 0; i < utf8.length; i++) bytes[i] = utf8.charCodeAt(i);
+    }
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    const b64 = btoa(bin);
+    return urlSafe ? b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : b64;
+  }
+
+  function stripMimeBreaks(val) {
+    return String(val == null ? "" : val).replace(/[\r\n]+/g, " ").trim();
+  }
+
+  function encodeMimeSubjectB64(subject) {
+    const clean = stripMimeBreaks(subject || "Kundenservice");
+    if (/^[\x20-\x7E]*$/.test(clean)) return clean;
+    return `=?UTF-8?B?${encodeBase64Utf8(clean, false)}?=`;
+  }
+
+  function loadGoogleGsiScript() {
+    if (global.google && global.google.accounts && global.google.accounts.oauth2) {
+      return Promise.resolve(global.google);
+    }
+    if (global._fkGsiLoadPromise) return global._fkGsiLoadPromise;
+    global._fkGsiLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = () => {
+        if (global.google && global.google.accounts && global.google.accounts.oauth2) resolve(global.google);
+        else reject(new Error("Google OAuth-Client konnte nicht initialisiert werden."));
+      };
+      s.onerror = () => {
+        global._fkGsiLoadPromise = null;
+        reject(new Error("Google Identity Services konnte nicht geladen werden (Internetverbindung prüfen)."));
+      };
+      document.head.appendChild(s);
+    });
+    return global._fkGsiLoadPromise;
+  }
+
+  function cleanCredentialInput(val) {
+    return String(val == null ? "" : val).trim().replace(/^["']+|["']+$/g, "").trim();
+  }
+
+  function validateGoogleOAuthInputs(opts) {
+    const o = opts || {};
+    const cid = cleanCredentialInput(o.clientId);
+    const csec = cleanCredentialInput(o.clientSecret);
+    const rt = cleanCredentialInput(o.refreshToken);
+    if (!cid) {
+      throw new Error("Bitte Google Client-ID eingeben.");
+    }
+    if (/^GOCSPX-/i.test(cid) || /\.apps\.googleusercontent\.com$/i.test(csec)) {
+      throw new Error("Client-ID und Client-Secret sind vertauscht: Die Client-ID endet auf .apps.googleusercontent.com, das Client-Secret beginnt mit GOCSPX-.");
+    }
+    if (!/\.apps\.googleusercontent\.com$/i.test(cid)) {
+      throw new Error("Ungültiges Format der Google Client-ID: Sie muss auf .apps.googleusercontent.com enden (aus Google Cloud Console → Anmeldedaten → OAuth-2.0-Client-IDs).");
+    }
+    if (o.requireSecret && !csec) {
+      throw new Error("Bitte Google Client-Secret eingeben.");
+    }
+    if (rt) {
+      if (/\s/.test(rt)) {
+        throw new Error("Der Refresh-Token enthält Leerzeichen oder Zeilenumbrüche – bitte ohne Leerzeichen einfügen oder das Feld leer lassen.");
+      }
+      if (/^ya29\./i.test(rt)) {
+        throw new Error("Das eingefügte Feld ist ein kurzlebiger Access-Token (ya29....), kein Refresh-Token. Lass das Feld „Refresh-Token“ am besten leer und klicke auf „In Cloud speichern & verbinden“.");
+      }
+      if (/^4\/0/i.test(rt)) {
+        throw new Error("Das eingefügte Feld ist ein einmaliger Autorisierungscode (4/0...), kein Refresh-Token. Lass das Feld „Refresh-Token“ leer – der dauerhafte Token wird beim Google-Login automatisch geholt.");
+      }
+      if (/^GOCSPX-/i.test(rt)) {
+        throw new Error("Im Feld „Refresh-Token“ wurde ein Client-Secret eingefügt. Lass das Feld „Refresh-Token“ leer, wenn du dich direkt über Google anmelden möchtest.");
+      }
+    }
+    return { clientId: cid, clientSecret: csec, refreshToken: rt };
+  }
+
+  function formatGoogleOAuthError(status, data, context) {
+    const payload = data && typeof data === "object" ? data : {};
+    const code = String(payload.error || "").trim().toLowerCase();
+    const desc = String(payload.error_description || payload.message || "").trim();
+    const ctx = String(context || "").trim().toLowerCase();
+    const origin = (global.location && /^https?:$/i.test(String(global.location.protocol || "")) && global.location.origin)
+      ? String(global.location.origin)
+      : "";
+
+    if (code === "invalid_grant" && ctx === "refresh_token") {
+      return "Google hat den Refresh-Token abgelehnt (invalid_grant): Token ist abgelaufen, widerrufen oder gehört zu einer anderen Client-ID/Client-Secret. Lass das Feld „Refresh-Token“ leer und melde dich per „In Cloud speichern & verbinden“ neu an.";
+    }
+    if (code === "invalid_grant" && ctx === "authorization_code") {
+      return "Google hat den Anmeldecode abgelehnt (invalid_grant): Code abgelaufen/bereits verwendet oder OAuth-Client falsch konfiguriert. Prüfe in der Google Cloud Console, dass der OAuth-Client vom Typ „Webanwendung“ ist" +
+        (origin
+          ? ` und „${origin}“ unter „Autorisierte JavaScript-Quellen“ eingetragen ist.`
+          : " und die aktuelle Adresse unter „Autorisierte JavaScript-Quellen“ eingetragen ist.");
+    }
+    if (code === "invalid_grant") {
+      return "Google hat die Autorisierung abgelehnt (invalid_grant): Token oder Code ist ungültig bzw. gehört nicht zu diesem OAuth-Client. Bitte Eingaben prüfen oder ohne Refresh-Token neu anmelden.";
+    }
+    if (code === "redirect_uri_mismatch" || code === "origin_mismatch") {
+      return `Weiterleitungs- bzw. Herkunfts-URL nicht freigegeben (${code}): Trage in der Google Cloud Console beim OAuth-Web-Client` +
+        (origin
+          ? ` unter „Autorisierte JavaScript-Quellen“ exakt „${origin}“ ein.`
+          : " deine aktuelle Browser-Adresse unter „Autorisierte JavaScript-Quellen“ ein.");
+    }
+    if (code === "invalid_client" || code === "unauthorized_client") {
+      return `Google Client-ID oder Client-Secret ungültig (${code}): Prüfe, dass beide Werte ohne Leerzeichen exakt vom selben OAuth-Client (Typ „Webanwendung“) kopiert wurden.`;
+    }
+    if (code === "access_denied") {
+      return "Google-Zugriff verweigert (access_denied): Anmeldung abgebrochen oder diese E-Mail-Adresse ist in der Google Cloud Console unter „OAuth-Zustimmungsbildschirm → Testnutzer“ noch nicht freigegeben.";
+    }
+    if (code === "invalid_request") {
+      const cleanDesc = desc && !/^bad request$/i.test(desc) ? `: ${desc}` : "";
+      return `Ungültige Google-OAuth-Anfrage (invalid_request${cleanDesc}). Bitte Client-ID, Client-Secret und Redirect-/JavaScript-Quellen prüfen.`;
+    }
+    const meaningfulDesc = desc && !/^bad request$/i.test(desc) ? desc : "";
+    const statusLabel = status ? `HTTP ${status}` : "OAuth-Fehler";
+    if (code && meaningfulDesc) {
+      return `Google-Anmeldung fehlgeschlagen (${code} · ${statusLabel}): ${meaningfulDesc}`;
+    }
+    if (code) {
+      return `Google-Anmeldung fehlgeschlagen (${code} · ${statusLabel}): Prüfe Client-ID, Client-Secret, Typ „Webanwendung“ und freigegebene Herkunfts-URLs.`;
+    }
+    if (meaningfulDesc) {
+      return `Google-Anmeldung fehlgeschlagen (${statusLabel}): ${meaningfulDesc}`;
+    }
+    return `Google-Anmeldung fehlgeschlagen (${statusLabel}): Google hat die Anfrage abgewiesen – prüfe Client-ID, Client-Secret und unter „Autorisierte JavaScript-Quellen“ freigegebene Herkunft.`;
+  }
+
+  function getDefaultMailCloudFunctionUrl() {
+    return `https://europe-west3-${DEFAULT_PROJECT_META.projectId}.cloudfunctions.net/mailGateway`;
+  }
+
+  function getMailCloudFunctionUrl(cfg) {
+    const custom = cfg && cfg.cloudFunctionUrl ? String(cfg.cloudFunctionUrl || "").trim() : "";
+    return custom || getDefaultMailCloudFunctionUrl();
+  }
+
+  function isImapCloudConfig(cfg) {
+    if (!cfg || typeof cfg !== "object") return false;
+    const am = String(cfg.authMode || "").trim().toLowerCase();
+    if (am === "imap_smtp") return true;
+    if (am === "oauth_google") return false;
+    const pid = String(cfg.providerId || cfg.provider || "").trim().toLowerCase();
+    return !!(pid && pid !== "gmail" && pid !== "googleworkspace" && cfg.imapHost);
+  }
+
+  function resolveActiveAdminId() {
+    if (activeAdminUid) return activeAdminUid;
+    try {
+      return String(global.localStorage?.getItem("fk_active_admin_uid") || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
 
   // ---- Pure-JS SHA-256 Fallback (funktioniert auch auf file:// oder HTTP, identisch zu SecurityHelper.kt) ----
   function sha256Fallback(ascii) {
@@ -5611,6 +5824,8 @@
         dsgvoRetention: !!(d.dsgvoRetention || d.dsgvoHold || d.legalHold || d.dsgvoRequired),
         dsgvoRetentionAt: Number(d.dsgvoRetentionAt || 0),
         dsgvoRetentionBy: String(d.dsgvoRetentionBy || ""),
+        emailCopyEnabled: !!d.emailCopyEnabled,
+        customerEmail: String(d.customerEmail || ""),
         isTicket: true
       };
     },
@@ -6169,7 +6384,24 @@
             extraData: { chatId: resolvedChatId, ticketId: String(opts.ticketId || ""), ticketNumber: String(opts.ticketNumber || "") }
           }).catch(() => {});
         }
-        return;
+        let emailCopy = { enabled: false, queued: false, sent: false };
+        try {
+          emailCopy = await this.enqueueAndSendChatEmailCopy({
+            customerUid,
+            chatId: resolvedChatId,
+            ticketId: String(opts.ticketId || ""),
+            ticketNumber: String(opts.ticketNumber || ""),
+            staffName: staffName || "Kundenservice",
+            staffLastName,
+            text: caption || "",
+            previewText,
+            mediaUrls: isAudio ? [] : [url],
+            audioUrl: isAudio ? url : "",
+            mediaMime: opts.mediaMime || "",
+            timestamp: nowMs
+          });
+        } catch (_) {}
+        return { emailCopy };
       }
       if (String(chatId).startsWith("service_")) {
         await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
@@ -6195,6 +6427,24 @@
           extraData: { chatId: String(chatId || "") }
         }).catch(() => {});
       }
+      let emailCopy = { enabled: false, queued: false, sent: false };
+      try {
+        emailCopy = await this.enqueueAndSendChatEmailCopy({
+          customerUid,
+          chatId: String(chatId || ""),
+          ticketId: "",
+          ticketNumber: "",
+          staffName: staffName || "Kundenservice",
+          staffLastName,
+          text: caption || "",
+          previewText,
+          mediaUrls: isAudio ? [] : [url],
+          audioUrl: isAudio ? url : "",
+          mediaMime: opts.mediaMime || "",
+          timestamp: nowMs
+        });
+      } catch (_) {}
+      return { emailCopy };
     },
 
     resolveChatMessageRef(params) {
@@ -6303,7 +6553,21 @@
             extraData: { chatId: resolvedChatId, ticketId: String(opts.ticketId || ""), ticketNumber: String(opts.ticketNumber || "") }
           }).catch(() => {});
         }
-        return;
+        let emailCopy = { enabled: false, queued: false, sent: false };
+        try {
+          emailCopy = await this.enqueueAndSendChatEmailCopy({
+            customerUid,
+            chatId: resolvedChatId,
+            ticketId: String(opts.ticketId || ""),
+            ticketNumber: String(opts.ticketNumber || ""),
+            staffName: staffName || "Kundenservice",
+            staffLastName,
+            text: String(text || ""),
+            previewText: String(text || "").trim().slice(0, 120),
+            timestamp: nowMs
+          });
+        } catch (_) {}
+        return { emailCopy };
       }
       if (!chatId) throw new Error("Chat-ID fehlt");
       if (String(chatId).startsWith("service_")) {
@@ -6334,6 +6598,21 @@
           extraData: { chatId: String(chatId || "") }
         }).catch(() => {});
       }
+      let emailCopy = { enabled: false, queued: false, sent: false };
+      try {
+        emailCopy = await this.enqueueAndSendChatEmailCopy({
+          customerUid,
+          chatId: String(chatId || ""),
+          ticketId: "",
+          ticketNumber: "",
+          staffName: staffName || "Kundenservice",
+          staffLastName,
+          text: String(text || ""),
+          previewText: String(text || "").trim().slice(0, 120),
+          timestamp: nowMs
+        });
+      } catch (_) {}
+      return { emailCopy };
     },
 
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
@@ -7237,6 +7516,990 @@
         lastMessageTimestamp: Date.now()
       });
       return { id: ref.id, name: groupName };
+    },
+
+    // =========================================================================
+    // CLOUD-MAIL ENGINE (webtool_config/mail_cloud), DUAL BACKUP & AUTO-OUTBOX
+    // =========================================================================
+    async loadMailCloudConfig(forceRefresh) {
+      if (!init()) return null;
+      if (cachedMailCloudConfig && !forceRefresh) return cachedMailCloudConfig;
+      try {
+        const doc = await db.collection("webtool_config").doc("mail_cloud").get();
+        if (!doc.exists) {
+          cachedMailCloudConfig = null;
+          return null;
+        }
+        const d = doc.data() || {};
+        const pid = String(d.providerId || d.provider || "gmail");
+        const authMode = String(d.authMode || (pid !== "gmail" && pid !== "googleworkspace" && d.imapHost ? "imap_smtp" : "oauth_google"));
+        const fnUrl = String(d.cloudFunctionUrl || "");
+        cachedMailCloudConfig = {
+          email: String(d.email || "").trim(),
+          provider: pid,
+          providerId: String(d.providerId || ""),
+          providerName: String(d.providerName || ""),
+          authMode,
+          cloudFunctionUrl: fnUrl,
+          imapHost: String(d.imapHost || ""),
+          imapPort: Number(d.imapPort || 993),
+          smtpHost: String(d.smtpHost || ""),
+          smtpPort: Number(d.smtpPort || 465),
+          clientId: String(d.clientId || "").trim(),
+          clientSecret: String(d.clientSecret || "").trim(),
+          refreshToken: String(d.refreshToken || "").trim(),
+          accessToken: String(d.accessToken || "").trim(),
+          expiresAt: Number(d.expiresAt || 0),
+          connected: !!(d.connected && (d.refreshToken || d.accessToken || (authMode === "imap_smtp" && fnUrl))),
+          connectedAt: Number(d.connectedAt || 0),
+          updatedAt: Number(d.updatedAt || 0)
+        };
+        return cachedMailCloudConfig;
+      } catch (err) {
+        console.warn("loadMailCloudConfig:", err);
+        return cachedMailCloudConfig;
+      }
+    },
+
+    async saveMailCloudConfig(cfg) {
+      if (!init()) throw new Error("Cloud nicht verbunden");
+      const prev = await this.loadMailCloudConfig(true).catch(() => null) || {};
+      const nextProv = cfg && cfg.provider ? String(cfg.provider) : (prev.provider || "gmail");
+      const nextProvId = cfg && cfg.providerId !== undefined ? String(cfg.providerId || "") : String(prev.providerId || "");
+      const defaultMode = (nextProv === "gmail" || nextProvId === "gmail" || nextProvId === "googleworkspace") ? "oauth_google" : "imap_smtp";
+      const next = {
+        email: cfg && cfg.email !== undefined ? String(cfg.email || "").trim() : String(prev.email || ""),
+        provider: nextProv,
+        providerId: nextProvId,
+        providerName: cfg && cfg.providerName !== undefined ? String(cfg.providerName || "") : String(prev.providerName || ""),
+        authMode: cfg && cfg.authMode ? String(cfg.authMode) : String(prev.authMode || defaultMode),
+        cloudFunctionUrl: cfg && cfg.cloudFunctionUrl !== undefined ? String(cfg.cloudFunctionUrl || "").trim() : String(prev.cloudFunctionUrl || ""),
+        imapHost: cfg && cfg.imapHost !== undefined ? String(cfg.imapHost || "").trim() : String(prev.imapHost || ""),
+        imapPort: cfg && cfg.imapPort !== undefined ? Number(cfg.imapPort || 993) : Number(prev.imapPort || 993),
+        smtpHost: cfg && cfg.smtpHost !== undefined ? String(cfg.smtpHost || "").trim() : String(prev.smtpHost || ""),
+        smtpPort: cfg && cfg.smtpPort !== undefined ? Number(cfg.smtpPort || 465) : Number(prev.smtpPort || 465),
+        clientId: cfg && cfg.clientId !== undefined ? String(cfg.clientId || "").trim() : String(prev.clientId || ""),
+        clientSecret: cfg && cfg.clientSecret !== undefined ? String(cfg.clientSecret || "").trim() : String(prev.clientSecret || ""),
+        refreshToken: cfg && cfg.refreshToken !== undefined ? String(cfg.refreshToken || "").trim() : String(prev.refreshToken || ""),
+        accessToken: cfg && cfg.accessToken !== undefined ? String(cfg.accessToken || "").trim() : String(prev.accessToken || ""),
+        expiresAt: cfg && cfg.expiresAt !== undefined ? Number(cfg.expiresAt || 0) : Number(prev.expiresAt || 0),
+        connectedAt: cfg && cfg.connectedAt !== undefined ? Number(cfg.connectedAt || 0) : Number(prev.connectedAt || Date.now()),
+        updatedAt: Date.now()
+      };
+      next.connected = !!(
+        cfg && cfg.connected === false
+          ? false
+          : (next.refreshToken || next.accessToken || (next.authMode === "imap_smtp" && next.cloudFunctionUrl && (cfg && cfg.connected === true || prev.connected)))
+      );
+      await db.collection("webtool_config").doc("mail_cloud").set(next, { merge: true });
+      cachedMailCloudConfig = next;
+      if (next.connected) {
+        setTimeout(() => { this.tryFlushPendingEmailOutbox().catch(() => {}); }, 250);
+      }
+      return next;
+    },
+
+    async clearMailCloudConfig() {
+      const cur = await this.loadMailCloudConfig(false).catch(() => null);
+      if (cur && isImapCloudConfig(cur)) {
+        await this.cloudMailGatewayFetch("/disconnect", { method: "POST" }, cur).catch(() => {});
+      }
+      return this.saveMailCloudConfig({
+        connected: false,
+        accessToken: "",
+        refreshToken: "",
+        expiresAt: 0
+      });
+    },
+
+    setActiveAdminId(uid) {
+      activeAdminUid = String(uid || "").trim();
+      try {
+        if (activeAdminUid) global.localStorage?.setItem("fk_active_admin_uid", activeAdminUid);
+      } catch (_) {}
+      return activeAdminUid;
+    },
+
+    getMailCloudFunctionUrl(cfg) {
+      return getMailCloudFunctionUrl(cfg);
+    },
+
+    isImapCloudConfig(cfg) {
+      return isImapCloudConfig(cfg);
+    },
+
+    async cloudMailGatewayFetch(pathname, fetchOpts, cfgOverride) {
+      const cfg = cfgOverride || await this.loadMailCloudConfig(false).catch(() => null);
+      const baseUrl = getMailCloudFunctionUrl(cfg).replace(/\/+$/, "");
+      const url = baseUrl + (pathname.startsWith("/") ? pathname : "/" + pathname);
+      const opts = Object.assign({}, fetchOpts || {});
+      const headers = Object.assign({}, opts.headers || {});
+      const adminId = resolveActiveAdminId();
+      if (adminId) headers["X-FK-Admin-Id"] = adminId;
+      opts.headers = headers;
+
+      let res;
+      try {
+        res = await fetch(url, opts);
+      } catch (_) {
+        throw Object.assign(
+          new Error("CLOUD_BACKEND_NOT_DEPLOYED: Die serverseitige Cloud-Mail-Funktion ist im Cloud-Projekt noch nicht ausgerollt oder nicht erreichbar."),
+          { code: "CLOUD_BACKEND_NOT_DEPLOYED" }
+        );
+      }
+      if (res.status === 404) {
+        const maybeText = await res.clone().text().catch(() => "");
+        if (!maybeText || !maybeText.trim().startsWith("{")) {
+          throw Object.assign(
+            new Error("CLOUD_BACKEND_NOT_DEPLOYED: Die Cloud-Mail-Funktion antwortet mit 404 (noch nicht deployt)."),
+            { code: "CLOUD_BACKEND_NOT_DEPLOYED" }
+          );
+        }
+      }
+      if (opts.rawResponse) {
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error((errJson && errJson.error) || `Cloud-Mail-Fehler (${res.status})`);
+        }
+        return res;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error((data && data.error) || `Cloud-Mail-Fehler (HTTP ${res.status})`);
+      }
+      return data;
+    },
+
+    async connectImapViaCloudFunction(opts) {
+      const o = opts || {};
+      await this.cloudMailGatewayFetch("/connect-imap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: String(o.email || "").trim(),
+          password: String(o.password || ""),
+          providerId: String(o.providerId || "custom").trim(),
+          providerName: String(o.providerName || "IMAP/SMTP").trim(),
+          imapHost: String(o.imapHost || "").trim(),
+          imapPort: Number(o.imapPort || 993),
+          smtpHost: String(o.smtpHost || "").trim(),
+          smtpPort: Number(o.smtpPort || 465)
+        })
+      }, { cloudFunctionUrl: getDefaultMailCloudFunctionUrl() });
+      return await this.loadMailCloudConfig(true);
+    },
+
+    async checkLocalMailServiceStatus() {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => ctrl.abort(), 2400) : null;
+      try {
+        const res = await fetch(`${MAIL_SERVICE_URL}/api/mail/status`, {
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (tid) clearTimeout(tid);
+        const d = await res.json().catch(() => ({}));
+        return {
+          reachable: res.ok && !!d.ok,
+          connected: !!d.connected,
+          hasConfig: !!d.hasConfig,
+          clientId: String(d.clientId || ""),
+          email: String(d.email || "")
+        };
+      } catch (_) {
+        if (tid) clearTimeout(tid);
+        return { reachable: false, connected: false, hasConfig: false, clientId: "", email: "" };
+      }
+    },
+
+    async pushCredentialsToLocalMailService(creds) {
+      try {
+        const res = await fetch(`${MAIL_SERVICE_URL}/api/mail/config`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: String((creds && creds.email) || "").trim(),
+            clientId: String((creds && creds.clientId) || "").trim(),
+            clientSecret: String((creds && creds.clientSecret) || "").trim()
+          })
+        });
+        const d = await res.json().catch(() => ({}));
+        return { ok: !!(res.ok && d.ok), hasConfig: !!d.hasConfig };
+      } catch (_) {
+        return { ok: false, hasConfig: false };
+      }
+    },
+
+    async syncLocalMailServiceToCloud(extraOverrides) {
+      const ov = extraOverrides && typeof extraOverrides === "object" ? extraOverrides : {};
+      const res = await fetch(`${MAIL_SERVICE_URL}/api/mail/cloud-bundle`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) {
+        throw new Error(d.error || "Lokaler Mail-Dienst nicht verbunden");
+      }
+      const saved = await this.saveMailCloudConfig({
+        email: String(ov.email || d.email || "").trim(),
+        provider: "gmail",
+        providerId: "gmail",
+        providerName: "Gmail",
+        imapHost: "imap.gmail.com",
+        imapPort: 993,
+        smtpHost: "smtp.gmail.com",
+        smtpPort: 465,
+        clientId: cleanCredentialInput(ov.clientId || d.clientId || ""),
+        clientSecret: cleanCredentialInput(ov.clientSecret || d.clientSecret || ""),
+        refreshToken: cleanCredentialInput(d.refreshToken || ""),
+        accessToken: cleanCredentialInput(d.accessToken || ""),
+        expiresAt: Number(d.expiresAt || 0),
+        connected: true,
+        connectedAt: Date.now()
+      });
+      return { ok: true, config: saved };
+    },
+
+    validateGoogleOAuthInputs(opts) {
+      return validateGoogleOAuthInputs(opts);
+    },
+
+    formatGoogleOAuthError(status, data, context) {
+      return formatGoogleOAuthError(status, data, context);
+    },
+
+    async verifyAndSaveGmailRefreshToken(opts) {
+      const o = opts || {};
+      const { clientId: cid, clientSecret: csec, refreshToken: rt } = validateGoogleOAuthInputs({
+        clientId: o.clientId,
+        clientSecret: o.clientSecret,
+        refreshToken: o.refreshToken,
+        requireSecret: false
+      });
+      if (!rt) {
+        throw new Error("Bitte Refresh-Token angeben oder das Feld leer lassen.");
+      }
+      const params = {
+        client_id: cid,
+        refresh_token: rt,
+        grant_type: "refresh_token"
+      };
+      if (csec) params.client_secret = csec;
+      const res = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(params)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) {
+        throw new Error(formatGoogleOAuthError(res.status, data, "refresh_token"));
+      }
+      let resolvedEmail = String(o.email || "").trim();
+      try {
+        const profRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+          headers: { Authorization: "Bearer " + data.access_token }
+        });
+        const prof = await profRes.json().catch(() => ({}));
+        if (prof && prof.emailAddress) resolvedEmail = prof.emailAddress;
+      } catch (_) {}
+      return await this.saveMailCloudConfig({
+        email: resolvedEmail,
+        provider: "gmail",
+        providerId: "gmail",
+        providerName: "Gmail",
+        imapHost: o.imapHost || "imap.gmail.com",
+        imapPort: Number(o.imapPort || 993),
+        smtpHost: o.smtpHost || "smtp.gmail.com",
+        smtpPort: Number(o.smtpPort || 465),
+        clientId: cid,
+        clientSecret: csec,
+        refreshToken: rt,
+        accessToken: String(data.access_token || ""),
+        expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000,
+        connected: true,
+        connectedAt: Date.now()
+      });
+    },
+
+    async connectGmailDirectInBrowser({ email, clientId, clientSecret }) {
+      const { clientId: cid, clientSecret: csec } = validateGoogleOAuthInputs({
+        clientId,
+        clientSecret,
+        requireSecret: false
+      });
+      const addr = String(email || "").trim();
+      if (global.location && global.location.protocol === "file:") {
+        throw new Error("Direkte Google-Anmeldung im Browser benötigt http:// oder https:// (nicht file://). Öffne die Anwendung über einen Webserver/Hosting oder nutze den lokalen Backup-Dienst.");
+      }
+      const g = await loadGoogleGsiScript();
+      const prevCfg = await this.loadMailCloudConfig(true).catch(() => null);
+      const scope = "https://mail.google.com/";
+      if (csec && g.accounts.oauth2.initCodeClient) {
+        const code = await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (fn, val) => {
+            if (settled) return;
+            settled = true;
+            fn(val);
+          };
+          const client = g.accounts.oauth2.initCodeClient({
+            client_id: cid,
+            scope,
+            ux_mode: "popup",
+            callback: resp => {
+              if (resp && resp.code) finish(resolve, resp.code);
+              else if (resp && resp.error) finish(reject, new Error(formatGoogleOAuthError(400, resp, "authorization_code")));
+              else finish(reject, new Error("Google-Anmeldung abgebrochen."));
+            },
+            error_callback: err => {
+              const errCode = (err && (err.error || err.type)) || "";
+              const msg = errCode && /popup|closed|blocked/i.test(String(errCode))
+                ? "Google-Anmeldefenster wurde blockiert oder geschlossen."
+                : formatGoogleOAuthError(400, { error: errCode, error_description: (err && err.message) || "" }, "authorization_code");
+              finish(reject, new Error(msg));
+            }
+          });
+          client.requestCode();
+        });
+        const tokRes = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: cid,
+            client_secret: csec,
+            redirect_uri: "postmessage",
+            grant_type: "authorization_code"
+          })
+        });
+        const tokData = await tokRes.json().catch(() => ({}));
+        if (!tokRes.ok || !tokData.access_token) {
+          throw new Error(formatGoogleOAuthError(tokRes.status, tokData, "authorization_code"));
+        }
+        let resolvedEmail = addr;
+        try {
+          const profRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+            headers: { Authorization: "Bearer " + tokData.access_token }
+          });
+          const prof = await profRes.json().catch(() => ({}));
+          if (prof && prof.emailAddress) resolvedEmail = prof.emailAddress;
+        } catch (_) {}
+        const keepRefresh = String(
+          tokData.refresh_token ||
+          (prevCfg && prevCfg.clientId === cid ? prevCfg.refreshToken : "") ||
+          ""
+        );
+        return await this.saveMailCloudConfig({
+          email: resolvedEmail,
+          provider: "gmail",
+          providerId: "gmail",
+          providerName: "Gmail",
+          imapHost: "imap.gmail.com",
+          imapPort: 993,
+          smtpHost: "smtp.gmail.com",
+          smtpPort: 465,
+          clientId: cid,
+          clientSecret: csec,
+          refreshToken: keepRefresh,
+          accessToken: String(tokData.access_token || ""),
+          expiresAt: Date.now() + Number(tokData.expires_in || 3600) * 1000,
+          connected: true,
+          connectedAt: Date.now()
+        });
+      }
+      const tokenResp = await new Promise((resolve, reject) => {
+        let settled = false;
+        const finish = (fn, val) => {
+          if (settled) return;
+          settled = true;
+          fn(val);
+        };
+        const client = g.accounts.oauth2.initTokenClient({
+          client_id: cid,
+          scope,
+          prompt: "consent",
+          callback: resp => {
+            if (resp && resp.access_token) finish(resolve, resp);
+            else if (resp && resp.error) finish(reject, new Error(formatGoogleOAuthError(400, resp, "authorization_code")));
+            else finish(reject, new Error("Google-Anmeldung fehlgeschlagen."));
+          },
+          error_callback: err => {
+            const errCode = (err && (err.error || err.type)) || "";
+            const msg = errCode && /popup|closed|blocked/i.test(String(errCode))
+              ? "Google-Anmeldefenster wurde blockiert oder geschlossen."
+              : formatGoogleOAuthError(400, { error: errCode, error_description: (err && err.message) || "" }, "authorization_code");
+            finish(reject, new Error(msg));
+          }
+        });
+        client.requestAccessToken();
+      });
+      let resolvedEmail = addr;
+      try {
+        const profRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+          headers: { Authorization: "Bearer " + tokenResp.access_token }
+        });
+        const prof = await profRes.json().catch(() => ({}));
+        if (prof && prof.emailAddress) resolvedEmail = prof.emailAddress;
+      } catch (_) {}
+      const keepRefresh = String((prevCfg && prevCfg.clientId === cid ? prevCfg.refreshToken : "") || "");
+      return await this.saveMailCloudConfig({
+        email: resolvedEmail,
+        provider: "gmail",
+        providerId: "gmail",
+        providerName: "Gmail",
+        imapHost: "imap.gmail.com",
+        imapPort: 993,
+        smtpHost: "smtp.gmail.com",
+        smtpPort: 465,
+        clientId: cid,
+        clientSecret: csec,
+        refreshToken: keepRefresh,
+        accessToken: String(tokenResp.access_token || ""),
+        expiresAt: Date.now() + Number(tokenResp.expires_in || 3600) * 1000,
+        connected: true,
+        connectedAt: Date.now()
+      });
+    },
+
+    async ensureCloudMailAccessToken(forceRefresh) {
+      const cfg = await this.loadMailCloudConfig(true);
+      if (!cfg || !cfg.connected) {
+        throw new Error("Kein Cloud-E-Mail-Konto verknüpft.");
+      }
+      if (!forceRefresh && cfg.accessToken && Number(cfg.expiresAt || 0) > Date.now() + 60000) {
+        return cfg.accessToken;
+      }
+      if (cfg.refreshToken && cfg.clientId) {
+        const { clientId: cid, clientSecret: csec, refreshToken: rt } = validateGoogleOAuthInputs({
+          clientId: cfg.clientId,
+          clientSecret: cfg.clientSecret,
+          refreshToken: cfg.refreshToken,
+          requireSecret: false
+        });
+        const params = {
+          client_id: cid,
+          refresh_token: rt,
+          grant_type: "refresh_token"
+        };
+        if (csec) params.client_secret = csec;
+        const res = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams(params)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.access_token) {
+          throw new Error(formatGoogleOAuthError(res.status, data, "refresh_token"));
+        }
+        const nextExpires = Date.now() + Number(data.expires_in || 3600) * 1000;
+        await this.saveMailCloudConfig({
+          accessToken: data.access_token,
+          expiresAt: nextExpires,
+          connected: true
+        });
+        return data.access_token;
+      }
+      throw new Error("Cloud-Sitzung abgelaufen – bitte unter E-Mail-Konto verbinden erneuern (oder Client-Secret + Refresh-Token hinterlegen).");
+    },
+
+    async gmailCloudFetch(pathname, fetchOpts) {
+      let token = await this.ensureCloudMailAccessToken(false);
+      const run = async tk => {
+        const opts = Object.assign({}, fetchOpts || {});
+        opts.headers = Object.assign({ Authorization: "Bearer " + tk }, opts.headers || {});
+        return await fetch("https://gmail.googleapis.com/gmail/v1/users/me" + pathname, opts);
+      };
+      let res = await run(token);
+      if (res.status === 401) {
+        token = await this.ensureCloudMailAccessToken(true);
+        res = await run(token);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error((data.error && data.error.message) || "Gmail-Cloud-Fehler");
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    },
+
+    async loadCloudMailTickets(label) {
+      const cfg = await this.loadMailCloudConfig(false);
+      const lbl = label || "INBOX";
+      if (cfg && isImapCloudConfig(cfg)) {
+        return await this.cloudMailGatewayFetch(`/tickets?label=${encodeURIComponent(lbl)}`, {}, cfg);
+      }
+      const extraTrash = (lbl === "TRASH" || lbl === "SPAM") ? "&includeSpamTrash=true" : "";
+      const list = await this.gmailCloudFetch(`/messages?maxResults=25&labelIds=${encodeURIComponent(lbl)}${extraTrash}`);
+      const ids = Array.isArray(list.messages) ? list.messages.map(m => m.id).filter(Boolean) : [];
+      const tickets = [];
+      const chunkSize = 6;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const batch = ids.slice(i, i + chunkSize);
+        const metas = await Promise.all(
+          batch.map(id => this.gmailCloudFetch(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`).catch(() => null))
+        );
+        metas.forEach(full => {
+          if (!full || !full.id) return;
+          const headers = full.payload && full.payload.headers;
+          const from = extractGmailHeader(headers, "From");
+          const subject = extractGmailHeader(headers, "Subject");
+          const snippet = full.snippet || "";
+          const labels = Array.isArray(full.labelIds) ? full.labelIds : [];
+          tickets.push({
+            id: full.id,
+            threadId: full.threadId,
+            folderLabel: lbl,
+            from,
+            subject,
+            date: extractGmailHeader(headers, "Date"),
+            snippet,
+            unread: labels.includes("UNREAD"),
+            category: classifyMailMessage(from, subject, snippet, labels)
+          });
+        });
+      }
+      return { ok: true, email: (cfg && cfg.email) || "", tickets };
+    },
+
+    async loadCloudMailTicketDetail(id, label) {
+      const cfg = await this.loadMailCloudConfig(false);
+      if (cfg && isImapCloudConfig(cfg)) {
+        const lbl = label || "INBOX";
+        return await this.cloudMailGatewayFetch(`/ticket/${encodeURIComponent(id)}?label=${encodeURIComponent(lbl)}`, {}, cfg);
+      }
+      const full = await this.gmailCloudFetch(`/messages/${encodeURIComponent(id)}?format=full`);
+      const headers = full.payload && full.payload.headers;
+      let body = "";
+      let html = "";
+      const attachments = [];
+      const walk = part => {
+        if (!part) return;
+        if (part.mimeType === "text/plain" && part.body && part.body.data) body += decodeBase64UrlUtf8(part.body.data);
+        if (part.mimeType === "text/html" && part.body && part.body.data) html += decodeBase64UrlUtf8(part.body.data);
+        if (part.filename) {
+          attachments.push({
+            name: part.filename,
+            type: part.mimeType || "application/octet-stream",
+            size: Number((part.body && part.body.size) || 0),
+            attachmentId: String((part.body && part.body.attachmentId) || "")
+          });
+        }
+        (Array.isArray(part.parts) ? part.parts : []).forEach(walk);
+      };
+      walk(full.payload);
+      return {
+        ok: true,
+        ticket: {
+          id: full.id,
+          threadId: full.threadId,
+          from: extractGmailHeader(headers, "From"),
+          subject: extractGmailHeader(headers, "Subject"),
+          date: extractGmailHeader(headers, "Date"),
+          body: body || full.snippet || "",
+          html,
+          attachments
+        }
+      };
+    },
+
+    async fetchCloudMailAttachmentBlob(messageId, attachmentId, mimeType, label) {
+      const cfg = await this.loadMailCloudConfig(false);
+      if (cfg && isImapCloudConfig(cfg)) {
+        const lbl = label || "INBOX";
+        const res = await this.cloudMailGatewayFetch(
+          `/attachment/${encodeURIComponent(messageId)}/${encodeURIComponent(attachmentId)}?label=${encodeURIComponent(lbl)}`,
+          { rawResponse: true },
+          cfg
+        );
+        return await res.blob();
+      }
+      const data = await this.gmailCloudFetch(`/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
+      const bytes = decodeBase64UrlToUint8(data.data || "");
+      return new Blob([bytes], { type: mimeType || "application/octet-stream" });
+    },
+
+    async sendCloudMailMessage({ to, subject, body, threadId }) {
+      const cfg = await this.loadMailCloudConfig(false);
+      const toAddr = stripMimeBreaks(to);
+      if (!toAddr || !toAddr.includes("@")) throw new Error("Gültige Empfänger-Adresse fehlt.");
+      if (cfg && isImapCloudConfig(cfg)) {
+        return await this.cloudMailGatewayFetch("/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to: toAddr, subject, body, threadId })
+        }, cfg);
+      }
+      const bodyB64 = encodeBase64Utf8(String(body || ""), false);
+      const mime = [
+        `To: ${toAddr}`,
+        `Subject: ${encodeMimeSubjectB64(subject || "Kundenservice")}`,
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding: base64",
+        "",
+        bodyB64
+      ].join("\r\n");
+      const raw = encodeBase64Utf8(mime, true);
+      const payload = { raw };
+      if (threadId) payload.threadId = threadId;
+      const out = await this.gmailCloudFetch("/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      return { ok: true, id: out.id || "" };
+    },
+
+    async trashCloudMailTicket(id, label) {
+      const cfg = await this.loadMailCloudConfig(false);
+      if (cfg && isImapCloudConfig(cfg)) {
+        const lbl = label || "INBOX";
+        return await this.cloudMailGatewayFetch(`/trash/${encodeURIComponent(id)}?label=${encodeURIComponent(lbl)}`, { method: "POST" }, cfg);
+      }
+      await this.gmailCloudFetch(`/messages/${encodeURIComponent(id)}/trash`, { method: "POST" });
+      return { ok: true };
+    },
+
+    async emptyCloudMailTrash(fallbackIds) {
+      const cfg = await this.loadMailCloudConfig(false);
+      if (cfg && isImapCloudConfig(cfg)) {
+        return await this.cloudMailGatewayFetch("/trash/empty", { method: "POST" }, cfg);
+      }
+      let ids = [];
+      try {
+        const list = await this.gmailCloudFetch("/messages?maxResults=500&labelIds=TRASH&includeSpamTrash=true");
+        ids = Array.isArray(list.messages) ? list.messages.map(m => m.id).filter(Boolean) : [];
+      } catch (err) {
+        if (err && (err.status === 403 || /insufficient|scope|permission/i.test(String(err.message || err)))) {
+          throw new Error("Für das endgültige Leeren des Gmail-Papierkorbs wird die erweiterte Berechtigung (https://mail.google.com/) benötigt. Bitte dein Google-Konto einmal kurz neu verbinden – danach funktioniert „Papierkorb endgültig leeren“ dauerhaft.");
+        }
+      }
+      const mergedIds = Array.from(new Set([...ids, ...(Array.isArray(fallbackIds) ? fallbackIds.filter(Boolean) : [])]));
+      if (!mergedIds.length) return { ok: true, deletedCount: 0 };
+      try {
+        for (let i = 0; i < mergedIds.length; i += 1000) {
+          await this.gmailCloudFetch("/messages/batchDelete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: mergedIds.slice(i, i + 1000) })
+          });
+        }
+      } catch (err) {
+        const msg = String((err && err.message) || err || "");
+        if ((err && err.status === 403) || /insufficient|scope|permission/i.test(msg)) {
+          throw new Error("Für das endgültige Leeren des Gmail-Papierkorbs wird die erweiterte Berechtigung (https://mail.google.com/) benötigt. Bitte dein Google-Konto einmal kurz neu verbinden – danach funktioniert „Papierkorb endgültig leeren“ dauerhaft.");
+        }
+        throw err;
+      }
+      return { ok: true, deletedCount: mergedIds.length };
+    },
+
+    async getCustomerEmailCopyPreference(customerUid, ticketId) {
+      if (!init() || !customerUid || customerUid === "kundenservice") {
+        return { enabled: false, email: "", customerName: "" };
+      }
+      let userCopy = null;
+      let email = "";
+      let customerName = "";
+      try {
+        const uDoc = await db.collection("users").doc(String(customerUid)).get();
+        if (uDoc.exists) {
+          const d = uDoc.data() || {};
+          if (typeof d.kundenserviceEmailCopy === "boolean") userCopy = d.kundenserviceEmailCopy;
+          email = String(d.email || "").trim();
+          customerName = String(d.view_username || [d.firstName, d.lastName].filter(Boolean).join(" ") || "").trim();
+        }
+      } catch (_) {}
+
+      let tkCopy = null;
+      let tkEmail = "";
+      let tkName = "";
+      if (ticketId) {
+        try {
+          const tDoc = await db.collection("support_tickets").doc(String(ticketId)).get();
+          if (tDoc.exists) {
+            const td = tDoc.data() || {};
+            if (typeof td.emailCopyEnabled === "boolean") tkCopy = td.emailCopyEnabled;
+            tkEmail = String(td.customerEmail || "").trim();
+            tkName = String(td.customerName || "").trim();
+          }
+        } catch (_) {}
+      }
+
+      const finalEmail = email || tkEmail;
+      const enabledPref = userCopy !== null ? userCopy : !!tkCopy;
+      return {
+        enabled: !!(enabledPref && finalEmail && finalEmail.includes("@")),
+        email: finalEmail,
+        customerName: customerName || tkName || "Mitglied"
+      };
+    },
+
+    async dispatchEmailOutboxItem(item) {
+      if (!init() || !item || !item.id) return { ok: false, error: "Ungültiger Eintrag" };
+      if (item.status === "sent") return { ok: true, id: item.gmailMessageId || "" };
+      if (dispatchingOutboxIds.has(item.id)) return { ok: false, error: "Versand läuft bereits" };
+      dispatchingOutboxIds.add(item.id);
+      const ref = db.collection("email_outbox").doc(String(item.id));
+      const FV = global.firebase.firestore.FieldValue;
+      try {
+        if (typeof db.runTransaction === "function") {
+          const claimed = await db.runTransaction(async tx => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return true;
+            const d = snap.data() || {};
+            if (d.status !== "pending") return false;
+            tx.set(ref, { status: "processing", lastAttemptAt: Date.now() }, { merge: true });
+            return true;
+          }).catch(() => true);
+          if (!claimed) {
+            return { ok: true, skipped: true };
+          }
+        }
+        let sentResult = null;
+        let usedChannel = "";
+        let cloudErrMsg = "";
+
+        const cloudCfg = await this.loadMailCloudConfig(false);
+        if (cloudCfg && cloudCfg.connected) {
+          try {
+            sentResult = await this.sendCloudMailMessage({
+              to: item.toEmail,
+              subject: item.subject,
+              body: item.body
+            });
+            usedChannel = "cloud";
+          } catch (cloudErr) {
+            cloudErrMsg = String((cloudErr && cloudErr.message) || cloudErr || "");
+          }
+        }
+
+        if (!sentResult || !sentResult.ok) {
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+          try {
+            const res = await fetch(`${MAIL_SERVICE_URL}/api/mail/send`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: ctrl ? ctrl.signal : undefined,
+              body: JSON.stringify({
+                to: item.toEmail,
+                subject: item.subject,
+                body: item.body
+              })
+            });
+            if (tid) clearTimeout(tid);
+            const out = await res.json().catch(() => ({}));
+            if (res.ok && out.ok) {
+              sentResult = { ok: true, id: out.id || "" };
+              usedChannel = "local_backup";
+            } else {
+              throw new Error(out.error || cloudErrMsg || "Kein aktiver E-Mail-Versandweg verfügbar");
+            }
+          } catch (localErr) {
+            if (tid) clearTimeout(tid);
+            throw new Error(cloudErrMsg || String((localErr && localErr.message) || localErr || "Mail-Dienst nicht erreichbar"));
+          }
+        }
+
+        await ref.set({
+          status: "sent",
+          sentAt: Date.now(),
+          deliveryChannel: usedChannel,
+          gmailMessageId: String(sentResult.id || ""),
+          errorMessage: "",
+          attempts: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+
+        if (item.customerUid && item.customerUid !== "kundenservice") {
+          this.sendUserNotification(item.customerUid, {
+            type: "email_copy_sent",
+            senderUid: "kundenservice",
+            senderName: item.staffLabel || "Kundenservice",
+            title: "Nachricht auch per E-Mail gesendet",
+            message: (item.ticketNumber ? `Ticket #${item.ticketNumber}: ` : "") + `Kopie wurde an ${item.toEmail} verschickt.`,
+            source: "webtool",
+            extraData: {
+              chatId: String(item.chatId || ""),
+              ticketId: String(item.ticketId || ""),
+              ticketNumber: String(item.ticketNumber || ""),
+              toEmail: String(item.toEmail || "")
+            }
+          }).catch(() => {});
+        }
+        return { ok: true, id: sentResult.id || "", channel: usedChannel };
+      } catch (err) {
+        const errMsg = String((err && err.message) || err || "Versand fehlgeschlagen");
+        await ref.set({
+          status: "pending",
+          lastAttemptAt: Date.now(),
+          errorMessage: errMsg,
+          attempts: FV.increment(1)
+        }, { merge: true }).catch(() => {});
+        return { ok: false, error: errMsg };
+      } finally {
+        dispatchingOutboxIds.delete(item.id);
+      }
+    },
+
+    async enqueueAndSendChatEmailCopy(params) {
+      if (!init() || !params || !params.customerUid) return { enabled: false, queued: false, sent: false };
+      const pref = await this.getCustomerEmailCopyPreference(params.customerUid, params.ticketId);
+      if (!pref.enabled || !pref.email) return { enabled: false, queued: false, sent: false };
+
+      const nowMs = Number(params.timestamp || Date.now());
+      const staffLabel = params.staffLastName ? `Kundenservice (${params.staffLastName})` : (params.staffName || "Kundenservice");
+      const ticketTag = params.ticketNumber ? `Ticket #${params.ticketNumber}` : "Kundenservice-Chat";
+      const timeLabel = new Date(nowMs).toLocaleString("de-DE", {
+        timeZone: "Europe/Berlin",
+        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+      const lines = [
+        `Hallo ${pref.customerName},`,
+        "",
+        `du hast eine neue Nachricht vom ${staffLabel} (${ticketTag} · ${timeLabel} Uhr MEZ):`,
+        ""
+      ];
+      if (params.text && String(params.text).trim()) {
+        lines.push(String(params.text).trim());
+        lines.push("");
+      }
+      if (params.audioUrl) {
+        lines.push(`Sprachnachricht anhören: ${params.audioUrl}`);
+        lines.push("");
+      } else if (Array.isArray(params.mediaUrls) && params.mediaUrls.length) {
+        const label = params.mediaMime === "application/pdf" ? "PDF-Anhang" : "Medien-Anhang";
+        lines.push(`${label}: ${params.mediaUrls[0]}`);
+        lines.push("");
+      }
+      lines.push("—");
+      lines.push("Hinweis: Diese automatische E-Mail-Kopie hast du in der FitnessKind App im Kundenservice-Chat-Menü aktiviert.");
+
+      const outboxId = `eout_${nowMs}_${Math.floor(1000 + Math.random() * 9000)}`;
+      const item = {
+        id: outboxId,
+        customerUid: String(params.customerUid),
+        customerName: pref.customerName,
+        toEmail: pref.email,
+        chatId: String(params.chatId || ""),
+        ticketId: String(params.ticketId || ""),
+        ticketNumber: String(params.ticketNumber || ""),
+        staffLabel,
+        subject: `FitnessKind Kundenservice · ${ticketTag}`,
+        previewText: String(params.previewText || params.text || "").trim().slice(0, 140),
+        body: lines.join("\n"),
+        status: "pending",
+        createdAt: nowMs,
+        sentAt: 0,
+        lastAttemptAt: 0,
+        attempts: 0,
+        deliveryChannel: "",
+        gmailMessageId: "",
+        errorMessage: ""
+      };
+      await db.collection("email_outbox").doc(outboxId).set(item);
+      const dispRes = await this.dispatchEmailOutboxItem(item);
+      return {
+        enabled: true,
+        queued: true,
+        sent: !!(dispRes && dispRes.ok),
+        channel: (dispRes && dispRes.channel) || "",
+        toEmail: pref.email,
+        outboxId,
+        error: (dispRes && dispRes.error) || ""
+      };
+    },
+
+    subscribeEmailOutbox(onUpdate) {
+      if (!init()) return () => {};
+      const emitSnap = snap => {
+        const rows = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          rows.push(Object.assign({}, d, { id: doc.id }));
+        });
+        rows.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        if (typeof onUpdate === "function") onUpdate(rows);
+      };
+      let unsub = db.collection("email_outbox").orderBy("createdAt", "desc").limit(100)
+        .onSnapshot(emitSnap, () => {
+          unsub = db.collection("email_outbox").onSnapshot(emitSnap, () => {});
+        });
+      return () => { try { unsub(); } catch (_) {} };
+    },
+
+    async tryFlushPendingEmailOutbox() {
+      if (!init() || !cachedPendingOutboxDocs.length) return;
+      const cloudCfg = await this.loadMailCloudConfig(false);
+      let canSend = !!(cloudCfg && cloudCfg.connected);
+      if (!canSend) {
+        const localSt = await this.checkLocalMailServiceStatus();
+        canSend = !!(localSt && localSt.reachable && localSt.connected);
+      }
+      if (!canSend) return;
+      for (const item of cachedPendingOutboxDocs.slice()) {
+        if (item.status === "sent") continue;
+        await this.dispatchEmailOutboxItem(item);
+      }
+    },
+
+    startEmailOutboxAutoDispatcher() {
+      if (!init()) return;
+      this.stopEmailOutboxAutoDispatcher();
+      this.loadMailCloudConfig(true).catch(() => {});
+      unsubEmailOutboxDispatcher = db.collection("email_outbox")
+        .where("status", "==", "pending")
+        .onSnapshot(snap => {
+          const list = [];
+          snap.forEach(doc => list.push(Object.assign({}, doc.data() || {}, { id: doc.id })));
+          list.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+          cachedPendingOutboxDocs = list;
+          if (list.length) this.tryFlushPendingEmailOutbox().catch(() => {});
+        }, () => {});
+      emailOutboxRetryTimer = setInterval(() => {
+        if (cachedPendingOutboxDocs.length) this.tryFlushPendingEmailOutbox().catch(() => {});
+      }, 25000);
+    },
+
+    stopEmailOutboxAutoDispatcher() {
+      if (unsubEmailOutboxDispatcher) {
+        try { unsubEmailOutboxDispatcher(); } catch (_) {}
+        unsubEmailOutboxDispatcher = null;
+      }
+      if (emailOutboxRetryTimer) {
+        clearInterval(emailOutboxRetryTimer);
+        emailOutboxRetryTimer = null;
+      }
+      cachedPendingOutboxDocs = [];
+    },
+
+    subscribeEmailTicketMeta(onUpdate) {
+      const LS_KEY = "fk_webtool_email_ticket_meta_v1";
+      const readLocal = () => {
+        try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {}; } catch (_) { return {}; }
+      };
+      if (typeof onUpdate === "function") onUpdate(readLocal());
+      if (!init()) return () => {};
+      const unsub = db.collection("email_ticket_meta").onSnapshot(snap => {
+        const merged = readLocal();
+        snap.forEach(doc => {
+          merged[doc.id] = Object.assign({}, merged[doc.id] || {}, doc.data() || {}, { id: doc.id });
+        });
+        try { localStorage.setItem(LS_KEY, JSON.stringify(merged)); } catch (_) {}
+        if (typeof onUpdate === "function") onUpdate(merged);
+      }, () => {});
+      return () => { try { unsub(); } catch (_) {} };
+    },
+
+    async saveEmailTicketMeta(gmailId, updates) {
+      if (!gmailId) return;
+      const LS_KEY = "fk_webtool_email_ticket_meta_v1";
+      const payload = Object.assign({}, updates || {}, { updatedAt: Date.now() });
+      try {
+        const cur = JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {};
+        cur[String(gmailId)] = Object.assign({}, cur[String(gmailId)] || {}, payload);
+        localStorage.setItem(LS_KEY, JSON.stringify(cur));
+      } catch (_) {}
+      if (init()) {
+        await db.collection("email_ticket_meta").doc(String(gmailId)).set(payload, { merge: true });
+      }
     }
   };
 

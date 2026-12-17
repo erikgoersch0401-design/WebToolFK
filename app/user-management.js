@@ -408,8 +408,12 @@
     activeView: "uebersicht", // uebersicht | kunden | intern
     activeContainer: null,
     activeCtx: null,
+    pendingOpenTicketId: "",
     toastTimer: null,
     ticketCountdownTimer: null,
+    unsubEmailOutbox: null,
+    unsubEmailMeta: null,
+    emailAgeTimer: null,
     live: { status: "off", error: "", lastEventAt: 0 },
     migration: {
       running: false,
@@ -587,6 +591,9 @@
 
   function ensureCurrentAdminSeeded(ctx) {
     const cu = ctx && ctx.currentUser;
+    if (cu && (cu.uid || cu.id || cu.docId) && global.FKCloud && typeof global.FKCloud.setActiveAdminId === "function") {
+      try { global.FKCloud.setActiveAdminId(cu.uid || cu.id || cu.docId); } catch (_) {}
+    }
     if (!cu || state.internals.length > 0) return;
     if (cu.isWebToolAdmin || cu.isAdmin) {
       state.internals = [{
@@ -3268,19 +3275,6 @@
     el.style.display = w.total > 0 ? "inline-flex" : "none";
     el.style.background = w.red > 0 ? "#dc2626" : "#eab308";
   }
-  const EMAIL_PROVIDERS = {
-    "gmail.com": { name: "Gmail", oauth: "Google", imap: "imap.gmail.com", imapPort: 993, smtp: "smtp.gmail.com", smtpPort: 465, hint: "Gmail braucht ein App-Passwort: Google-Konto → Sicherheit → 2-Faktor-Anmeldung einschalten → App-Passwoerter → neues App-Passwort fuer FitnessKind erzeugen und hier einfuegen. Nicht dein normales Google-Passwort." },
-    "googlemail.com": { name: "Gmail", oauth: "Google", imap: "imap.gmail.com", imapPort: 993, smtp: "smtp.gmail.com", smtpPort: 465, hint: "Gmail braucht ein App-Passwort: Google-Konto → Sicherheit → 2-Faktor-Anmeldung einschalten → App-Passwoerter → neues App-Passwort fuer FitnessKind erzeugen und hier einfuegen." },
-    "gmx.de": { name: "GMX", imap: "imap.gmx.net", imapPort: 993, smtp: "mail.gmx.net", smtpPort: 465, hint: "Bei GMX zuerst IMAP freischalten: GMX Postfach → Einstellungen → POP3/IMAP Abruf → IMAP aktivieren. Dann hier mit E-Mail-Adresse und Passwort verbinden." },
-    "gmx.net": { name: "GMX", imap: "imap.gmx.net", imapPort: 993, smtp: "mail.gmx.net", smtpPort: 465, hint: "Bei GMX zuerst IMAP freischalten: GMX Postfach → Einstellungen → POP3/IMAP Abruf → IMAP aktivieren." },
-    "web.de": { name: "WEB.DE", imap: "imap.web.de", imapPort: 993, smtp: "smtp.web.de", smtpPort: 587, hint: "Bei WEB.DE zuerst IMAP freischalten: Postfach → Einstellungen → POP3/IMAP → IMAP aktivieren." },
-    "t-online.de": { name: "T-Online", imap: "secureimap.t-online.de", imapPort: 993, smtp: "securesmtp.t-online.de", smtpPort: 465, hint: "T-Online braucht ein eigenes E-Mail-Passwort aus dem Kundencenter, nicht das Login-Passwort: Kundencenter → E-Mail → Passwort fuer E-Mail-Programme setzen." },
-    "vodafone.de": { name: "Vodafone", imap: "imap.vodafonemail.de", imapPort: 993, smtp: "smtp.vodafonemail.de", smtpPort: 465, hint: "Mit Vodafone E-Mail-Adresse und zugehoerigem Passwort verbinden." },
-    "outlook.com": { name: "Outlook", oauth: "Microsoft", imap: "outlook.office365.com", imapPort: 993, smtp: "smtp.office365.com", smtpPort: 587, hint: "Outlook/Microsoft: Anmeldung ueber Microsoft, App-Passwort im Microsoft-Konto erzeugen, falls 2-Faktor aktiv ist." },
-    "hotmail.com": { name: "Outlook", oauth: "Microsoft", imap: "outlook.office365.com", imapPort: 993, smtp: "smtp.office365.com", smtpPort: 587, hint: "Outlook/Microsoft: App-Passwort im Microsoft-Konto erzeugen, falls 2-Faktor aktiv ist." },
-    "yahoo.de": { name: "Yahoo", imap: "imap.mail.yahoo.com", imapPort: 993, smtp: "smtp.mail.yahoo.com", smtpPort: 465, hint: "Yahoo braucht ein App-Passwort aus den Kontoeinstellungen." },
-    "icloud.com": { name: "iCloud", imap: "imap.mail.me.com", imapPort: 993, smtp: "smtp.mail.me.com", smtpPort: 587, hint: "iCloud braucht ein app-spezifisches Passwort: appleid.apple.com → Anmeldung und Sicherheit → App-spezifische Passwoerter." }
-  };
   function mailAge(dateStr) {
     const then = new Date(dateStr).getTime();
     if (!then) return { num: "–", unit: "" };
@@ -3298,562 +3292,1848 @@
     }
     return { num: "0", unit: "Minuten" };
   }
-  function renderEmailSetup(box) {
+  function renderEmailSetup(box, ctx) {
+    if (typeof state.unsubEmailOutbox === "function") { try { state.unsubEmailOutbox(); } catch (_) {} state.unsubEmailOutbox = null; }
+    if (typeof state.unsubEmailMeta === "function") { try { state.unsubEmailMeta(); } catch (_) {} state.unsubEmailMeta = null; }
+    if (state.emailAgeTimer) { clearInterval(state.emailAgeTimer); state.emailAgeTimer = null; }
+    if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
+    document.getElementById("umMailConnectWrap")?.remove();
+
+    const STATUS_META = {
+      offen: { label: "Offen", bg: "#dc2626", soft: "#fee2e2" },
+      bearbeitung: { label: "In Bearbeitung", bg: "#d97706", soft: "#fef3c7" },
+      beantwortet: { label: "Beantwortet", bg: "#2563eb", soft: "#dbeafe" },
+      erledigt: { label: "Erledigt", bg: "#16a34a", soft: "#dcfce7" }
+    };
+    const EMPTY_DETAIL_HTML = `<p style="opacity:.75;">E-Mail oder automatische Chat-Kopie links auswählen.</p>`;
+    const STAFF_ACTOR = (() => {
+      const cu = (ctx && ctx.currentUser) || {};
+      return [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim() || cu.view_username || cu.save_username || "Kundenservice";
+    })();
+    const eyeIconSvg = isMasked => isMasked
+      ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.35"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+    let activeSource = "cloud"; // "cloud" | "local"
+    let activeFolder = "kunde"; // "status:offen" | "status:bearbeitung" | "status:beantwortet" | "status:erledigt" | "outbox" | "kunde" | "newsletter" | "noreply" | "gewinnspiel" | "spam" | "alle" | "trash"
+    let activeFilterChip = "all"; // "all" | "unread" | "today" | "week"
+    let searchQuery = "";
+    let mailTickets = [];
+    let trashTickets = [];
+    let trashLoaded = false;
+    let outboxItems = [];
+    let emailMetaMap = {};
+    let selectedMailId = "";
+    let selectedOutboxId = "";
+    let cloudCfg = null;
+    let localStatus = { reachable: false, connected: false, hasConfig: false, clientId: "", email: "" };
+    let loadingBusy = false;
+
+    const effectiveStatusOf = tk => {
+      const m = emailMetaMap[tk.id];
+      const st = m && m.status ? String(m.status) : "offen";
+      return STATUS_META[st] ? st : "offen";
+    };
+
     box.innerHTML = `
-      <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;">
-        <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailLoadBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Tickets laden</button>
-        <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:16px;padding:12px 22px;">E-Mail-Konto verbinden</button>
-      </div>
-      <div id="umMailSearchWrap" style="display:none;margin-bottom:14px;">
-        <div style="display:flex;gap:10px;">
-          <select id="umMailSearchScope" style="font-size:16px;padding:12px;border:2px solid #dc2626;border-radius:14px;">
-            <option value="alle">In allen Ordnern suchen</option>
-            <option value="ordner">Nur im aktuellen Ordner</option>
-            <option value="kunde">Nur Kunden</option>
-            <option value="newsletter">Nur Newsletter</option>
-            <option value="noreply">Nur No-Reply</option>
-            <option value="gewinnspiel">Nur Gewinnspiel</option>
-            <option value="spam">Nur Spam</option>
-          </select>
-          <input type="search" id="umMailSearch" placeholder="In E-Mails suchen: Absender, Betreff oder Inhalt…" style="flex:1;font-size:18px;padding:14px 18px;border:2px solid #dc2626;border-radius:14px;box-sizing:border-box;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+        <div id="umMailToolbarBtns" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailLoadCloudBtn" style="font-size:14px;padding:9px 16px;">E-Mail-Tickets laden (Cloud)</button>
+          <button type="button" class="bs-chip-btn" id="umMailConnectOpenBtn" style="font-size:13px;padding:9px 14px;">E-Mail-Konto verbinden (Cloud)</button>
+          <button type="button" class="bs-chip-btn" id="umMailConnectLocalBtn" style="font-size:13px;padding:9px 14px;" title="Lokales Backup direkt einrichten oder Google-Anmeldung öffnen">E-Mail-Konto verbinden (Lokal)</button>
+          <button type="button" class="bs-chip-btn" id="umMailLoadLocalBtn" style="font-size:13px;padding:9px 14px;" title="Fallback über den lokalen Backup-Dienst">E-Mail-Tickets laden (Lokal)</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;">
+          <span id="umMailCloudPill" style="padding:5px 10px;border-radius:999px;background:#f3f4f6;color:#374151;font-weight:700;">Cloud-Mail: prüfe…</span>
+          <span id="umMailLocalPill" style="padding:5px 10px;border-radius:999px;background:#f3f4f6;color:#6b7280;font-weight:600;">Lokal-Backup: prüfe…</span>
         </div>
       </div>
-      <div id="umMailFilterBar" style="display:none;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-        <strong>Filter:</strong>
-        <select id="umMailAgeFilter" style="padding:10px;border-radius:10px;">
-          <option value="">Alter: alle</option>
-          <option value="1">Heute</option>
-          <option value="7">Letzte 7 Tage</option>
-          <option value="10">Aelter als 10 Tage</option>
-          <option value="30">Aelter als 30 Tage</option>
-          <option value="90">Aelter als 90 Tage</option>
-        </select>
-        <label>Von <input type="date" id="umMailDateFrom" style="padding:8px;border-radius:10px;"></label>
-        <label>Bis <input type="date" id="umMailDateTo" style="padding:8px;border-radius:10px;"></label>
-        <label><input type="checkbox" id="umMailOnlyUnread"> Nur ungelesene</label>
-        <button type="button" class="bs-chip-btn" id="umMailFilterReset">Filter zuruecksetzen</button>
+      <div id="umMailPromoteBanner" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-bottom:10px;border-radius:10px;background:#fefce8;border:1px solid #fde047;font-size:13px;">
+        <span style="color:#854d0e;"><strong>Lokale Verbindung aktiv:</strong> Jetzt einmalig in der Cloud speichern, damit E-Mails dauerhaft und geräteübergreifend auf jedem Computer geladen werden.</span>
+        <button type="button" id="umMailQuickPromoteBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 12px;font-size:12px;">In Cloud übernehmen</button>
       </div>
-      <div id="umMailTickets"></div>
-      <div id="umMailConnectWrap" style="display:none;">
-      <div style="position:relative;">
-        <button type="button" id="umMailConnectCloseBtn" style="position:absolute;top:0;right:0;font-size:20px;background:none;border:none;cursor:pointer;">✕</button>
-        <h3>E-Mail-Konto verbinden</h3>
-        <p style="opacity:.8;">E-Mail-Adresse eingeben, Anbieter wird automatisch erkannt. Server und Ports fuellt das System selbst aus.</p>
-        <label><strong>E-Mail-Adresse</strong></label>
-        <input type="email" id="umMailAddr" placeholder="z. B. studio@gmail.com" style="width:100%;">
-        <div id="umMailProvider" style="margin:10px 0;"></div>
-        <div>
-        <label><strong>Passwort / App-Passwort</strong></label>
-        <input type="password" id="umMailPw" placeholder="Passwort eingeben" style="width:100%;" autocomplete="new-password">
+      <div id="umMailGridWrap" style="display:grid;grid-template-columns:210px 1fr 1.25fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;height:clamp(360px, calc(100dvh - 360px), 740px);min-height:360px;">
+        <div style="border-right:1px solid #d1d5db;padding:12px;overflow-y:auto;min-height:0;overscroll-behavior:contain;">
+          <div style="font-weight:700;margin-bottom:4px;">E-Mail-Reiter</div>
+          <div class="um-ticket-divider"></div>
+          <div data-um-mail-cat="status:offen" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Offen</span><span data-um-mcat-count="status:offen" style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="status:bearbeitung" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>In Bearbeitung</span><span data-um-mcat-count="status:bearbeitung" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="status:beantwortet" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Beantwortet</span><span data-um-mcat-count="status:beantwortet" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="status:erledigt" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Erledigt</span><span data-um-mcat-count="status:erledigt" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="outbox" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Wiedervorlagen</span><span data-um-mcat-count="outbox" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div class="um-ticket-divider"></div>
+          <div data-um-mail-cat="kunde" style="padding:9px 10px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Kunden</span><span data-um-mcat-count="kunde" style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="newsletter" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Newsletter</span><span data-um-mcat-count="newsletter" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="noreply" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>No-Reply</span><span data-um-mcat-count="noreply" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="gewinnspiel" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Gewinnspiel</span><span data-um-mcat-count="gewinnspiel" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="spam" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Spam</span><span data-um-mcat-count="spam" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="alle" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Alle E-Mails</span><span data-um-mcat-count="alle" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-mail-cat="trash" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Papierkorb</span><span data-um-mcat-count="trash" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">–</span></div>
         </div>
-        <div id="umMailManual" style="display:none;margin-top:12px;">
-          <label><strong>Eingangsserver (IMAP)</strong></label>
-          <input type="text" id="umMailImap" placeholder="imap.beispiel.de" style="width:100%;">
-          <label style="display:block;margin-top:8px;"><strong>Ausgangsserver (SMTP)</strong></label>
-          <input type="text" id="umMailSmtp" placeholder="smtp.beispiel.de" style="width:100%;">
+        <div style="border-right:1px solid #d1d5db;display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden;">
+          <div style="padding:8px 10px;border-bottom:1px solid #e5e7eb;display:flex;flex-direction:column;gap:6px;">
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="text" id="umMailSearch" placeholder="Absender, Betreff, Ticket-Nr. oder Inhalt…" style="width:100%;padding:7px 28px 7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;box-sizing:border-box;">
+              <button type="button" id="umMailSearchClear" title="Suche leeren" style="display:none;position:absolute;right:6px;background:none;border:none;font-size:14px;cursor:pointer;color:#6b7280;padding:2px 4px;">✕</button>
+            </div>
+            <div id="umMailFilterChips" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+              <button type="button" class="bs-chip-btn is-active" data-um-mail-chip="all" style="padding:3px 9px;font-size:11px;">Alle</button>
+              <button type="button" class="bs-chip-btn" data-um-mail-chip="unread" style="padding:3px 9px;font-size:11px;">Ungelesen</button>
+              <button type="button" class="bs-chip-btn" data-um-mail-chip="today" style="padding:3px 9px;font-size:11px;">Heute</button>
+              <button type="button" class="bs-chip-btn" data-um-mail-chip="week" style="padding:3px 9px;font-size:11px;">7 Tage</button>
+            </div>
+            <div id="umMailFilterStatus" style="display:none;font-size:11px;color:#4b5563;justify-content:space-between;align-items:center;gap:6px;"></div>
+          </div>
+          <div id="umMailList" style="flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;">
+            <p style="padding:14px;opacity:.75;">Initialisiere E-Mail-Verbindung…</p>
+          </div>
         </div>
-        <div style="display:flex;gap:8px;margin-top:14px;">
-          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailTestBtn">Verbindung testen und verbinden</button>
-          <span id="umMailMsg" style="align-self:center;"></span>
+        <div id="umMailDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;height:100%;max-height:100%;min-height:0;">
+          ${EMPTY_DETAIL_HTML}
         </div>
-        <p style="opacity:.7;font-size:13px;margin-top:12px;">Das Passwort wird sicher gespeichert und nie im Klartext angezeigt. Nur Admins kommen an die Einrichtung.</p>
       </div>
+
+      <div id="umMailConnectWrap" class="um-mail-modal-scrim" style="display:none;">
+        <div id="umMailModalStage" class="um-mail-modal-stage">
+          <div id="umMailConnectModal" class="um-mail-modal">
+            <div class="um-mail-modal-head">
+              <div>
+                <h3 id="umMailConnectTitle">Verbinden Sie einen E-Mail-Anbieter</h3>
+                <p class="um-mail-modal-sub">
+                  Wähle direkt einen der Top 6 Anbieter oder durchsuche alle 100 bekannten E-Mail-Dienste. Nach Auswahl wird die Domain-Endung automatisch eingefügt und alles dauerhaft für Cloud &amp; Backup eingerichtet.
+                </p>
+              </div>
+              <button type="button" id="umMailConnectCloseBtn" class="um-mail-modal-close" aria-label="Schließen">✕</button>
+            </div>
+            <div id="umMailConnectBody" class="um-mail-modal-body">
+
+            <div class="um-mail-step-card">
+              <div class="um-mail-step-title">
+                <span class="um-mail-step-badge">1</span>
+                <span>Bekannten E-Mail-Anbieter auswählen (Top 6 &amp; Suche in Top 100)</span>
+              </div>
+              <div id="umMailTop6Grid" class="um-mail-provider-grid"></div>
+              <div class="um-mail-search-row">
+                <input type="search" id="umMailProviderSearch" class="um-mail-input" placeholder="Anbieter suchen (z. B. T-Online, Proton, Strato, IONOS, Freenet, Posteo, Vodafone…)" autocomplete="off" style="flex:1;min-width:140px;">
+                <button type="button" id="umMailCustomProviderBtn" class="bs-chip-btn" style="padding:9px 12px;white-space:nowrap;">Eigene Domain / Manuell</button>
+              </div>
+              <div id="umMailProviderResults" class="um-mail-search-results"></div>
+              <div id="umMailPickedExtra" class="um-mail-picked-extra" style="display:none;"></div>
+            </div>
+
+            <div class="um-mail-step-card">
+              <div class="um-mail-step-title">
+                <span class="um-mail-step-badge">2</span>
+                <span>E-Mail-Adresse &amp; Zugangsdaten <span style="font-size:12px;font-weight:500;opacity:.75;">(Pflichtfelder *, Sichtschutz per Auge, i Hilfe)</span></span>
+              </div>
+
+              <label class="um-mail-field-lbl" for="umMailAddr">E-Mail-Adresse<span class="um-mail-req">*</span></label>
+              <div class="um-mail-field-row">
+                <div class="um-mail-pw-wrap">
+                  <input type="text" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="email" id="umMailAddr" data-orig-type="text" class="um-mail-input" placeholder="name@anbieter.de">
+                  <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailAddr" aria-pressed="true" title="Ein-/Ausblenden (Sichtschutz)" aria-label="E-Mail-Adresse ein- oder ausblenden">${eyeIconSvg(false)}</button>
+                </div>
+                <button type="button" class="um-mail-info-btn" data-um-help-field="addr" title="Wo finde ich das? Hilfe öffnen" aria-label="Hilfe zur E-Mail-Adresse öffnen">i</button>
+              </div>
+              <div id="umMailDomainChips" class="um-mail-domain-chips"></div>
+              <div id="umMailProvider" style="margin-top:10px;"></div>
+
+              <div id="umMailGoogleOAuthBox" style="display:none;margin-top:10px;">
+                <div class="um-mail-field-lbl" style="margin-top:0;">Google / Gmail Cloud-Anbindung</div>
+                <label class="um-mail-field-lbl" for="umMailClientId">Google Client-ID<span class="um-mail-req">*</span></label>
+                <div class="um-mail-field-row">
+                  <div class="um-mail-pw-wrap">
+                    <input type="password" id="umMailClientId" data-orig-type="text" autocomplete="off" class="um-mail-input" placeholder="xxxx.apps.googleusercontent.com">
+                    <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailClientId" aria-pressed="false" title="Anzeigen / Verbergen (Sichtschutz)" aria-label="Google Client-ID anzeigen oder verbergen">${eyeIconSvg(true)}</button>
+                  </div>
+                  <button type="button" class="um-mail-info-btn" data-um-help-field="clientId" title="Wo finde ich die Google Client-ID?" aria-label="Hilfe zur Google Client-ID öffnen">i</button>
+                </div>
+                <label class="um-mail-field-lbl" for="umMailClientSecret">Google Client-Secret<span class="um-mail-req">*</span> <span style="opacity:.7;font-weight:500;">(für dauerhafte Cloud-Erneuerung)</span></label>
+                <div class="um-mail-field-row">
+                  <div class="um-mail-pw-wrap">
+                    <input type="password" id="umMailClientSecret" data-orig-type="text" class="um-mail-input" placeholder="GOCSPX-..." autocomplete="new-password">
+                    <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailClientSecret" aria-pressed="false" title="Anzeigen / Verbergen (Sichtschutz)" aria-label="Client-Secret anzeigen oder verbergen">${eyeIconSvg(true)}</button>
+                  </div>
+                  <button type="button" class="um-mail-info-btn" data-um-help-field="clientSecret" title="Wo finde ich das Client-Secret?" aria-label="Hilfe zum Google Client-Secret öffnen">i</button>
+                </div>
+                <label class="um-mail-field-lbl" for="umMailRefreshToken">Refresh-Token <span style="opacity:.7;font-weight:500;">(optional, wird sonst per Google-Login geholt)</span></label>
+                <div class="um-mail-field-row">
+                  <div class="um-mail-pw-wrap">
+                    <input type="password" id="umMailRefreshToken" data-orig-type="text" class="um-mail-input" placeholder="Optional: 1//0..." autocomplete="new-password">
+                    <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailRefreshToken" aria-pressed="false" title="Anzeigen / Verbergen (Sichtschutz)" aria-label="Refresh-Token anzeigen oder verbergen">${eyeIconSvg(true)}</button>
+                  </div>
+                  <button type="button" class="um-mail-info-btn" data-um-help-field="refreshToken" title="Wann brauche ich den Refresh-Token?" aria-label="Hilfe zum Refresh-Token öffnen">i</button>
+                </div>
+              </div>
+
+              <div id="umMailPasswordWrap" style="margin-top:8px;">
+                <label class="um-mail-field-lbl" for="umMailPw">Passwort / App-Passwort<span class="um-mail-req">*</span></label>
+                <div class="um-mail-field-row">
+                  <div class="um-mail-pw-wrap">
+                    <input type="password" id="umMailPw" data-orig-type="text" class="um-mail-input" placeholder="Passwort oder App-Passwort eingeben" autocomplete="new-password">
+                    <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailPw" aria-pressed="false" title="Anzeigen / Verbergen (Sichtschutz)" aria-label="Passwort anzeigen oder verbergen">${eyeIconSvg(true)}</button>
+                  </div>
+                  <button type="button" class="um-mail-info-btn" data-um-help-field="password" title="Wo erstelle ich ein App-Passwort?" aria-label="Hilfe zum Passwort / App-Passwort öffnen">i</button>
+                </div>
+              </div>
+
+              <div id="umMailManual" style="display:none;margin-top:10px;">
+                <div class="um-mail-server-grid">
+                  <div>
+                    <label class="um-mail-field-lbl" for="umMailImap">Eingangsserver (IMAP)<span class="um-mail-req">*</span></label>
+                    <div class="um-mail-field-row">
+                      <div class="um-mail-pw-wrap">
+                        <input type="text" id="umMailImap" data-orig-type="text" class="um-mail-input" placeholder="imap.beispiel.de">
+                        <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailImap" aria-pressed="true" title="Verbergen / Anzeigen (Sichtschutz)" aria-label="IMAP-Server verbergen oder anzeigen">${eyeIconSvg(false)}</button>
+                      </div>
+                      <button type="button" class="um-mail-info-btn" data-um-help-field="imap" title="Wo finde ich den IMAP-Server?" aria-label="Hilfe zum IMAP-Server öffnen">i</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="um-mail-field-lbl" for="umMailImapPort">IMAP-Port<span class="um-mail-req">*</span></label>
+                    <div class="um-mail-field-row">
+                      <div class="um-mail-pw-wrap">
+                        <input type="text" inputmode="numeric" id="umMailImapPort" data-orig-type="text" class="um-mail-input" placeholder="993" value="993">
+                        <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailImapPort" aria-pressed="true" title="Verbergen / Anzeigen (Sichtschutz)" aria-label="IMAP-Port verbergen oder anzeigen">${eyeIconSvg(false)}</button>
+                      </div>
+                      <button type="button" class="um-mail-info-btn" data-um-help-field="imapPort" title="Welcher IMAP-Port gilt?" aria-label="Hilfe zum IMAP-Port öffnen">i</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="um-mail-server-grid">
+                  <div>
+                    <label class="um-mail-field-lbl" for="umMailSmtp">Ausgangsserver (SMTP)<span class="um-mail-req">*</span></label>
+                    <div class="um-mail-field-row">
+                      <div class="um-mail-pw-wrap">
+                        <input type="text" id="umMailSmtp" data-orig-type="text" class="um-mail-input" placeholder="smtp.beispiel.de">
+                        <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailSmtp" aria-pressed="true" title="Verbergen / Anzeigen (Sichtschutz)" aria-label="SMTP-Server verbergen oder anzeigen">${eyeIconSvg(false)}</button>
+                      </div>
+                      <button type="button" class="um-mail-info-btn" data-um-help-field="smtp" title="Wo finde ich den SMTP-Server?" aria-label="Hilfe zum SMTP-Server öffnen">i</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="um-mail-field-lbl" for="umMailSmtpPort">SMTP-Port<span class="um-mail-req">*</span></label>
+                    <div class="um-mail-field-row">
+                      <div class="um-mail-pw-wrap">
+                        <input type="text" inputmode="numeric" id="umMailSmtpPort" data-orig-type="text" class="um-mail-input" placeholder="465" value="465">
+                        <button type="button" class="um-mail-pw-eye" data-toggle-pw="umMailSmtpPort" aria-pressed="true" title="Verbergen / Anzeigen (Sichtschutz)" aria-label="SMTP-Port verbergen oder anzeigen">${eyeIconSvg(false)}</button>
+                      </div>
+                      <button type="button" class="um-mail-info-btn" data-um-help-field="smtpPort" title="Welcher SMTP-Port gilt?" aria-label="Hilfe zum SMTP-Port öffnen">i</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="um-mail-step-card" style="margin-bottom:4px;">
+              <div class="um-mail-step-title">
+                <span class="um-mail-step-badge">3</span>
+                <span>Speichern &amp; verbinden</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailCloudConnectBtn">In Cloud speichern &amp; verbinden</button>
+                <button type="button" class="bs-chip-btn" id="umMailSyncLocalToCloudBtn" style="display:none;padding:9px 12px;font-weight:700;">Aus lokalem Dienst in Cloud übernehmen</button>
+                <button type="button" class="bs-chip-btn" id="umMailTestBtn" style="padding:9px 12px;">Lokal verbinden (Backup)</button>
+                <button type="button" class="bs-chip-btn" id="umMailErrorCodesBtn" data-um-help-field="errorCodes" style="padding:9px 12px;">Fehlercodes (400 / 401 / 403 / IMAP)</button>
+                <button type="button" class="bs-chip-btn" id="umMailCloudDisconnectBtn" style="display:none;padding:9px 12px;color:#dc2626;border-color:#fca5a5;">Cloud trennen</button>
+              </div>
+              <div id="umMailMsg" class="um-mail-msg" role="status" aria-live="polite"></div>
+              <p class="um-mail-modal-sub" style="font-size:12px;margin-top:8px;">
+                Anbieter, Domain-Einstellungen und Cloud-Verknüpfung werden strukturiert in der Datenbank gespeichert und stehen geräteübergreifend zur Verfügung.
+              </p>
+            </div>
+            </div>
+          </div>
+
+          <aside id="umMailHelpPanel" class="um-mail-help-panel" style="display:none;" aria-label="Hilfe-Liste zum Eingabefeld">
+            <div class="um-mail-help-head">
+              <div style="min-width:0;flex:1;">
+                <div id="umMailHelpEyebrow" class="um-mail-help-eyebrow">Wo finde ich das?</div>
+                <h4 id="umMailHelpTitle">Anbieter-Hilfe</h4>
+                <p id="umMailHelpSub" class="um-mail-help-sub"></p>
+              </div>
+              <button type="button" id="umMailHelpCloseBtn" class="um-mail-modal-close" aria-label="Hilfe schließen">✕</button>
+            </div>
+            <div id="umMailHelpBody" class="um-mail-help-body"></div>
+          </aside>
+        </div>
       </div>`;
+
+    // Modal in #homeMainStage einhängen, damit es beim Scrollen von #contentArea strikt zwischen den roten Trennlinien bleibt
+    const modalHost = document.getElementById("homeMainStage") || document.body;
+    const mailModalWrap = box.querySelector("#umMailConnectWrap");
+    if (mailModalWrap && modalHost && mailModalWrap.parentElement !== modalHost) {
+      modalHost.appendChild(mailModalWrap);
+    }
+
+    const refreshStatusUi = () => {
+      const cPill = document.getElementById("umMailCloudPill");
+      const lPill = document.getElementById("umMailLocalPill");
+      const promote = document.getElementById("umMailPromoteBanner");
+      const modalPromote = document.getElementById("umMailSyncLocalToCloudBtn");
+      const discBtn = document.getElementById("umMailCloudDisconnectBtn");
+      if (cPill) {
+        if (cloudCfg && cloudCfg.connected) {
+          const provTag = cloudCfg.providerName ? ` · ${cloudCfg.providerName}` : "";
+          cPill.textContent = `● Cloud-Mail${provTag}: Verbunden${cloudCfg.email ? " (" + cloudCfg.email + ")" : ""}`;
+          cPill.style.background = "#dcfce7";
+          cPill.style.color = "#166534";
+        } else {
+          cPill.textContent = "○ Cloud-Mail: Nicht verknüpft";
+          cPill.style.background = "#fef3c7";
+          cPill.style.color = "#92400e";
+        }
+      }
+      if (lPill) {
+        if (localStatus.reachable && localStatus.connected) {
+          lPill.textContent = "Lokales Backup: Verbunden";
+          lPill.style.background = "#e0f2fe";
+          lPill.style.color = "#075985";
+        } else if (localStatus.reachable) {
+          lPill.textContent = "Lokales Backup: Bereit";
+          lPill.style.background = "#f3f4f6";
+          lPill.style.color = "#374151";
+        } else {
+          lPill.textContent = "Lokales Backup: Offline";
+          lPill.style.background = "#f3f4f6";
+          lPill.style.color = "#6b7280";
+        }
+      }
+      const canPromote = !!(localStatus.reachable && localStatus.connected && (!cloudCfg || !cloudCfg.connected));
+      if (promote) promote.style.display = canPromote ? "flex" : "none";
+      if (modalPromote) modalPromote.style.display = (localStatus.reachable && localStatus.connected) ? "inline-flex" : "none";
+      if (discBtn) discBtn.style.display = (cloudCfg && cloudCfg.connected) ? "inline-flex" : "none";
+    };
+
+    const updateMailCounts = () => {
+      const counts = {
+        "status:offen": 0, "status:bearbeitung": 0, "status:beantwortet": 0, "status:erledigt": 0,
+        outbox: outboxItems.length,
+        kunde: 0, newsletter: 0, noreply: 0, gewinnspiel: 0, spam: 0,
+        alle: mailTickets.length
+      };
+      mailTickets.forEach(tk => {
+        const cat = tk.category || "kunde";
+        counts[cat] = (counts[cat] || 0) + 1;
+        const stKey = "status:" + effectiveStatusOf(tk);
+        counts[stKey] = (counts[stKey] || 0) + 1;
+      });
+      const pendingOutboxCount = outboxItems.filter(x => x.status !== "sent").length;
+      box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
+        const cat = el.getAttribute("data-um-mail-cat");
+        const active = cat === activeFolder;
+        el.style.background = active ? "#fee2e2" : "transparent";
+        el.style.fontWeight = active ? "700" : "400";
+        const badge = el.querySelector("[data-um-mcat-count]");
+        if (badge) {
+          if (cat === "trash") {
+            badge.textContent = trashLoaded ? String(trashTickets.length) : "–";
+          } else {
+            badge.textContent = String(counts[cat] || 0);
+          }
+          const highlightRed = active || (cat === "status:offen" && counts["status:offen"] > 0) || (cat === "outbox" && pendingOutboxCount > 0);
+          badge.style.background = highlightRed ? "#dc2626" : "#e5e7eb";
+          badge.style.color = highlightRed ? "#fff" : "#111";
+        }
+      });
+    };
+
+    const updateChipUi = visibleCount => {
+      const clr = document.getElementById("umMailSearchClear");
+      if (clr) clr.style.display = searchQuery.length > 0 ? "block" : "none";
+      const isDark = document.body.classList.contains("dark-mode");
+      box.querySelectorAll("[data-um-mail-chip]").forEach(btn => {
+        const k = btn.getAttribute("data-um-mail-chip");
+        const act = k === activeFilterChip;
+        btn.classList.toggle("is-active", act);
+        btn.style.borderColor = act ? "#dc2626" : "";
+        btn.style.background = act ? (isDark ? "rgba(220,38,38,0.22)" : "#fee2e2") : "";
+        btn.style.color = act ? (isDark ? "#fca5a5" : "#991b1b") : "";
+        btn.style.fontWeight = act ? "700" : "600";
+      });
+      const statusEl = document.getElementById("umMailFilterStatus");
+      if (!statusEl) return;
+      const hasFilter = !!searchQuery.trim() || activeFilterChip !== "all";
+      if (!hasFilter) { statusEl.style.display = "none"; return; }
+      statusEl.style.display = "flex";
+      statusEl.innerHTML = `<span>${visibleCount} Treffer (${activeSource === "cloud" ? "Cloud" : "Lokal-Backup"})</span><button type="button" id="umMailResetFilters" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:11px;font-weight:700;padding:0;">Filter zurücksetzen</button>`;
+      document.getElementById("umMailResetFilters")?.addEventListener("click", () => {
+        searchQuery = "";
+        activeFilterChip = "all";
+        const inp = document.getElementById("umMailSearch");
+        if (inp) inp.value = "";
+        renderActiveList();
+      });
+    };
+
+    const closeDetailPane = () => {
+      selectedMailId = "";
+      selectedOutboxId = "";
+      const detail = document.getElementById("umMailDetail");
+      if (detail) detail.innerHTML = EMPTY_DETAIL_HTML;
+    };
+
+    const renderOutboxDetail = item => {
+      if (!item) return;
+      selectedOutboxId = item.id;
+      selectedMailId = "";
+      const detail = document.getElementById("umMailDetail");
+      if (!detail) return;
+      const isSent = item.status === "sent";
+      const pillBg = isSent ? "#16a34a" : (item.errorMessage ? "#dc2626" : "#d97706");
+      const pillLabel = isSent ? "Gesendet" : (item.errorMessage ? "Warteschlange (Fehler)" : "In Warteschlange");
+      const chLabel = item.deliveryChannel === "cloud" ? "Cloud-Mail (Direkt)" : (item.deliveryChannel === "local_backup" ? "Lokales Backup" : "Ausstehend");
+      detail.innerHTML = `
+        <div style="flex:0 0 auto;border-bottom:1px solid #e5e7eb;padding-bottom:10px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 style="margin:0;">${esc(item.customerName || "Kunde")}</h3>
+                ${item.ticketNumber ? `<span style="background:#111827;color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">#${esc(item.ticketNumber)}</span>` : ""}
+                <span style="background:${pillBg};color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${esc(pillLabel)}</span>
+              </div>
+              <div style="font-size:12px;opacity:.78;margin-top:4px;">An: <strong>${esc(item.toEmail || "—")}</strong> · Gesendet von: ${esc(item.staffLabel || "Kundenservice")} · Weg: ${esc(chLabel)}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${item.ticketId ? `<button type="button" id="umOutboxJumpChatBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:7px 12px;font-size:12.5px;">Im Chat-Management öffnen</button>` : ""}
+              ${!isSent ? `<button type="button" id="umOutboxRetryBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;">Jetzt senden</button>` : ""}
+            </div>
+          </div>
+          ${item.errorMessage ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;">Letzter Hinweis: ${esc(item.errorMessage)}</div>` : ""}
+        </div>
+        <div style="flex:1 1 auto;min-height:0;overflow-y:auto;">
+          <div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:6px;">Betreff: ${esc(item.subject || "")}</div>
+          <pre style="white-space:pre-wrap;font-family:inherit;background:rgba(243,244,246,.6);padding:14px;border-radius:10px;border:1px solid #e5e7eb;margin:0;line-height:1.5;">${esc(item.body || "")}</pre>
+        </div>`;
+      document.getElementById("umOutboxJumpChatBtn")?.addEventListener("click", () => {
+        state.pendingOpenTicketId = item.ticketId || item.chatId || "";
+        if (ctx && typeof ctx.onNavigate === "function") ctx.onNavigate("nutzer-chat");
+      });
+      document.getElementById("umOutboxRetryBtn")?.addEventListener("click", async e => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = "Sende…";
+        const res = await global.FKCloud.dispatchEmailOutboxItem(item);
+        b.disabled = false;
+        b.textContent = "Jetzt senden";
+        if (res && res.ok) showToast(`✓ E-Mail-Kopie an ${item.toEmail} gesendet.`);
+        else showToast((res && res.error) || "Versand fehlgeschlagen.", true);
+      });
+    };
+
+    const openMailDetail = async tk => {
+      if (!tk) return;
+      selectedMailId = tk.id;
+      selectedOutboxId = "";
+      renderActiveList();
+      const detail = document.getElementById("umMailDetail");
+      if (!detail) return;
+      detail.innerHTML = `<p style="opacity:.75;">Lade E-Mail (${activeSource === "cloud" ? "Cloud" : "Lokal-Backup"})…</p>`;
+      try {
+        let fullTicket = null;
+        const folderLabel = tk.folderLabel || (activeFolder === "trash" ? "TRASH" : "INBOX");
+        if (activeSource === "cloud") {
+          const d2 = await global.FKCloud.loadCloudMailTicketDetail(tk.id, folderLabel);
+          fullTicket = d2 && d2.ticket;
+        } else {
+          const res2 = await fetch(`http://localhost:8765/api/mail/ticket/${encodeURIComponent(tk.id)}`);
+          const d2 = await res2.json();
+          if (!d2.ok) throw new Error(d2.error || "Fehler");
+          fullTicket = d2.ticket;
+        }
+        if (!fullTicket) throw new Error("E-Mail nicht gefunden");
+        const stKey = effectiveStatusOf(tk);
+        const stInfo = STATUS_META[stKey];
+
+        detail.innerHTML = `
+          <div style="flex:0 0 auto;border-bottom:1px solid #e5e7eb;padding-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h3 style="margin:0;">${esc(fullTicket.subject || "(kein Betreff)")}</h3>
+                  <span style="background:${stInfo.bg};color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${esc(stInfo.label)}</span>
+                </div>
+                <div style="opacity:.75;font-size:12.5px;margin-top:4px;">Von: ${esc(fullTicket.from)} · ${esc(new Date(fullTicket.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr · <span data-um-mail-counter="${esc(fullTicket.date)}"></span></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <select id="umMailStatusSelect" class="um-select" style="height:auto;padding:5px 8px;border-radius:8px;font-size:12px;">
+                  <option value="offen" ${stKey === "offen" ? "selected" : ""}>Offen</option>
+                  <option value="bearbeitung" ${stKey === "bearbeitung" ? "selected" : ""}>In Bearbeitung</option>
+                  <option value="beantwortet" ${stKey === "beantwortet" ? "selected" : ""}>Beantwortet</option>
+                  <option value="erledigt" ${stKey === "erledigt" ? "selected" : ""}>Erledigt</option>
+                </select>
+                <button type="button" id="umMailBodyBtn" class="bs-chip-btn" style="padding:5px 10px;font-size:12px;border-color:#dc2626;background:#fee2e2;color:#991b1b;font-weight:700;">Inhalt</button>
+                <button type="button" id="umMailAttachBtn" class="bs-chip-btn" style="padding:5px 10px;font-size:12px;">Anhänge (${(fullTicket.attachments || []).length})</button>
+              </div>
+            </div>
+          </div>
+          <div id="umMailBodyWrap" style="margin-top:10px;flex:1 1 auto;overflow-y:auto;min-height:120px;"></div>
+          <div style="flex:0 0 auto;border-top:1px solid #e5e7eb;padding-top:10px;margin-top:8px;">
+            <label><strong>Antworten per E-Mail (${activeSource === "cloud" ? "Cloud" : "Lokal-Backup"})</strong></label>
+            <textarea id="umMailReplyBody" rows="3" style="width:100%;margin-top:4px;"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailReplyBtn">Antwort senden</button>
+              <span id="umMailReplyMsg" style="font-size:13px;"></span>
+            </div>
+          </div>`;
+
+        document.getElementById("umMailStatusSelect")?.addEventListener("change", async e => {
+          const nextSt = e.target.value;
+          emailMetaMap[tk.id] = Object.assign({}, emailMetaMap[tk.id] || {}, { status: nextSt });
+          updateMailCounts();
+          renderActiveList();
+          if (global.FKCloud && global.FKCloud.saveEmailTicketMeta) {
+            await global.FKCloud.saveEmailTicketMeta(tk.id, { status: nextSt }).catch(() => {});
+          }
+          openMailDetail(tk);
+        });
+
+        let showingAttachments = false;
+        const renderBody = () => {
+          const wrap = document.getElementById("umMailBodyWrap");
+          if (!wrap) return;
+          wrap.innerHTML = "";
+          if (fullTicket.html) {
+            const frame = document.createElement("iframe");
+            frame.style.cssText = "width:100%;min-height:360px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;";
+            frame.setAttribute("sandbox", "allow-popups allow-same-origin");
+            wrap.appendChild(frame);
+            const doc = frame.contentDocument;
+            doc.open(); doc.write(fullTicket.html); doc.close();
+            doc.querySelectorAll("a[href]").forEach(a => {
+              a.addEventListener("click", ev => {
+                ev.preventDefault();
+                const href = a.getAttribute("href");
+                if (window.confirm(`Du wirst jetzt auf eine Webseite weitergeleitet:\n${href}\n\nWillst du das wirklich?`)) {
+                  window.open(href, "_blank", "noopener");
+                }
+              });
+            });
+          } else {
+            wrap.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;margin:0;">${esc(fullTicket.body)}</pre>`;
+          }
+        };
+        renderBody();
+
+        const setBodyButtons = attachActive => {
+          const bBtn = document.getElementById("umMailBodyBtn");
+          const aBtn = document.getElementById("umMailAttachBtn");
+          [bBtn, aBtn].forEach((b, idx) => {
+            if (!b) return;
+            const on = (idx === 1) === !!attachActive;
+            b.style.borderColor = on ? "#dc2626" : "#d1d5db";
+            b.style.background = on ? "#fee2e2" : "#fff";
+            b.style.color = on ? "#991b1b" : "#374151";
+            b.style.fontWeight = on ? "700" : "600";
+          });
+        };
+        document.getElementById("umMailBodyBtn")?.addEventListener("click", () => {
+          showingAttachments = false;
+          setBodyButtons(false);
+          renderBody();
+        });
+        document.getElementById("umMailAttachBtn")?.addEventListener("click", () => {
+          showingAttachments = !showingAttachments;
+          setBodyButtons(showingAttachments);
+          const wrap = document.getElementById("umMailBodyWrap");
+          if (!showingAttachments) { renderBody(); return; }
+          const list = fullTicket.attachments || [];
+          wrap.innerHTML = list.length ? list.map(a => `<div data-um-attach="${esc(a.attachmentId)}" data-um-attach-name="${esc(a.name)}" data-um-attach-type="${esc(a.type)}" style="display:flex;justify-content:space-between;padding:12px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:8px;cursor:pointer;">
+            <span><strong>${esc(a.name)}</strong></span>
+            <span style="opacity:.75;">${esc(a.type)} · ${Math.max(1, Math.round(a.size / 1024))} KB · öffnen</span></div>`).join("")
+            : `<p style="opacity:.75;">Keine Anhänge in dieser E-Mail.</p>`;
+          wrap.querySelectorAll("[data-um-attach]").forEach(item => {
+            item.addEventListener("click", async () => {
+              const name = item.getAttribute("data-um-attach-name");
+              const attachId = item.getAttribute("data-um-attach");
+              const mimeType = item.getAttribute("data-um-attach-type");
+              if (!window.confirm(`Der Anhang "${name}" öffnet sich in einem neuen Tab.\n\nWillst du das wirklich?`)) return;
+              if (activeSource === "cloud") {
+                try {
+                  const folderLabel = tk.folderLabel || (activeFolder === "trash" ? "TRASH" : "INBOX");
+                  const blob = await global.FKCloud.fetchCloudMailAttachmentBlob(fullTicket.id, attachId, mimeType, folderLabel);
+                  const blobUrl = URL.createObjectURL(blob);
+                  window.open(blobUrl, "_blank", "noopener");
+                  setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 60000);
+                } catch (err) {
+                  alert("Anhang konnte nicht geladen werden: " + (err.message || err));
+                }
+              } else {
+                const url = `http://localhost:8765/api/mail/attachment/${encodeURIComponent(fullTicket.id)}/${encodeURIComponent(attachId)}?name=${encodeURIComponent(name)}&type=${encodeURIComponent(mimeType)}`;
+                window.open(url, "_blank", "noopener");
+              }
+            });
+          });
+        });
+
+        document.getElementById("umMailReplyBtn")?.addEventListener("click", async () => {
+          const replyText = document.getElementById("umMailReplyBody").value.trim();
+          const msgEl = document.getElementById("umMailReplyMsg");
+          if (!replyText) { msgEl.textContent = "Bitte Antwort eingeben."; return; }
+          const to = (fullTicket.from.match(/<([^>]+)>/) || [null, fullTicket.from])[1];
+          msgEl.textContent = "Sende…";
+          try {
+            if (activeSource === "cloud") {
+              await global.FKCloud.sendCloudMailMessage({
+                to, subject: "Re: " + (fullTicket.subject || ""), body: replyText, threadId: fullTicket.threadId
+              });
+            } else {
+              const res3 = await fetch("http://localhost:8765/api/mail/reply", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ to, subject: "Re: " + (fullTicket.subject || ""), body: replyText, threadId: fullTicket.threadId })
+              });
+              const d3 = await res3.json();
+              if (!res3.ok || !d3.ok) throw new Error(d3.error || "Senden fehlgeschlagen");
+            }
+            document.getElementById("umMailReplyBody").value = "";
+            msgEl.textContent = "✓ Gesendet";
+          } catch (err) {
+            msgEl.textContent = String((err && err.message) || err || "Fehler");
+          }
+        });
+      } catch (err) {
+        detail.innerHTML = `<p style="color:#991b1b;">Fehler beim Laden: ${esc((err && err.message) || err)}</p>`;
+      }
+    };
+
+    const renderActiveList = () => {
+      const listEl = document.getElementById("umMailList");
+      if (!listEl) return;
+      updateMailCounts();
+      const q = searchQuery.trim().toLowerCase();
+
+      if (activeFolder === "outbox") {
+        const filtered = outboxItems.filter(it => {
+          if (activeFilterChip === "today" && (Date.now() - Number(it.createdAt || 0)) > 86400e3) return false;
+          if (activeFilterChip === "week" && (Date.now() - Number(it.createdAt || 0)) > 7 * 86400e3) return false;
+          if (!q) return true;
+          return [it.customerName, it.toEmail, it.ticketNumber, it.subject, it.previewText, it.staffLabel]
+            .filter(Boolean).join(" ").toLowerCase().includes(q);
+        });
+        updateChipUi(filtered.length);
+        if (!filtered.length) {
+          listEl.innerHTML = `<p style="padding:14px;opacity:.75;">Noch keine automatischen Chat-Kopien vorhanden. Sobald ein Kunde im App-Chat „Antworten auch per E-Mail erhalten“ aktiviert, erscheinen alle versandten Nachrichten hier automatisch.</p>`;
+          return;
+        }
+        listEl.innerHTML = filtered.map(it => {
+          const isSent = it.status === "sent";
+          const isSel = it.id === selectedOutboxId;
+          const pillBg = isSent ? "#16a34a" : (it.errorMessage ? "#dc2626" : "#d97706");
+          const pillLbl = isSent ? "Gesendet" : (it.errorMessage ? "Fehler" : "Warteschlange");
+          const age = it.createdAt ? mailAge(new Date(it.createdAt).toISOString()) : { num: "–", unit: "" };
+          return `<div data-um-outbox-id="${esc(it.id)}" style="padding:12px 92px 12px 12px;border-bottom:2px solid ${isSel ? "#dc2626" : "#9ca3af"};${isSel ? "border-top:2px solid #dc2626;background:#fef2f2;" : ""}cursor:pointer;position:relative;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>${esc(it.customerName || "Kunde")}</strong>
+              ${it.ticketNumber ? `<span style="background:#111827;color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">#${esc(it.ticketNumber)}</span>` : ""}
+              <span style="background:${pillBg};color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">${esc(pillLbl)}</span>
+            </div>
+            <div style="font-size:12px;opacity:.75;margin-top:2px;">An: ${esc(it.toEmail || "—")} · ${esc(it.staffLabel || "Kundenservice")}</div>
+            <div style="font-size:13px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(it.previewText || it.subject || "")}</div>
+            <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
+              <div style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
+                <div style="font-size:11px;opacity:.85;">vor</div>
+                <div style="font-size:20px;font-weight:800;">${age.num}</div>
+                <div style="font-size:11px;opacity:.85;">${age.unit}</div>
+              </div>
+            </div>
+          </div>`;
+        }).join("");
+        listEl.querySelectorAll("[data-um-outbox-id]").forEach(row => {
+          row.addEventListener("click", () => {
+            const it = outboxItems.find(x => x.id === row.getAttribute("data-um-outbox-id"));
+            if (it) {
+              selectedOutboxId = it.id;
+              renderActiveList();
+              renderOutboxDetail(it);
+            }
+          });
+        });
+        return;
+      }
+
+      const pool = activeFolder === "trash" ? trashTickets : mailTickets;
+      const filtered = pool.filter(tk => {
+        if (activeFolder.startsWith("status:")) {
+          const want = activeFolder.slice("status:".length);
+          if (effectiveStatusOf(tk) !== want) return false;
+        } else if (activeFolder !== "alle" && activeFolder !== "trash") {
+          if ((tk.category || "kunde") !== activeFolder) return false;
+        }
+        if (activeFilterChip === "unread" && !tk.unread) return false;
+        if (activeFilterChip === "today") {
+          const then = new Date(tk.date).getTime();
+          if (!then || (Date.now() - then) > 86400e3) return false;
+        }
+        if (activeFilterChip === "week") {
+          const then = new Date(tk.date).getTime();
+          if (!then || (Date.now() - then) > 7 * 86400e3) return false;
+        }
+        if (!q) return true;
+        return [tk.subject, tk.from, tk.snippet].filter(Boolean).join("\n").toLowerCase().includes(q);
+      });
+      updateChipUi(filtered.length);
+
+      const trashBarHtml = activeFolder === "trash" && trashTickets.length > 0
+        ? `<div id="umMailTrashBar" class="um-mail-trash-bar">
+            <span>Papierkorb (${trashTickets.length} E-Mail${trashTickets.length === 1 ? "" : "s"})</span>
+            <button type="button" id="umMailEmptyTrashBtn" class="um-mail-trash-empty-btn">Papierkorb endgültig leeren</button>
+          </div>`
+        : "";
+
+      if (!filtered.length) {
+        const noConn = !mailTickets.length && activeFolder !== "trash";
+        listEl.innerHTML = trashBarHtml + (noConn
+          ? `<div style="padding:18px;opacity:.8;line-height:1.5;"><strong>Keine E-Mails geladen.</strong><br>Klicke oben auf <strong>E-Mail-Tickets laden (Cloud)</strong> oder verknüpfe einmalig dein Konto über <strong>E-Mail-Konto verbinden (Cloud)</strong>.<br><small>Tipp: Links unter <strong>Wiedervorlagen</strong> siehst du alle automatischen Kundenservice-Mails.</small></div>`
+          : `<p style="padding:14px;opacity:.75;">Keine E-Mails in diesem Reiter.</p>`);
+      } else {
+        listEl.innerHTML = trashBarHtml + filtered.map(tk => {
+        const stKey = effectiveStatusOf(tk);
+        const stInfo = STATUS_META[stKey];
+        const isSel = tk.id === selectedMailId;
+        const age = mailAge(tk.date);
+        const trashBtnHtml = activeFolder === "trash"
+          ? ""
+          : `<button type="button" data-um-mail-trash="${esc(tk.id)}" title="In Papierkorb" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">🗑</button>`;
+        return `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 150px 10px 12px;border-bottom:2px solid ${isSel ? "#dc2626" : "#9ca3af"};${isSel ? "border-top:2px solid #dc2626;background:#fef2f2;" : ""}cursor:pointer;position:relative;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong>${esc(tk.subject || "(kein Betreff)")}</strong>
+            <span style="background:${stInfo.bg};color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">${esc(stInfo.label)}</span>
+            ${tk.unread ? `<span style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 6px;font-size:10px;font-weight:700;">neu</span>` : ""}
+          </div>
+          <div style="opacity:.75;font-size:12.5px;margin-top:2px;">${esc(tk.from)}</div>
+          <div style="opacity:.85;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(tk.snippet)}</div>
+          <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
+            <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
+              <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">✎</button>
+              <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">ⓘ</button>
+              ${trashBtnHtml}
+            </div>
+            <div data-um-mail-age="${esc(tk.date)}" style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
+              <div style="font-size:11px;opacity:.85;">vor</div>
+              <div data-age-num style="font-size:20px;font-weight:800;">${age.num}</div>
+              <div data-age-unit style="font-size:11px;opacity:.85;">${age.unit}</div>
+            </div>
+          </div>
+        </div>`;
+        }).join("");
+      }
+
+      document.getElementById("umMailEmptyTrashBtn")?.addEventListener("click", async e => {
+        const count = trashTickets.length;
+        if (!count || !window.confirm(`Alle ${count} E-Mail${count === 1 ? "" : "s"} im Papierkorb wirklich endgültig löschen?\nDieser Vorgang kann nicht rückgängig gemacht werden.`)) return;
+        const btn = e.currentTarget;
+        const prevText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Leere Papierkorb…";
+        try {
+          if (activeSource === "cloud") {
+            await global.FKCloud.emptyCloudMailTrash(trashTickets.map(x => x.id));
+          } else {
+            const res = await fetch("http://localhost:8765/api/mail/trash/empty", { method: "POST" });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok || !d.ok) throw new Error(d.error || "Papierkorb konnte nicht geleert werden");
+          }
+          trashTickets = [];
+          trashLoaded = true;
+          closeDetailPane();
+          renderActiveList();
+          showToast("✓ Papierkorb vollständig geleert.");
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+          alert("Papierkorb leeren fehlgeschlagen:\n" + ((err && err.message) || err));
+        }
+      });
+
+      listEl.querySelectorAll("[data-um-mail-id]").forEach(row => {
+        row.addEventListener("click", () => {
+          const tk = pool.find(x => x.id === row.getAttribute("data-um-mail-id"));
+          if (tk) openMailDetail(tk);
+        });
+      });
+      listEl.querySelectorAll("[data-um-mail-edit]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          e.stopPropagation();
+          btn.closest("[data-um-mail-id]")?.click();
+        });
+      });
+      listEl.querySelectorAll("[data-um-mail-info]").forEach(btn => {
+        btn.addEventListener("click", e => {
+          e.stopPropagation();
+          const tk = pool.find(x => x.id === btn.getAttribute("data-um-mail-info"));
+          if (!tk) return;
+          selectedMailId = tk.id;
+          renderActiveList();
+          const detail = document.getElementById("umMailDetail");
+          const addrStr = (tk.from.match(/<([^>]+)>/) || [null, tk.from])[1];
+          const domain = (addrStr.split("@")[1] || "").toLowerCase();
+          const privateDomains = ["gmail.com","gmx.de","gmx.net","web.de","t-online.de","vodafone.de","outlook.com","hotmail.com","yahoo.de","icloud.com"];
+          const senderType = privateDomains.includes(domain) ? "Private E-Mail-Adresse" : `Unternehmen / Organisation (${domain})`;
+          detail.innerHTML = `
+            <h3 style="margin-top:0;">Info zur E-Mail</h3>
+            <table style="width:100%;border-collapse:collapse;">
+              ${[
+                ["Absender", esc(tk.from)],
+                ["E-Mail-Adresse", esc(addrStr)],
+                ["Art", esc(senderType)],
+                ["Betreff", esc(tk.subject || "(kein Betreff)")],
+                ["Status", esc((STATUS_META[effectiveStatusOf(tk)] || STATUS_META.offen).label)],
+                ["Quelle", activeSource === "cloud" ? "Cloud-Mail (Gmail API)" : "Lokales Backup"],
+                ["Ordner", esc(tk.category || "kunde")],
+                ["Erste Zeile", esc(tk.snippet)]
+              ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:9px;font-weight:700;width:160px;">${k}</td><td style="border:1px solid #d1d5db;padding:9px;">${v}</td></tr>`).join("")}
+            </table>`;
+        });
+      });
+      listEl.querySelectorAll("[data-um-mail-trash]").forEach(btn => {
+        btn.addEventListener("click", async e => {
+          e.stopPropagation();
+          const tk = pool.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
+          if (!tk || !window.confirm(`E-Mail „${tk.subject || "(kein Betreff)"}“ wirklich in den Papierkorb verschieben?`)) return;
+          try {
+            if (activeSource === "cloud") {
+              const folderLabel = tk.folderLabel || (activeFolder === "trash" ? "TRASH" : "INBOX");
+              await global.FKCloud.trashCloudMailTicket(tk.id, folderLabel);
+            } else {
+              const res = await fetch(`http://localhost:8765/api/mail/trash/${encodeURIComponent(tk.id)}`, { method: "POST" });
+              const d = await res.json();
+              if (!d.ok) throw new Error(d.error || "Löschen fehlgeschlagen");
+            }
+            mailTickets = mailTickets.filter(x => x.id !== tk.id);
+            trashTickets = trashTickets.filter(x => x.id !== tk.id);
+            if (selectedMailId === tk.id) closeDetailPane();
+            renderActiveList();
+            showToast("✓ E-Mail in den Papierkorb verschoben.");
+          } catch (err) {
+            alert("Löschen fehlgeschlagen: " + ((err && err.message) || err));
+          }
+        });
+      });
+    };
+
+    const loadTicketsFromSource = async source => {
+      if (loadingBusy) return;
+      loadingBusy = true;
+      activeSource = source;
+      const listEl = document.getElementById("umMailList");
+      if (listEl) listEl.innerHTML = `<p style="padding:14px;">Lade E-Mail-Tickets (${source === "cloud" ? "Cloud" : "Lokal-Backup"})…</p>`;
+      try {
+        if (source === "cloud") {
+          const data = await global.FKCloud.loadCloudMailTickets("INBOX");
+          mailTickets = Array.isArray(data.tickets) ? data.tickets : [];
+          cloudCfg = await global.FKCloud.loadMailCloudConfig(false);
+          refreshStatusUi();
+        } else {
+          const res = await fetch("http://localhost:8765/api/mail/tickets");
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || "Fehler beim lokalen Laden");
+          mailTickets = Array.isArray(data.tickets) ? data.tickets : [];
+        }
+        trashLoaded = false;
+        renderActiveList();
+      } catch (err) {
+        mailTickets = [];
+        if (listEl) {
+          listEl.innerHTML = `<div style="padding:16px;color:#991b1b;line-height:1.5;">
+            <strong>${source === "cloud" ? "Cloud-Abruf nicht aktiv:" : "Lokales Backup nicht erreichbar:"}</strong><br>
+            ${esc((err && err.message) || err)}
+            ${source === "cloud" && localStatus.reachable && localStatus.connected ? `<div style="margin-top:10px;"><button type="button" id="umMailFallbackLocalInline" class="bs-chip-btn">Als Backup lokal laden</button></div>` : ""}
+          </div>`;
+          document.getElementById("umMailFallbackLocalInline")?.addEventListener("click", () => loadTicketsFromSource("local"));
+        }
+      } finally {
+        loadingBusy = false;
+      }
+    };
+
+    document.getElementById("umMailLoadCloudBtn")?.addEventListener("click", () => loadTicketsFromSource("cloud"));
+    document.getElementById("umMailLoadLocalBtn")?.addEventListener("click", () => loadTicketsFromSource("local"));
+    document.getElementById("umMailQuickPromoteBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await global.FKCloud.syncLocalMailServiceToCloud();
+        cloudCfg = res.config;
+        refreshStatusUi();
+        showToast("✓ Gmail-Verbindung in der Cloud gesichert (geräteübergreifend nutzbar).");
+        loadTicketsFromSource("cloud");
+      } catch (err) {
+        alert("Cloud-Übernahme fehlgeschlagen: " + ((err && err.message) || err));
+      }
+    });
+
+    box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
+      el.addEventListener("click", async () => {
+        activeFolder = el.getAttribute("data-um-mail-cat") || "kunde";
+        closeDetailPane();
+        if (activeFolder === "trash" && !trashLoaded) {
+          const listEl = document.getElementById("umMailList");
+          if (listEl) listEl.innerHTML = `<p style="padding:14px;">Lade Papierkorb…</p>`;
+          try {
+            if (activeSource === "cloud") {
+              const d = await global.FKCloud.loadCloudMailTickets("TRASH");
+              trashTickets = d.tickets || [];
+            } else {
+              const res = await fetch("http://localhost:8765/api/mail/tickets?label=TRASH");
+              const d = await res.json();
+              if (!d.ok) throw new Error(d.error || "Fehler");
+              trashTickets = d.tickets || [];
+            }
+            trashLoaded = true;
+          } catch (_) {
+            trashTickets = [];
+          }
+        }
+        renderActiveList();
+      });
+    });
+
+    box.querySelectorAll("[data-um-mail-chip]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeFilterChip = btn.getAttribute("data-um-mail-chip") || "all";
+        renderActiveList();
+      });
+    });
+    document.getElementById("umMailSearch")?.addEventListener("input", e => {
+      searchQuery = e.target.value || "";
+      renderActiveList();
+    });
+    document.getElementById("umMailSearchClear")?.addEventListener("click", () => {
+      searchQuery = "";
+      const inp = document.getElementById("umMailSearch");
+      if (inp) { inp.value = ""; inp.focus(); }
+      renderActiveList();
+    });
+
+    // Modal „Verbinden Sie einen E-Mail-Anbieter“ (Top 6 Logos + Top-100 Suche + i-Hilfe-Panel + Dark Mode)
+    const epApi = global.FKEmailProviders || null;
+    let selectedProviderId = "";
+    let customProviderMode = false;
+    let activeHelpField = "";
+    let searchResultsOpen = false;
+
+    const clearMissingState = () => {
+      document.getElementById("umMailConnectModal")?.querySelectorAll(".um-mail-input.is-missing").forEach(el => {
+        el.classList.remove("is-missing");
+      });
+    };
+
+    const closeHelpPanel = () => {
+      activeHelpField = "";
+      const panel = document.getElementById("umMailHelpPanel");
+      const stageEl = document.getElementById("umMailModalStage");
+      if (panel) panel.style.display = "none";
+      if (stageEl) stageEl.classList.remove("has-help");
+      document.getElementById("umMailConnectWrap")?.querySelectorAll("[data-um-help-field]").forEach(btn => {
+        btn.classList.remove("is-active");
+      });
+    };
+
+    const setMailMsg = (text, kind) => {
+      const el = document.getElementById("umMailMsg");
+      if (!el) return;
+      const t = String(text || "").trim();
+      el.classList.remove("is-error", "is-ok", "is-info");
+      el.innerHTML = "";
+      if (!t) return;
+      const cls = kind === "error" ? "is-error" : (kind === "ok" ? "is-ok" : "is-info");
+      el.classList.add(cls);
+      const txtEl = document.createElement("div");
+      txtEl.textContent = t;
+      el.appendChild(txtEl);
+      if (kind === "error") {
+        const matchedId = epApi && typeof epApi.matchErrorCodeId === "function" ? epApi.matchErrorCodeId(t) : "";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "um-mail-msg-help-btn";
+        btn.textContent = matchedId ? "→ Lösung zu diesem Fehlercode anzeigen" : "→ Alle Fehlercodes & Lösungen öffnen";
+        btn.addEventListener("click", () => renderHelpPanel("errorCodes", matchedId));
+        el.appendChild(btn);
+      }
+      try { el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
+    };
+
     const closeConnect = () => {
+      searchResultsOpen = false;
+      setMailMsg("", "");
+      closeHelpPanel();
       const wrap = document.getElementById("umMailConnectWrap");
       if (wrap) wrap.style.display = "none";
     };
-    document.getElementById("umMailConnectCloseBtn")?.addEventListener("click", closeConnect);
-    document.getElementById("umMailConnectOpenBtn")?.addEventListener("click", () => {
-      const wrap = document.getElementById("umMailConnectWrap");
-      if (!wrap) return;
-      wrap.style.display = "flex";
-      wrap.style.position = "fixed"; wrap.style.inset = "0"; wrap.style.background = "rgba(0,0,0,.45)";
-      wrap.style.zIndex = "9999"; wrap.style.alignItems = "center"; wrap.style.justifyContent = "center";
-      const inner = wrap.firstElementChild;
-      if (inner) {
-        inner.style.background = "#fff"; inner.style.borderRadius = "16px"; inner.style.padding = "24px";
-        inner.style.width = "min(920px,94vw)"; inner.style.height = "min(88vh,940px)";
-        inner.style.overflowY = "auto"; inner.style.boxSizing = "border-box";
-      }
-      wrap.onclick = e => { if (e.target === wrap) closeConnect(); };
-    });
-    const addr = document.getElementById("umMailAddr");
-    addr?.addEventListener("input", () => {
-      const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
-      const prov = EMAIL_PROVIDERS[domain];
-      const info = document.getElementById("umMailProvider");
-      const manual = document.getElementById("umMailManual");
-      if (prov) {
-        manual.style.display = "none";
-        info.innerHTML = `<div style="border:1px solid #d1d5db;border-radius:10px;padding:12px;">
-          <strong>${esc(prov.name)} erkannt</strong><br>
-          ${prov.oauth
-            ? `Verbindung ueber die offizielle ${esc(prov.oauth)}-Anmeldung: Du wirst zu ${esc(prov.oauth)} weitergeleitet, meldest dich dort an und bestaetigst den Zugriff. Kein Passwort in FitnessKind.`
-            : `Eingang: ${esc(prov.imap)}:${prov.imapPort} · Ausgang: ${esc(prov.smtp)}:${prov.smtpPort}<p style="margin:8px 0 0;">${esc(prov.hint)}</p>`}
-          </div>`;
-        const pwLabel = document.getElementById("umMailPw");
-        if (pwLabel) pwLabel.closest("div").style.display = prov.oauth ? "none" : "";
-        const testBtn = document.getElementById("umMailTestBtn");
-        if (testBtn) testBtn.textContent = prov.oauth ? `Mit ${prov.oauth} verbinden` : "Verbindung testen und verbinden";
-      } else if (domain) {
-        manual.style.display = "block";
-        info.innerHTML = `<p style="opacity:.8;">Anbieter nicht in der Vorlage, Server bitte manuell eintragen. Die stehen in der Hilfe deines Anbieters unter IMAP/SMTP.</p>`;
-      } else {
-        manual.style.display = "none";
-        info.innerHTML = "";
-      }
-    });
-    document.getElementById("umMailLoadBtn")?.addEventListener("click", async () => {
-      const box = document.getElementById("umMailTickets");
-      box.innerHTML = "Lade…";
-      try {
-        const res = await fetch("http://localhost:8765/api/mail/tickets");
-        const data = await res.json();
-        if (!data.ok) { box.innerHTML = esc(data.error || "Fehler"); return; }
-        if (!data.tickets.length) { box.innerHTML = "Keine Mails im Posteingang."; return; }
-        const cats = [
-          ["kunde", "Kunden"], ["newsletter", "Newsletter"], ["noreply", "No-Reply"],
-          ["gewinnspiel", "Gewinnspiel"], ["spam", "Spam"], ["alle", "Alle"]
-        ];
-        const counts = {};
-        data.tickets.forEach(tk => { counts[tk.category || "kunde"] = (counts[tk.category || "kunde"] || 0) + 1; });
-        box.innerHTML = `<div style="display:grid;grid-template-columns:200px 1fr 1.2fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:480px;">
-          <div style="border-right:1px solid #d1d5db;padding:12px;">
-            <div style="font-weight:700;margin-bottom:8px;">Ordner</div>
-            ${cats.map(([key, label]) => `<div data-um-mail-cat="${key}" style="padding:8px;border-radius:8px;cursor:pointer;${key === "kunde" ? "background:#fee2e2;font-weight:700;" : ""}">${label} (${key === "alle" ? data.tickets.length : (counts[key] || 0)})</div>`).join("")}
-            <hr>
-            <div style="padding:6px 8px;opacity:.75;">Offen</div>
-            <div style="padding:6px 8px;opacity:.75;">In Bearbeitung</div>
-            <div style="padding:6px 8px;opacity:.75;">Beantwortet</div>
-            <div style="padding:6px 8px;opacity:.75;">Erledigt</div>
-            <div data-um-mail-trash-folder="1" style="padding:8px;border-radius:8px;cursor:pointer;">Papierkorb</div>
-          </div>
-          <div id="umMailList" style="border-right:1px solid #d1d5db;overflow-y:auto;max-height:640px;scrollbar-width:thin;"></div>
-          <div id="umMailDetail" style="padding:16px;overflow-y:auto;max-height:640px;">
-            <p style="opacity:.75;">Mail links auswaehlen.</p>
-          </div>
-        </div>`;
-        const renderMailList = cat => {
-          const list = document.getElementById("umMailList");
-          const items = data.tickets.filter(tk => cat === "alle" || (tk.category || "kunde") === cat);
-          list.innerHTML = items.length ? items.map(tk => `<div data-um-mail-id="${esc(tk.id)}" style="padding:10px 150px 10px 12px;border-bottom:2px solid #9ca3af;cursor:pointer;position:relative;">
-              <div style="display:flex;justify-content:space-between;gap:8px;">
-                <strong>${esc(tk.subject || "(kein Betreff)")}</strong>
 
-              </div>
-              <div style="opacity:.75;font-size:13px;">${esc(tk.from)}</div>
-              <div style="opacity:.85;font-size:13px;">${esc(tk.snippet)}</div>
-              <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
-                <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
-                  <button type="button" data-um-mail-edit="${esc(tk.id)}" title="Bearbeiten / Antworten" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">✎</button>
-                  <button type="button" data-um-mail-info="${esc(tk.id)}" title="Info" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">ⓘ</button>
-                  <button type="button" data-um-mail-trash="${esc(tk.id)}" title="In Papierkorb" style="background:none;border:none;cursor:pointer;font-size:16px;color:#fff;">🗑</button>
-                </div>
-                <div data-um-mail-age="${esc(tk.date)}" style="display:flex;flex-direction:column;justify-content:center;padding:6px 10px;text-align:center;line-height:1.15;min-width:64px;">
-                  <div style="font-size:11px;opacity:.85;">vor</div>
-                  <div data-age-num style="font-size:20px;font-weight:800;">${mailAge(tk.date).num}</div>
-                  <div data-age-unit style="font-size:11px;opacity:.85;">${mailAge(tk.date).unit}</div>
-                </div>
-              </div></div>`).join("")
-            : `<p style="padding:12px;opacity:.75;">Keine Mails in diesem Ordner.</p>`;
-          bindMailRows();
-        };
-        box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
-          el.addEventListener("click", () => {
-            box.querySelectorAll("[data-um-mail-cat]").forEach(x => { x.style.background = ""; x.style.fontWeight = ""; });
-            el.style.background = "#fee2e2"; el.style.fontWeight = "700";
-            renderMailList(el.getAttribute("data-um-mail-cat"));
-          });
-        });
-        const markSelected = id => {
-          box.querySelectorAll("[data-um-mail-id]").forEach(r => {
-            const sel = r.getAttribute("data-um-mail-id") === id;
-            r.style.borderTop = sel ? "2px solid #dc2626" : "";
-            r.style.borderBottom = sel ? "2px solid #dc2626" : "2px solid #9ca3af";
-            r.style.background = sel ? "#fef2f2" : "";
-          });
-        };
-        const bindMailRows = () => {
-        box.querySelectorAll("[data-um-mail-trash]").forEach(btn => {
-          btn.addEventListener("click", async e => {
-            e.stopPropagation();
-            markSelected(btn.getAttribute("data-um-mail-trash"));
-            const detail = document.getElementById("umMailDetail");
-            const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
-            detail.innerHTML = `
-              <h3 style="margin-top:0;">Mail wirklich loeschen?</h3>
-              <p><strong>${esc(tk ? tk.subject : "")}</strong></p>
-              <p style="opacity:.8;">Die Mail landet im Papierkorb, auch in Gmail. Dort bleibt sie 30 Tage und kann zurueckgeholt werden.</p>
-              <div style="display:flex;gap:10px;margin-top:16px;">
-                <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailTrashYes">Ja, in Papierkorb</button>
-                <button type="button" class="bs-chip-btn" id="umMailTrashNo">Abbrechen</button>
-              </div>`;
-            document.getElementById("umMailTrashNo")?.addEventListener("click", () => {
-              detail.innerHTML = `<p style="opacity:.75;">Abgebrochen, nichts geloescht.</p>`;
-            });
-            document.getElementById("umMailTrashYes")?.addEventListener("click", async () => {
-              const res = await fetch("http://localhost:8765/api/mail/trash/" + encodeURIComponent(btn.getAttribute("data-um-mail-trash")), { method: "POST" });
-              const d = await res.json();
-              if (d.ok) {
-                const row = btn.closest("[data-um-mail-id]");
-                if (row) {
-                  row.style.transition = "transform .45s ease, opacity .45s ease, height .45s ease, padding .45s ease";
-                  row.style.height = row.offsetHeight + "px";
-                  requestAnimationFrame(() => {
-                    row.style.transform = "translateX(-110%)";
-                    row.style.opacity = "0";
-                    setTimeout(() => {
-                      row.style.height = "0"; row.style.paddingTop = "0"; row.style.paddingBottom = "0";
-                      row.style.overflow = "hidden";
-                      setTimeout(() => {
-                        row.remove();
-                        const tk2 = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-trash"));
-                        if (tk2) {
-                          data.tickets = data.tickets.filter(x => x.id !== tk2.id);
-                          box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
-                            const key = el.getAttribute("data-um-mail-cat");
-                            const label = el.textContent.replace(/\s*\(\d+\)$/, "");
-                            const n = key === "alle" ? data.tickets.length
-                              : data.tickets.filter(x => (x.category || "kunde") === key).length;
-                            el.textContent = `${label} (${n})`;
-                          });
-                        }
-                      }, 460);
-                    }, 460);
-                  });
-                }
-                detail.innerHTML = `<p>✓ Mail ist im Papierkorb.</p>`;
-              } else detail.innerHTML = `<p>${esc(d.error || "Loeschen fehlgeschlagen")}</p>`;
-            });
-          });
-        });
-        box.querySelectorAll("[data-um-mail-info]").forEach(btn => {
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            markSelected(btn.getAttribute("data-um-mail-info"));
-            const tk = data.tickets.find(x => x.id === btn.getAttribute("data-um-mail-info"));
-            if (!tk) return;
-            const detail = document.getElementById("umMailDetail");
-            const addr = (tk.from.match(/<([^>]+)>/) || [null, tk.from])[1];
-            const domain = (addr.split("@")[1] || "").toLowerCase();
-            const privateDomains = ["gmail.com","gmx.de","gmx.net","web.de","t-online.de","vodafone.de","outlook.com","hotmail.com","yahoo.de","icloud.com"];
-            const senderType = privateDomains.includes(domain) ? "Private E-Mail-Adresse" : `Unternehmen / Organisation (${domain})`;
-            const spamHint = ["spam","gewinnspiel","newsletter","noreply"].includes(tk.category)
-              ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-top:12px;"><strong>Hinweis:</strong> Diese Mail wurde als ${esc(tk.category)} einsortiert und wirkt nicht wie eine echte Kundenanfrage.</div>` : "";
-            detail.innerHTML = `
-              <h3 style="margin-top:0;">Info zur E-Mail</h3>
-              <table style="width:100%;border-collapse:collapse;">
-                ${[
-                  ["Absender", esc(tk.from)],
-                  ["E-Mail-Adresse", esc(addr)],
-                  ["Art", esc(senderType)],
-                  ["Betreff", esc(tk.subject || "(kein Betreff)")],
-                  ["Gesendet am", esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })) + " Uhr (Mitteleuropäische Zeit)" + `<div style="margin-top:4px;opacity:.8;">Das war vor: <span data-um-mail-counter="${esc(tk.date)}"></span></div>`],
-                  ["Ordner", esc(tk.category || "kunde")],
-                  ["Erste Zeile", esc(tk.snippet)]
-                ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:10px;font-weight:700;width:170px;vertical-align:top;">${k}</td><td style="border:1px solid #d1d5db;padding:10px;">${v}</td></tr>`).join("")}
-              </table>${spamHint}`;
-            const counterEl = detail.querySelector("[data-um-mail-counter]");
-            if (counterEl) {
-              const then = new Date(tk.date).getTime();
-              const diff = Math.max(0, Date.now() - then);
-              const days = Math.floor(diff / 86400e3);
-              counterEl.textContent = days > 99 ? "99+ Tagen"
-                : days >= 1 ? `${days} ${days === 1 ? "Tag" : "Tagen"}`
-                : Math.floor(diff / 3600e3) >= 1 ? `${Math.floor(diff / 3600e3)} Stunden`
-                : `${Math.floor(diff / 60e3)} Minuten`;
-            }
-          });
-        });
-        box.querySelectorAll("[data-um-mail-edit]").forEach(btn => {
-          btn.addEventListener("click", e => {
-            e.stopPropagation();
-            markSelected(btn.getAttribute("data-um-mail-edit"));
-            btn.closest("[data-um-mail-id]")?.click();
-          });
-        });
-        box.querySelectorAll("[data-um-mail-id]").forEach(row => {
-          row.addEventListener("click", async () => {
-            markSelected(row.getAttribute("data-um-mail-id"));
-            box.querySelectorAll("[data-um-mail-id]").forEach(r => {
-              r.style.borderTop = r === row ? "2px solid #dc2626" : "";
-              r.style.borderBottom = r === row ? "2px solid #dc2626" : "2px solid #9ca3af";
-              r.style.background = r === row ? "#fef2f2" : "";
-            });
-            const detail = document.getElementById("umMailDetail");
-            detail.innerHTML = "Lade…";
-            try {
-              const res2 = await fetch("http://localhost:8765/api/mail/ticket/" + encodeURIComponent(row.getAttribute("data-um-mail-id")));
-              const d2 = await res2.json();
-              if (!d2.ok) { detail.innerHTML = esc(d2.error || "Fehler"); return; }
-              const tk = d2.ticket;
-              detail.style.display = "flex";
-              detail.style.flexDirection = "column";
-              detail.style.overflow = "hidden";
-              detail.innerHTML = `
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex:0 0 auto;">
-                  <h3 style="margin-top:0;">${esc(tk.subject || "(kein Betreff)")}</h3>
-                  <span style="white-space:nowrap;">
-                    <button type="button" id="umMailBodyBtn" title="E-Mail-Inhalt" style="width:44px;height:44px;border-radius:50%;border:2px solid #dc2626;background:#111827;color:#fff;cursor:pointer;font-size:20px;">🗎</button>
-                    <button type="button" id="umMailAttachBtn" title="Anhaenge" style="width:44px;height:44px;border-radius:50%;border:2px solid #9ca3af;background:#e5e7eb;color:#6b7280;cursor:pointer;font-size:20px;opacity:.55;">📎</button>
-                    <button type="button" id="umMailCollapseBtn" title="Mail ein-/ausklappen" style="width:44px;height:44px;border-radius:50%;border:2px solid #111827;background:#111827;color:#fff;cursor:pointer;font-size:20px;">▾</button>
-                  </span>
-                </div>
-                <div style="opacity:.75;font-size:13px;">Von: ${esc(tk.from)} · ${esc(new Date(tk.date).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }))} Uhr (Mitteleuropäische Zeit) · <span data-um-mail-counter="${esc(tk.date)}"></span></div>
-                <div id="umMailBodyWrap" style="margin-top:14px;flex:1 1 auto;overflow-y:auto;min-height:120px;"></div>
-                <div style="flex:0 0 auto;">
-                <hr>
-                <label><strong>Antworten</strong></label>
-                <textarea id="umMailReplyBody" rows="5" style="width:100%;"></textarea>
-                <div style="display:flex;gap:8px;margin-top:10px;">
-                  <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umMailReplyBtn">Antwort senden</button>
-                  <span id="umMailReplyMsg" style="align-self:center;"></span>
-                </div>
-                </div>`;
-              const bodyWrap = document.getElementById("umMailBodyWrap");
-              if (tk.html) {
-                const frame = document.createElement("iframe");
-                frame.style.cssText = "width:100%;min-height:420px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;";
-                frame.setAttribute("sandbox", "allow-popups allow-same-origin");
-                bodyWrap.appendChild(frame);
-                const doc = frame.contentDocument;
-                doc.open(); doc.write(tk.html); doc.close();
-                doc.querySelectorAll("a[href]").forEach(a => {
-                  a.addEventListener("click", ev => {
-                    ev.preventDefault();
-                    const href = a.getAttribute("href");
-                    if (window.confirm(`Du wirst jetzt auf eine Webseite weitergeleitet:\n${href}\n\nWillst du das wirklich?`)) {
-                      window.open(href, "_blank", "noopener");
-                    }
-                  });
-                });
-              } else {
-                bodyWrap.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;">${esc(tk.body)}</pre>`;
-              }
-              let showingAttachments = false;
-              const renderBody = () => {
-                const wrap = document.getElementById("umMailBodyWrap");
-                wrap.innerHTML = "";
-                if (tk.html) {
-                  const frame = document.createElement("iframe");
-                  frame.style.cssText = "width:100%;min-height:420px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;";
-                  frame.setAttribute("sandbox", "allow-popups allow-same-origin");
-                  wrap.appendChild(frame);
-                  const doc = frame.contentDocument;
-                  doc.open(); doc.write(tk.html); doc.close();
-                  doc.querySelectorAll("a[href]").forEach(a => {
-                    a.addEventListener("click", ev => {
-                      ev.preventDefault();
-                      const href = a.getAttribute("href");
-                      if (window.confirm(`Du wirst jetzt auf eine Webseite weitergeleitet:\n${href}\n\nWillst du das wirklich?`)) {
-                        window.open(href, "_blank", "noopener");
-                      }
-                    });
-                  });
-                } else {
-                  wrap.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;">${esc(tk.body)}</pre>`;
-                }
-              };
-              document.getElementById("umMailCollapseBtn")?.addEventListener("click", e => {
-                const wrap = document.getElementById("umMailBodyWrap");
-                const collapsed = wrap.style.display === "none";
-                wrap.style.display = collapsed ? "" : "none";
-                e.currentTarget.textContent = collapsed ? "▾" : "▸";
-              });
-              const setViewButtons = attachmentsActive => {
-                const bodyBtn = document.getElementById("umMailBodyBtn");
-                const attachBtn = document.getElementById("umMailAttachBtn");
-                const active = "border:2px solid #dc2626;background:#111827;color:#fff;opacity:1;";
-                const inactive = "border:2px solid #9ca3af;background:#e5e7eb;color:#6b7280;opacity:.55;";
-                if (bodyBtn) bodyBtn.style.cssText = `width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:20px;${attachmentsActive ? inactive : active}`;
-                if (attachBtn) attachBtn.style.cssText = `width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:20px;${attachmentsActive ? active : inactive}`;
-              };
-              document.getElementById("umMailBodyBtn")?.addEventListener("click", () => {
-                if (!showingAttachments) return;
-                showingAttachments = false;
-                setViewButtons(false);
-                renderBody();
-              });
-              document.getElementById("umMailAttachBtn")?.addEventListener("click", () => {
-                setViewButtons(!showingAttachments);
-                const wrap = document.getElementById("umMailBodyWrap");
-                showingAttachments = !showingAttachments;
-                if (showingAttachments) {
-                  const list = (tk.attachments || []);
-                  wrap.innerHTML = list.length ? list.map(a => `<div data-um-attach="${esc(a.attachmentId)}" data-um-attach-name="${esc(a.name)}" data-um-attach-type="${esc(a.type)}" style="display:flex;justify-content:space-between;padding:12px;border:1px solid #d1d5db;border-radius:10px;margin-bottom:8px;cursor:pointer;">
-                    <span>📎 <strong>${esc(a.name)}</strong></span>
-                    <span style="opacity:.75;">${esc(a.type)} · ${Math.max(1, Math.round(a.size / 1024))} KB · oeffnet in neuem Tab</span></div>`).join("")
-                    : `<p style="opacity:.75;">Keine Anhaenge in dieser Mail.</p>`;
-                  wrap.querySelectorAll("[data-um-attach]").forEach(item => {
-                    item.addEventListener("click", () => {
-                      const name = item.getAttribute("data-um-attach-name");
-                      if (!window.confirm(`Der Anhang "${name}" oeffnet sich in einem neuen Tab.\n\nWillst du das wirklich?`)) return;
-                      const url = `http://localhost:8765/api/mail/attachment/${encodeURIComponent(tk.id)}/${encodeURIComponent(item.getAttribute("data-um-attach"))}?name=${encodeURIComponent(name)}&type=${encodeURIComponent(item.getAttribute("data-um-attach-type"))}`;
-                      window.open(url, "_blank", "noopener");
-                    });
-                  });
-                } else {
-                  renderBody();
-                }
-              });
-              document.getElementById("umMailReplyBtn")?.addEventListener("click", async () => {
-                const body = document.getElementById("umMailReplyBody").value.trim();
-                const msg = document.getElementById("umMailReplyMsg");
-                if (!body) { msg.textContent = "Bitte Antwort eingeben."; return; }
-                const to = (tk.from.match(/<([^>]+)>/) || [null, tk.from])[1];
-                const res3 = await fetch("http://localhost:8765/api/mail/reply", {
-                  method: "POST", headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ to, subject: "Re: " + (tk.subject || ""), body, threadId: tk.threadId })
-                });
-                const d3 = await res3.json();
-                msg.textContent = d3.ok ? "✓ Gesendet" : (d3.error || "Senden fehlgeschlagen");
-              });
-            } catch (_) { detail.innerHTML = "Mail-Dienst nicht erreichbar."; }
-          });
-        });
-        };
-        renderMailList("kunde");
-        box.querySelector("[data-um-mail-trash-folder]")?.addEventListener("click", async () => {
-          const list = document.getElementById("umMailList");
-          list.innerHTML = `<p style="padding:12px;">Lade Papierkorb…</p>`;
-          try {
-            const res = await fetch("http://localhost:8765/api/mail/tickets?label=TRASH");
-            const d = await res.json();
-            if (!d.ok) { list.innerHTML = `<p style="padding:12px;">${esc(d.error || "Fehler")}</p>`; return; }
-            data.tickets = d.tickets;
-            renderMailList("alle");
-            updateAges();
-          } catch (_) { list.innerHTML = `<p style="padding:12px;">Mail-Dienst nicht erreichbar.</p>`; }
-        });
-        const loadBtn = document.getElementById("umMailLoadBtn");
-        const connectBtn = document.getElementById("umMailConnectOpenBtn");
-        if (loadBtn) loadBtn.style.display = "none";
-        if (connectBtn) connectBtn.style.display = "none";
-        const searchWrap = document.getElementById("umMailSearchWrap");
-        if (searchWrap) searchWrap.style.display = "block";
-        const filterBar = document.getElementById("umMailFilterBar");
-        if (filterBar) filterBar.style.display = "flex";
-        let currentCat = "kunde";
-        box.querySelectorAll("[data-um-mail-cat]").forEach(el => {
-          el.addEventListener("click", () => { currentCat = el.getAttribute("data-um-mail-cat"); });
-        });
-        const applySearch = () => {
-          const q = document.getElementById("umMailSearch").value.trim().toLowerCase();
-          const scope = document.getElementById("umMailSearchScope").value;
-          const cat = scope === "alle" ? "alle" : scope === "ordner" ? currentCat : scope;
-          box.querySelectorAll("[data-um-mail-cat]").forEach(x => {
-            const sel = x.getAttribute("data-um-mail-cat") === cat;
-            x.style.background = sel ? "#fee2e2" : "";
-            x.style.fontWeight = sel ? "700" : "";
-          });
-          renderMailList(cat);
-          const list = document.getElementById("umMailList");
-          const rows = Array.from(list.querySelectorAll("[data-um-mail-id]"));
-          const ageVal = document.getElementById("umMailAgeFilter")?.value || "";
-          const fromVal = document.getElementById("umMailDateFrom")?.value || "";
-          const toVal = document.getElementById("umMailDateTo")?.value || "";
-          const onlyUnread = document.getElementById("umMailOnlyUnread")?.checked;
-          let visible = 0;
-          rows.forEach(row => {
-            const tk = data.tickets.find(x => x.id === row.getAttribute("data-um-mail-id"));
-            const then = tk ? new Date(tk.date).getTime() : 0;
-            let show = !q || row.textContent.toLowerCase().includes(q);
-            if (show && ageVal) {
-              const days = (Date.now() - then) / 86400e3;
-              show = ageVal === "1" ? days < 1 : ageVal === "7" ? days < 7 : days > Number(ageVal);
-            }
-            if (show && fromVal) show = then >= new Date(fromVal).getTime();
-            if (show && toVal) show = then <= new Date(toVal).getTime() + 86400e3;
-            if (show && onlyUnread) show = !!(tk && tk.unread);
-            row.style.display = show ? "" : "none";
-            if (show) visible++;
-          });
-          let empty = list.querySelector("[data-um-mail-empty]");
-          if (!visible) {
-            if (!empty) {
-              empty = document.createElement("p");
-              empty.setAttribute("data-um-mail-empty", "1");
-              empty.style.cssText = "padding:16px;opacity:.75;";
-              list.appendChild(empty);
-            }
-            empty.textContent = q ? `Keine Ergebnisse für „${q}“ gefunden.` : "Keine Mails für diesen Filter gefunden.";
-          } else if (empty) empty.remove();
-          if (!q) {
-            rows.sort((a, b) => a.textContent.localeCompare(b.textContent, "de"))
-              .forEach(r => list.appendChild(r));
+    const getSelectedProvider = () => {
+      if (customProviderMode || !epApi || !selectedProviderId) return null;
+      return epApi.findById(selectedProviderId);
+    };
+
+    const placeCaretBeforeAt = addrEl => {
+      if (!addrEl || addrEl.type === "password") return;
+      const val = String(addrEl.value || "");
+      const atIdx = val.indexOf("@");
+      const pos = atIdx >= 0 ? atIdx : val.length;
+      try { addrEl.setSelectionRange(pos, pos); } catch (_) {}
+      if (typeof global.requestAnimationFrame === "function") {
+        global.requestAnimationFrame(() => {
+          if (document.activeElement === addrEl && addrEl.type !== "password") {
+            try { addrEl.setSelectionRange(pos, pos); } catch (_) {}
           }
-          updateAges();
-        };
-        document.getElementById("umMailSearch")?.addEventListener("input", applySearch);
-        document.getElementById("umMailSearchScope")?.addEventListener("change", applySearch);
-        ["umMailAgeFilter","umMailDateFrom","umMailDateTo","umMailOnlyUnread"].forEach(id => {
-          document.getElementById(id)?.addEventListener("change", applySearch);
         });
-        document.getElementById("umMailFilterReset")?.addEventListener("click", () => {
-          document.getElementById("umMailAgeFilter").value = "";
-          document.getElementById("umMailDateFrom").value = "";
-          document.getElementById("umMailDateTo").value = "";
-          document.getElementById("umMailOnlyUnread").checked = false;
-          applySearch();
-        });
-        const updateAges = () => {
-          box.querySelectorAll("[data-um-mail-age]").forEach(el => {
-            const then = new Date(el.getAttribute("data-um-mail-age")).getTime();
-            if (!then) return;
-            let diff = Math.max(0, Date.now() - then);
-            const units = [
-              [365 * 24 * 3600e3, "Jahren", "Jahr"], [30 * 24 * 3600e3, "Monaten", "Monat"],
-              [7 * 24 * 3600e3, "Wochen", "Woche"], [24 * 3600e3, "Tagen", "Tag"],
-              [3600e3, "Stunden", "Stunde"], [60e3, "Minuten", "Minute"]
-            ];
-            let num = 0, unit = "Minuten";
-            for (const [ms, plural, singular] of units) {
-              if (diff >= ms) { num = Math.min(999, Math.floor(diff / ms)); unit = num === 1 ? singular : plural; break; }
-            }
-            const n = el.querySelector("[data-age-num]"); const u = el.querySelector("[data-age-unit]");
-            if (n) n.textContent = String(num);
-            if (u) u.textContent = unit;
-          });
-        };
-        const updateCounters = () => {
-          box.querySelectorAll("[data-um-mail-counter]").forEach(el => {
-            const then = new Date(el.getAttribute("data-um-mail-counter")).getTime();
-            if (!then) return;
-            const diff = Math.max(0, Date.now() - then);
-            const days = Math.floor(diff / 86400e3);
-            if (days > 99) { el.textContent = "vor 99+ Tagen"; return; }
-            if (days >= 1) { el.textContent = `vor ${days} ${days === 1 ? "Tag" : "Tagen"}`; return; }
-            const hours = Math.floor(diff / 3600e3);
-            if (hours >= 1) { el.textContent = `vor ${hours} ${hours === 1 ? "Stunde" : "Stunden"}`; return; }
-            const mins = Math.floor(diff / 60e3);
-            el.textContent = `vor ${mins} ${mins === 1 ? "Minute" : "Minuten"}`;
-          });
-        };
-        const origUpdateAges = updateAges;
-        updateAges(); updateCounters();
-        setInterval(() => { updateAges(); updateCounters(); }, 30000);
-      } catch (_) {
-        box.innerHTML = "Mail-Dienst nicht erreichbar. Laeuft er auf Port 8765?";
       }
-    });
-    document.getElementById("umMailTestBtn")?.addEventListener("click", () => {
-      const msg = document.getElementById("umMailMsg");
-      if (!addr.value.includes("@")) { msg.textContent = "Bitte gueltige E-Mail-Adresse eingeben."; return; }
-      const domain = (addr.value.split("@")[1] || "").trim().toLowerCase();
-      const prov = EMAIL_PROVIDERS[domain];
-      if (prov && prov.oauth) {
-        if (prov.oauth === "Google") {
-          window.open("http://localhost:8765/oauth/google/start", "_blank");
-          msg.textContent = "Google-Anmeldung geoeffnet. Danach hier Tickets laden.";
+    };
+
+    const applyDomainSuffixToInput = (domain, focusInput) => {
+      const addrEl = document.getElementById("umMailAddr");
+      if (!addrEl || !domain) return;
+      const cur = String(addrEl.value || "").trim();
+      const atIdx = cur.indexOf("@");
+      const localPart = atIdx >= 0 ? cur.slice(0, atIdx).trim() : cur;
+      const cleanLocal = localPart.replace(/\s+/g, "");
+      addrEl.value = cleanLocal ? `${cleanLocal}@${domain}` : `@${domain}`;
+      addrEl.classList.remove("is-missing");
+      if (focusInput) {
+        addrEl.focus();
+        placeCaretBeforeAt(addrEl);
+      }
+    };
+
+    const renderProviderGridAndResults = () => {
+      const top6Grid = document.getElementById("umMailTop6Grid");
+      const searchEl = document.getElementById("umMailProviderSearch");
+      const resultsEl = document.getElementById("umMailProviderResults");
+      const pickedExtraEl = document.getElementById("umMailPickedExtra");
+      const customBtn = document.getElementById("umMailCustomProviderBtn");
+      const stageEl = document.getElementById("umMailModalStage");
+      const modalEl = document.getElementById("umMailConnectModal");
+      const activeProv = getSelectedProvider();
+      const pColor = (activeProv && activeProv.brandColor) || "#dc2626";
+      if (stageEl) stageEl.style.setProperty("--prov-color", pColor);
+      if (modalEl) modalEl.style.setProperty("--prov-color", pColor);
+      if (customBtn) customBtn.classList.toggle("is-active", customProviderMode);
+
+      if (top6Grid && epApi) {
+        const top6 = epApi.getTop6();
+        top6Grid.innerHTML = top6.map(p => {
+          const sel = !customProviderMode && selectedProviderId === p.id;
+          return `<button type="button" class="um-mail-provider-card${sel ? " is-selected" : ""}" data-um-prov-pick="${esc(p.id)}" style="--prov-color:${esc(p.brandColor)};">
+            <span class="um-mail-selected-tag">Ausgewählt</span>
+            <span class="um-mail-provider-logo">${epApi.renderLogoHtml(p, 38)}</span>
+            <span class="um-mail-provider-meta">
+              <div class="um-mail-provider-name">${esc(p.name)}</div>
+              <div class="um-mail-provider-dom">@${esc(p.domain)}</div>
+            </span>
+          </button>`;
+        }).join("");
+      }
+
+      if (pickedExtraEl && epApi) {
+        if (activeProv && !activeProv.top6 && !customProviderMode) {
+          pickedExtraEl.style.display = "flex";
+          pickedExtraEl.style.setProperty("--prov-color", activeProv.brandColor || "#dc2626");
+          pickedExtraEl.innerHTML = `
+            <span style="flex:none;display:grid;place-items:center;">${epApi.renderLogoHtml(activeProv, 30)}</span>
+            <span style="flex:1;min-width:0;">
+              <div style="font-weight:800;font-size:0.9rem;line-height:1.2;">${esc(activeProv.name)}</div>
+              <div style="font-size:11.5px;opacity:.76;">@${esc(activeProv.domain)} · Rang #${activeProv.rank} (${esc(activeProv.region)})</div>
+            </span>
+            <span class="um-mail-picked-extra-badge">Ausgewählt</span>
+            <button type="button" class="um-mail-picked-extra-clear" data-um-clear-extra="1" title="Auswahl entfernen">×</button>`;
         } else {
-          msg.textContent = `Weiterleitung zu ${prov.oauth} kommt als naechster Anbieter.`;
+          pickedExtraEl.style.display = "none";
+          pickedExtraEl.innerHTML = "";
+        }
+      }
+
+      if (resultsEl && epApi) {
+        if (!searchResultsOpen) {
+          resultsEl.style.display = "none";
+          return;
+        }
+        const q = (searchEl?.value || "").trim();
+        const matches = epApi.search(q);
+        resultsEl.style.display = "block";
+        if (!matches.length) {
+          resultsEl.innerHTML = `<div style="padding:10px 12px;font-size:12.5px;opacity:.82;">
+            Kein Anbieter unter „${esc(q)}“ in den Top 100 gefunden – nutze <strong>Eigene Domain / Manuell</strong> rechts daneben.
+          </div>`;
+          return;
+        }
+        resultsEl.innerHTML = matches.map(p => {
+          const sel = !customProviderMode && selectedProviderId === p.id;
+          return `<button type="button" class="um-mail-result-row${sel ? " is-selected" : ""}" data-um-prov-pick="${esc(p.id)}" style="--prov-color:${esc(p.brandColor)};">
+            <span style="flex:none;display:grid;place-items:center;">${epApi.renderLogoHtml(p, 26)}</span>
+            <span style="flex:1;min-width:0;">
+              <span style="font-weight:700;">${esc(p.name)}</span>
+              <span style="opacity:.7;font-size:12px;margin-left:6px;">@${esc(p.domain)}</span>
+            </span>
+            <span style="font-size:11px;opacity:.68;white-space:nowrap;">#${p.rank} · ${esc(p.region)}</span>
+          </button>`;
+        }).join("");
+      }
+    };
+
+    const updateProviderDetailsUi = (opts) => {
+      const o = opts || {};
+      const addrEl = document.getElementById("umMailAddr");
+      const chipsEl = document.getElementById("umMailDomainChips");
+      const infoEl = document.getElementById("umMailProvider");
+      const manualEl = document.getElementById("umMailManual");
+      const pwWrapEl = document.getElementById("umMailPasswordWrap");
+      const oauthBoxEl = document.getElementById("umMailGoogleOAuthBox");
+      const imapEl = document.getElementById("umMailImap");
+      const imapPortEl = document.getElementById("umMailImapPort");
+      const smtpEl = document.getElementById("umMailSmtp");
+      const smtpPortEl = document.getElementById("umMailSmtpPort");
+
+      const addrVal = String(addrEl?.value || "").trim();
+      const domain = addrVal.includes("@") ? addrVal.split("@").pop().trim().toLowerCase() : "";
+      let prov = getSelectedProvider();
+      if (!prov && domain && epApi && !customProviderMode) {
+        prov = epApi.findByDomain(domain);
+        if (prov) selectedProviderId = prov.id;
+      }
+
+      renderProviderGridAndResults();
+
+      if (chipsEl) {
+        if (prov && Array.isArray(prov.aliases) && prov.aliases.length > 1) {
+          chipsEl.innerHTML = `<span style="font-size:11.5px;opacity:.75;align-self:center;margin-right:2px;">Domain-Endung:</span>` +
+            prov.aliases.map(al => {
+              const act = domain === al || (!domain && al === prov.domain);
+              return `<button type="button" class="um-mail-domain-chip${act ? " is-active" : ""}" data-um-dom-chip="${esc(al)}" style="--prov-color:${esc(prov.brandColor)};">@${esc(al)}</button>`;
+            }).join("");
+        } else {
+          chipsEl.innerHTML = "";
+        }
+      }
+
+      if (prov) {
+        const isGoogle = prov.authType === "oauth_google";
+        if (o.syncServerInputs) {
+          if (imapEl) imapEl.value = prov.imapHost || "";
+          if (imapPortEl) imapPortEl.value = String(prov.imapPort || 993);
+          if (smtpEl) smtpEl.value = prov.smtpHost || "";
+          if (smtpPortEl) smtpPortEl.value = String(prov.smtpPort || 465);
+        }
+        if (manualEl) manualEl.style.display = isGoogle ? "none" : "block";
+        if (pwWrapEl) pwWrapEl.style.display = isGoogle ? "none" : "block";
+        if (oauthBoxEl) oauthBoxEl.style.display = isGoogle ? "block" : "none";
+        if (infoEl) {
+          infoEl.innerHTML = `<div class="um-mail-info-box" style="--prov-color:${esc(prov.brandColor)};">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${epApi ? epApi.renderLogoHtml(prov, 30) : ""}
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:800;font-size:0.95rem;">${esc(prov.name)} <span style="font-size:11.5px;font-weight:600;opacity:.72;">(#${prov.rank} · ${esc(prov.region)})</span></div>
+                <div style="font-size:12px;opacity:.8;">
+                  ${isGoogle
+                    ? "Google Cloud-OAuth: Einmalig verknüpfen, danach geräteübergreifend nutzbar."
+                    : `IMAP: ${esc(prov.imapHost)}:${prov.imapPort} · SMTP: ${esc(prov.smtpHost)}:${prov.smtpPort}`}
+                </div>
+              </div>
+            </div>
+            ${prov.hint ? `<div style="margin-top:8px;font-size:12.5px;opacity:.9;">${esc(prov.hint)}</div>` : ""}
+          </div>`;
+        }
+      } else if (customProviderMode || domain) {
+        if (manualEl) manualEl.style.display = "block";
+        if (pwWrapEl) pwWrapEl.style.display = "block";
+        if (oauthBoxEl) oauthBoxEl.style.display = "none";
+        if (infoEl) {
+          infoEl.innerHTML = `<div class="um-mail-info-box" style="--prov-color:#6b7280;">
+            <strong>${domain ? `Eigener Server für @${esc(domain)}` : "Eigene Domain / Manueller IMAP- & SMTP-Server"}</strong>
+            <div style="margin-top:4px;font-size:12.5px;opacity:.86;">
+              Trage unten deine vollständige E-Mail-Adresse sowie Eingangsserver (IMAP) und Ausgangsserver (SMTP) deines Hosters ein.
+            </div>
+          </div>`;
+        }
+      } else {
+        if (manualEl) manualEl.style.display = "none";
+        if (pwWrapEl) pwWrapEl.style.display = "none";
+        if (oauthBoxEl) oauthBoxEl.style.display = "none";
+        if (infoEl) {
+          infoEl.innerHTML = `<div class="um-mail-info-box" style="--prov-color:#9ca3af;">
+            Wähle oben einen E-Mail-Anbieter aus den Top 6 oder über die Suche – die passende Endung (@gmail.com, @web.de, @icloud.com …) und Serverdaten werden automatisch eingetragen.
+          </div>`;
+        }
+      }
+      if (activeHelpField) {
+        renderHelpPanel(activeHelpField);
+      }
+    };
+
+    function renderHelpPanel(fieldKey, highlightErrId) {
+      const panel = document.getElementById("umMailHelpPanel");
+      const stageEl = document.getElementById("umMailModalStage");
+      const eyebrowEl = document.getElementById("umMailHelpEyebrow");
+      const titleEl = document.getElementById("umMailHelpTitle");
+      const subEl = document.getElementById("umMailHelpSub");
+      const bodyEl = document.getElementById("umMailHelpBody");
+      if (!panel || !stageEl || !bodyEl) return;
+
+      const addrVal = String(document.getElementById("umMailAddr")?.value || "").trim();
+      const prov = getSelectedProvider() || (epApi ? epApi.findByDomain(addrVal) : null);
+      const isGoogleProv = !!(prov && prov.authType === "oauth_google");
+      const rawKey = String(fieldKey || "addr");
+      const isErrorCodesView = rawKey === "errorCodes";
+      const googleOnlyKeys = ["clientId", "clientSecret", "refreshToken"];
+      const imapOnlyKeys = ["password", "imap", "imapPort", "smtp", "smtpPort"];
+      let normalizedKey = rawKey;
+      if (!isErrorCodesView) {
+        if (isGoogleProv && imapOnlyKeys.includes(normalizedKey)) normalizedKey = "clientId";
+        else if (!isGoogleProv && googleOnlyKeys.includes(normalizedKey)) normalizedKey = "password";
+      }
+
+      const allGuides = epApi && typeof epApi.getAllStep2Guides === "function"
+        ? epApi.getAllStep2Guides(prov)
+        : [];
+
+      stageEl.classList.add("has-help");
+      panel.style.display = "flex";
+      if (prov && prov.brandColor) {
+        stageEl.style.setProperty("--prov-color", prov.brandColor);
+        panel.style.setProperty("--prov-color", prov.brandColor);
+      }
+
+      if (isErrorCodesView) {
+        activeHelpField = "errorCodes";
+        document.getElementById("umMailConnectWrap")?.querySelectorAll("[data-um-help-field]").forEach(btn => {
+          btn.classList.toggle("is-active", btn.getAttribute("data-um-help-field") === "errorCodes");
+        });
+        if (eyebrowEl) eyebrowEl.textContent = "Klassische Fehlercodes & Abhilfe";
+        if (titleEl) titleEl.textContent = "Häufige Fehlercodes & Lösungen";
+        if (subEl) subEl.textContent = `${prov ? prov.name : "Alle Anbieter"} · Diagnose`;
+
+        const codes = epApi && typeof epApi.getErrorCodes === "function" ? epApi.getErrorCodes(prov) : [];
+        const provLinks = epApi && typeof epApi.getProviderLinks === "function" ? epApi.getProviderLinks(prov) : [];
+        const findLink = slot => (slot && provLinks.find(l => l.slot === slot)) || null;
+        const cardsHtml = codes.map(c => {
+          const isHl = !!(highlightErrId && c.id === highlightErrId);
+          const lnk = findLink(c.linkSlot);
+          return `<div class="um-mail-err-card${isHl ? " is-highlighted" : ""}" data-um-err-id="${esc(c.id)}">
+            <span class="um-mail-err-code">${esc(c.code)}</span>
+            <div class="um-mail-err-title">${esc(c.title)}</div>
+            <p class="um-mail-err-meaning">${esc(c.meaning)}</p>
+            <ol class="um-mail-err-fixes">${(c.fixes || []).map(f => `<li>${esc(f)}</li>`).join("")}</ol>
+            ${lnk ? `<div style="margin-top:7px;"><a class="um-mail-help-link${isHl ? " is-primary" : ""}" href="${esc(lnk.url)}" target="_blank" rel="noopener noreferrer">
+              <span style="min-width:0;flex:1;"><span>${esc(lnk.label)}</span></span>
+              <span aria-hidden="true" style="font-size:13px;font-weight:800;">↗</span>
+            </a></div>` : ""}
+          </div>`;
+        }).join("");
+
+        const indexHtml = `<div class="um-mail-help-section-lbl">Alle Bereiche in Schritt 2</div>
+          <div class="um-mail-help-index">${allGuides.map(g => `
+            <button type="button" class="um-mail-help-index-btn" data-um-help-jump="${esc(g.fieldKey)}">${esc(g.title)}</button>`).join("")}
+            <button type="button" class="um-mail-help-index-btn is-active" data-um-help-jump="errorCodes">Fehlercodes</button>
+          </div>`;
+
+        bodyEl.innerHTML = `<div class="um-mail-help-badge">Schnellhilfe bei Verbindungsfehlern</div>
+          <div class="um-mail-err-list">${cardsHtml}</div>${indexHtml}`;
+        if (highlightErrId) {
+          const targetCard = bodyEl.querySelector(`.um-mail-err-card[data-um-err-id="${highlightErrId}"]`);
+          if (targetCard && typeof targetCard.scrollIntoView === "function") {
+            targetCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          } else {
+            bodyEl.scrollTop = 0;
+          }
+        } else {
+          bodyEl.scrollTop = 0;
         }
         return;
       }
-      if (!document.getElementById("umMailPw").value) { msg.textContent = "Bitte Passwort eingeben."; return; }
-      msg.textContent = "Einrichtung gespeichert. Verbindungstest laeuft ueber den Mail-Dienst, sobald er verbunden ist.";
+
+      const guide = epApi && typeof epApi.getFieldGuide === "function"
+        ? epApi.getFieldGuide(prov, normalizedKey)
+        : null;
+      activeHelpField = (guide && guide.fieldKey) || normalizedKey;
+
+      document.getElementById("umMailConnectWrap")?.querySelectorAll("[data-um-help-field]").forEach(btn => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-um-help-field") === activeHelpField);
+      });
+
+      if (eyebrowEl) eyebrowEl.textContent = "Erklärung, Fundort & Direktlink";
+      if (titleEl) titleEl.textContent = (guide && guide.title) || "Feld-Hilfe";
+      if (subEl) subEl.textContent = (guide && guide.subtitle) || (prov ? prov.name : "Anbieter");
+
+      const badgeHtml = guide
+        ? `<div class="um-mail-help-badge${guide.required === false ? " is-opt" : ""}">${guide.required === false ? "Optional bei Google-Browser-Login" : "Pflichtfeld in Schritt 2"}</div>`
+        : "";
+      const whatHtml = guide && guide.whatIs
+        ? `<div class="um-mail-help-section-lbl" style="margin-top:4px;">Was ist das?</div>
+           <div class="um-mail-help-what">${esc(guide.whatIs)}</div>`
+        : "";
+      const stepsHtml = guide && Array.isArray(guide.steps) && guide.steps.length
+        ? `<div class="um-mail-help-section-lbl">Schritt für Schritt – Wo finde ich das?</div>
+           <ol class="um-mail-help-steps">${guide.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`
+        : "";
+      const linksHtml = guide && Array.isArray(guide.links) && guide.links.length
+        ? `<div class="um-mail-help-section-lbl">Direkte Verlinkung</div>
+           <div class="um-mail-help-links">${guide.links.map(l => `
+             <a class="um-mail-help-link${l.primary ? " is-primary" : ""}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+               <span style="min-width:0;flex:1;">
+                 ${l.primary ? `<span class="um-mail-link-empf">Direktlink für dieses Feld</span><br>` : ""}
+                 <span>${esc(l.label)}</span>
+                 <span class="um-mail-help-link-host">${esc(l.host || l.url)}</span>
+               </span>
+               <span aria-hidden="true" style="font-size:14px;font-weight:800;">↗</span>
+             </a>`).join("")}
+           </div>`
+        : `<div class="um-mail-help-section-lbl">Direkte Verlinkung</div>
+           <p class="um-mail-help-sec">Bei einer eigenen Domain findest du die Server- und App-Passwort-Daten direkt im Kundenbereich deines Webhosters.</p>`;
+      const secHtml = guide && guide.securityNote
+        ? `<p class="um-mail-help-sec"><strong>Sichtschutz:</strong> ${esc(guide.securityNote)}</p>`
+        : "";
+
+      const indexHtml = allGuides.length
+        ? `<div class="um-mail-help-section-lbl">Alle Bereiche in Schritt 2</div>
+           <div class="um-mail-help-index">${allGuides.map(g => `
+             <button type="button" class="um-mail-help-index-btn${g.fieldKey === activeHelpField ? " is-active" : ""}" data-um-help-jump="${esc(g.fieldKey)}">${esc(g.title)}</button>`).join("")}
+             <button type="button" class="um-mail-help-index-btn" data-um-help-jump="errorCodes">Fehlercodes</button>
+           </div>`
+        : "";
+
+      bodyEl.innerHTML = `${badgeHtml}${whatHtml}${stepsHtml}${linksHtml}${secHtml}${indexHtml}`;
+      bodyEl.scrollTop = 0;
+    }
+
+    const selectProviderById = (id, domainOverride) => {
+      if (!epApi) return;
+      const prov = epApi.findById(id);
+      if (!prov) return;
+      customProviderMode = false;
+      selectedProviderId = prov.id;
+      searchResultsOpen = false;
+      const searchEl = document.getElementById("umMailProviderSearch");
+      const resultsEl = document.getElementById("umMailProviderResults");
+      if (searchEl) searchEl.value = "";
+      if (resultsEl) resultsEl.style.display = "none";
+      const useDomain = domainOverride || prov.domain;
+      const addrEl = document.getElementById("umMailAddr");
+      if (addrEl) {
+        const cur = String(addrEl.value || "").trim();
+        const atIdx = cur.indexOf("@");
+        const localPart = (atIdx >= 0 ? cur.slice(0, atIdx) : cur).replace(/\s+/g, "");
+        addrEl.value = localPart ? `${localPart}@${useDomain}` : `@${useDomain}`;
+        addrEl.classList.remove("is-missing");
+      }
+      updateProviderDetailsUi({ syncServerInputs: true });
+      applyDomainSuffixToInput(useDomain, true);
+    };
+
+    const connectWrapEl = document.getElementById("umMailConnectWrap");
+    connectWrapEl?.addEventListener("click", e => {
+      const stageEl = document.getElementById("umMailModalStage");
+      if (e.target === connectWrapEl || e.target === stageEl) { closeConnect(); return; }
+      const pickBtn = e.target.closest("[data-um-prov-pick]");
+      if (pickBtn) {
+        selectProviderById(pickBtn.getAttribute("data-um-prov-pick"));
+        return;
+      }
+      if (e.target.closest("[data-um-clear-extra]")) {
+        selectedProviderId = "";
+        customProviderMode = false;
+        searchResultsOpen = false;
+        const searchEl = document.getElementById("umMailProviderSearch");
+        if (searchEl) searchEl.value = "";
+        updateProviderDetailsUi({ syncServerInputs: false });
+        return;
+      }
+      if (!e.target.closest("#umMailProviderSearch") && !e.target.closest("#umMailProviderResults") && searchResultsOpen) {
+        searchResultsOpen = false;
+        const resultsEl = document.getElementById("umMailProviderResults");
+        if (resultsEl) resultsEl.style.display = "none";
+      }
+      const domChip = e.target.closest("[data-um-dom-chip]");
+      if (domChip) {
+        const d = domChip.getAttribute("data-um-dom-chip");
+        applyDomainSuffixToInput(d, false);
+        updateProviderDetailsUi({ syncServerInputs: false });
+        applyDomainSuffixToInput(d, true);
+        return;
+      }
+      const helpBtn = e.target.closest("[data-um-help-field]");
+      if (helpBtn) {
+        const fk = helpBtn.getAttribute("data-um-help-field") || "addr";
+        if (activeHelpField === fk && document.getElementById("umMailHelpPanel")?.style.display !== "none") {
+          closeHelpPanel();
+        } else {
+          renderHelpPanel(fk);
+        }
+        return;
+      }
+      const jumpBtn = e.target.closest("[data-um-help-jump]");
+      if (jumpBtn) {
+        renderHelpPanel(jumpBtn.getAttribute("data-um-help-jump") || "addr");
+        return;
+      }
+      if (e.target.closest("#umMailHelpCloseBtn")) {
+        closeHelpPanel();
+        return;
+      }
+      const eyeBtn = e.target.closest("[data-toggle-pw]");
+      if (eyeBtn) {
+        const inp = document.getElementById(eyeBtn.getAttribute("data-toggle-pw"));
+        if (inp) {
+          const orig = inp.getAttribute("data-orig-type") || "text";
+          const toHidden = inp.type !== "password";
+          inp.type = toHidden ? "password" : orig;
+          eyeBtn.innerHTML = eyeIconSvg(toHidden);
+          eyeBtn.setAttribute("aria-pressed", toHidden ? "false" : "true");
+        }
+      }
     });
+
+    connectWrapEl?.addEventListener("input", e => {
+      const inp = e.target.closest(".um-mail-input");
+      if (inp) inp.classList.remove("is-missing");
+    });
+
+    document.getElementById("umMailConnectCloseBtn")?.addEventListener("click", closeConnect);
+
+    state.emailModalEscHandler = ev => {
+      if (ev.key === "Escape") closeConnect();
+    };
+    document.addEventListener("keydown", state.emailModalEscHandler);
+
+    document.getElementById("umMailProviderSearch")?.addEventListener("focus", () => {
+      searchResultsOpen = true;
+      renderProviderGridAndResults();
+    });
+    document.getElementById("umMailProviderSearch")?.addEventListener("input", () => {
+      searchResultsOpen = true;
+      renderProviderGridAndResults();
+    });
+    document.getElementById("umMailCustomProviderBtn")?.addEventListener("click", () => {
+      customProviderMode = true;
+      selectedProviderId = "";
+      searchResultsOpen = false;
+      const searchEl = document.getElementById("umMailProviderSearch");
+      const resultsEl = document.getElementById("umMailProviderResults");
+      if (searchEl) searchEl.value = "";
+      if (resultsEl) resultsEl.style.display = "none";
+      const addrEl = document.getElementById("umMailAddr");
+      if (addrEl) {
+        const cur = String(addrEl.value || "").trim();
+        const atIdx = cur.indexOf("@");
+        if (atIdx >= 0 && epApi && epApi.findByDomain(cur.slice(atIdx + 1))) {
+          const localPart = cur.slice(0, atIdx).trim();
+          addrEl.value = localPart ? `${localPart}@` : "";
+        }
+      }
+      updateProviderDetailsUi({ syncServerInputs: false });
+      addrEl?.focus();
+    });
+
+    const openConnectModal = async () => {
+      const wrap = document.getElementById("umMailConnectWrap");
+      if (!wrap) return;
+      searchResultsOpen = false;
+      closeHelpPanel();
+      clearMissingState();
+      wrap.style.display = "flex";
+      const modalBody = document.getElementById("umMailConnectBody");
+      if (modalBody) modalBody.scrollTop = 0;
+      renderProviderGridAndResults();
+
+      cloudCfg = global.FKCloud && global.FKCloud.loadMailCloudConfig ? await global.FKCloud.loadMailCloudConfig(true) : null;
+      localStatus = global.FKCloud && global.FKCloud.checkLocalMailServiceStatus ? await global.FKCloud.checkLocalMailServiceStatus() : localStatus;
+      refreshStatusUi();
+
+      const addrEl = document.getElementById("umMailAddr");
+      const cidEl = document.getElementById("umMailClientId");
+      const imapEl = document.getElementById("umMailImap");
+      const imapPortEl = document.getElementById("umMailImapPort");
+      const smtpEl = document.getElementById("umMailSmtp");
+      const smtpPortEl = document.getElementById("umMailSmtpPort");
+      const searchEl = document.getElementById("umMailProviderSearch");
+      setMailMsg("", "");
+      if (searchEl) searchEl.value = "";
+
+      const savedEmail = (cloudCfg && cloudCfg.email) || localStatus.email || "";
+      if (addrEl && !addrEl.value && savedEmail) addrEl.value = savedEmail;
+      if (cidEl && !cidEl.value) cidEl.value = (cloudCfg && cloudCfg.clientId) || localStatus.clientId || "";
+
+      const savedProvId = (cloudCfg && (cloudCfg.providerId || cloudCfg.provider)) || "";
+      const matchedProv = (epApi && savedProvId && epApi.findById(savedProvId)) || (epApi && epApi.findByDomain(addrEl?.value || ""));
+      if (matchedProv) {
+        customProviderMode = false;
+        selectedProviderId = matchedProv.id;
+      } else if (cloudCfg && cloudCfg.imapHost) {
+        customProviderMode = true;
+        selectedProviderId = "";
+      } else {
+        customProviderMode = false;
+        selectedProviderId = "";
+      }
+
+      updateProviderDetailsUi({ syncServerInputs: !(cloudCfg && cloudCfg.imapHost) });
+      if (cloudCfg && cloudCfg.imapHost) {
+        if (imapEl) imapEl.value = cloudCfg.imapHost;
+        if (imapPortEl && cloudCfg.imapPort) imapPortEl.value = String(cloudCfg.imapPort);
+        if (smtpEl && cloudCfg.smtpHost) smtpEl.value = cloudCfg.smtpHost;
+        if (smtpPortEl && cloudCfg.smtpPort) smtpPortEl.value = String(cloudCfg.smtpPort);
+      }
+    };
+
+    document.getElementById("umMailConnectOpenBtn")?.addEventListener("click", () => openConnectModal());
+
+    document.getElementById("umMailConnectLocalBtn")?.addEventListener("click", async () => {
+      if (global.FKCloud && typeof global.FKCloud.checkLocalMailServiceStatus === "function") {
+        localStatus = await global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus);
+        refreshStatusUi();
+      }
+      if (localStatus.reachable && localStatus.hasConfig) {
+        window.open("http://localhost:8765/oauth/google/start", "_blank");
+        showToast("Lokale Google-Anmeldung geöffnet – danach auf „In Cloud übernehmen“ klicken.");
+        return;
+      }
+      await openConnectModal();
+      setMailMsg(
+        localStatus.reachable
+          ? "Lokaler Backup-Dienst läuft: Bitte oben E-Mail, Client-ID & Client-Secret eintragen und unten auf „Lokal verbinden (Backup)“ klicken."
+          : "Lokaler Backup-Dienst noch nicht gestartet: Im Projektordner einmal per Doppelklick „Mail-Backup-Setup.cmd“ starten – oder oben Zugangsdaten eintragen.",
+        "info"
+      );
+    });
+
+    const addr = document.getElementById("umMailAddr");
+    addr?.addEventListener("focus", () => {
+      if (String(addr.value || "").startsWith("@")) placeCaretBeforeAt(addr);
+    });
+    addr?.addEventListener("click", () => {
+      if (String(addr.value || "").startsWith("@")) placeCaretBeforeAt(addr);
+    });
+    const syncProviderFromEmailInput = () => {
+      const val = String(addr?.value || "").trim();
+      const domain = val.includes("@") ? val.split("@").pop().trim().toLowerCase() : "";
+      if (domain && epApi) {
+        const hit = epApi.findByDomain(domain);
+        if (hit) {
+          if (customProviderMode || hit.id !== selectedProviderId) {
+            customProviderMode = false;
+            selectedProviderId = hit.id;
+            clearMissingState();
+            updateProviderDetailsUi({ syncServerInputs: true });
+            return;
+          }
+        } else {
+          const curProv = getSelectedProvider();
+          const keepsCustomCompanyDomain = !!(curProv && (curProv.id === "googleworkspace" || curProv.id === "m365"));
+          const isCompleteCustomDomain = /\.[a-z]{2,}$/i.test(domain) && !epApi.LIST.some(p => p.domain.startsWith(domain) || (p.aliases || []).some(a => a.startsWith(domain)));
+          if (!keepsCustomCompanyDomain && isCompleteCustomDomain && (selectedProviderId || !customProviderMode)) {
+            customProviderMode = true;
+            selectedProviderId = "";
+            clearMissingState();
+            const imapEl = document.getElementById("umMailImap");
+            const smtpEl = document.getElementById("umMailSmtp");
+            if (curProv) {
+              if (imapEl && (!imapEl.value || imapEl.value === curProv.imapHost)) imapEl.value = `imap.${domain}`;
+              if (smtpEl && (!smtpEl.value || smtpEl.value === curProv.smtpHost)) smtpEl.value = `smtp.${domain}`;
+            }
+            updateProviderDetailsUi({ syncServerInputs: false });
+            return;
+          }
+        }
+      }
+      updateProviderDetailsUi({ syncServerInputs: false });
+    };
+    addr?.addEventListener("input", syncProviderFromEmailInput);
+    addr?.addEventListener("change", syncProviderFromEmailInput);
+
+    const validateStep2Required = (isGoogle, opts) => {
+      const o = opts || {};
+      clearMissingState();
+      const missing = [];
+      const addrEl = document.getElementById("umMailAddr");
+      const cidEl = document.getElementById("umMailClientId");
+      const secEl = document.getElementById("umMailClientSecret");
+      const rtEl = document.getElementById("umMailRefreshToken");
+      const pwEl = document.getElementById("umMailPw");
+      const imapEl = document.getElementById("umMailImap");
+      const imapPortEl = document.getElementById("umMailImapPort");
+      const smtpEl = document.getElementById("umMailSmtp");
+      const smtpPortEl = document.getElementById("umMailSmtpPort");
+
+      const emailVal = (addrEl?.value || "").trim();
+      const cidVal = (cidEl?.value || "").trim();
+      const secVal = (secEl?.value || "").trim();
+      const rtVal = (rtEl?.value || "").trim();
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+
+      if (!validEmail && (!isGoogle || !rtVal)) {
+        missing.push({ el: addrEl, key: "addr", label: "E-Mail-Adresse" });
+      }
+      if (isGoogle) {
+        if (!cidVal && (!rtVal || o.requireClientPair)) {
+          missing.push({ el: cidEl, key: "clientId", label: "Google Client-ID" });
+        }
+        if (!secVal && !rtVal) {
+          missing.push({ el: secEl, key: "clientSecret", label: "Google Client-Secret" });
+        }
+      } else {
+        const pwVal = (pwEl?.value || "").trim();
+        const imapVal = (imapEl?.value || "").trim();
+        const imapPortVal = Number((imapPortEl?.value || "").trim());
+        const smtpVal = (smtpEl?.value || "").trim();
+        const smtpPortVal = Number((smtpPortEl?.value || "").trim());
+        if (!pwVal) missing.push({ el: pwEl, key: "password", label: "Passwort / App-Passwort" });
+        if (!imapVal) missing.push({ el: imapEl, key: "imap", label: "Eingangsserver (IMAP)" });
+        if (!Number.isFinite(imapPortVal) || imapPortVal < 1 || imapPortVal > 65535) {
+          missing.push({ el: imapPortEl, key: "imapPort", label: "IMAP-Port" });
+        }
+        if (!smtpVal) missing.push({ el: smtpEl, key: "smtp", label: "Ausgangsserver (SMTP)" });
+        if (!Number.isFinite(smtpPortVal) || smtpPortVal < 1 || smtpPortVal > 65535) {
+          missing.push({ el: smtpPortEl, key: "smtpPort", label: "SMTP-Port" });
+        }
+      }
+
+      if (missing.length) {
+        missing.forEach(m => { if (m.el) m.el.classList.add("is-missing"); });
+        const first = missing[0];
+        if (first && first.el) {
+          first.el.scrollIntoView({ behavior: "smooth", block: "center" });
+          first.el.focus();
+        }
+        renderHelpPanel((first && first.key) || "addr");
+        return { ok: false, labels: missing.map(m => m.label) };
+      }
+      return { ok: true };
+    };
+
+    let mailConnectBusy = false;
+    document.getElementById("umMailCloudConnectBtn")?.addEventListener("click", async () => {
+      if (mailConnectBusy) return;
+      const connectBtn = document.getElementById("umMailCloudConnectBtn");
+      const emailVal = (document.getElementById("umMailAddr")?.value || "").trim();
+      const clientIdVal = (document.getElementById("umMailClientId")?.value || "").trim();
+      const clientSecretVal = (document.getElementById("umMailClientSecret")?.value || "").trim();
+      const refreshTokenVal = (document.getElementById("umMailRefreshToken")?.value || "").trim();
+      const imapVal = (document.getElementById("umMailImap")?.value || "").trim();
+      const imapPortVal = Number(document.getElementById("umMailImapPort")?.value || 993);
+      const smtpVal = (document.getElementById("umMailSmtp")?.value || "").trim();
+      const smtpPortVal = Number(document.getElementById("umMailSmtpPort")?.value || 465);
+
+      const prov = getSelectedProvider() || (epApi ? epApi.findByDomain(emailVal) : null);
+      const isGoogle = prov ? prov.authType === "oauth_google" : /(gmail\.com|googlemail\.com)$/i.test(emailVal);
+
+      const check = validateStep2Required(isGoogle);
+      if (!check.ok) {
+        setMailMsg(`Bitte Pflichtfelder in Schritt 2 ausfüllen: ${check.labels.join(", ")}. Rechts im Hilfe-Bereich („i“) findest du die Links & Schritte.`, "error");
+        return;
+      }
+
+      if (isGoogle) {
+        mailConnectBusy = true;
+        if (connectBtn) connectBtn.disabled = true;
+        setMailMsg(
+          refreshTokenVal
+            ? "Prüfe Refresh-Token bei Google und speichere Cloud-Verbindung…"
+            : "Öffne Google-Anmeldung und verknüpfe Cloud-Konto…",
+          "info"
+        );
+        try {
+          if (localStatus.reachable && clientIdVal) {
+            await global.FKCloud.pushCredentialsToLocalMailService({ email: emailVal, clientId: clientIdVal, clientSecret: clientSecretVal });
+          }
+          if (refreshTokenVal) {
+            cloudCfg = await global.FKCloud.verifyAndSaveGmailRefreshToken({
+              email: emailVal,
+              imapHost: imapVal || "imap.gmail.com",
+              imapPort: imapPortVal || 993,
+              smtpHost: smtpVal || "smtp.gmail.com",
+              smtpPort: smtpPortVal || 465,
+              clientId: clientIdVal,
+              clientSecret: clientSecretVal,
+              refreshToken: refreshTokenVal
+            });
+          } else {
+            cloudCfg = await global.FKCloud.connectGmailDirectInBrowser({
+              email: emailVal,
+              clientId: clientIdVal,
+              clientSecret: clientSecretVal
+            });
+          }
+          refreshStatusUi();
+          setMailMsg(`✓ Cloud-Konto ${cloudCfg.email || emailVal} dauerhaft verknüpft!`, "ok");
+          showToast("✓ Cloud-E-Mail-Verbindung gespeichert.");
+          setTimeout(() => { closeConnect(); loadTicketsFromSource("cloud"); }, 600);
+        } catch (err) {
+          setMailMsg(String((err && err.message) || err), "error");
+        } finally {
+          mailConnectBusy = false;
+          if (connectBtn) connectBtn.disabled = false;
+        }
+        return;
+      }
+
+      if (!imapVal) {
+        setMailMsg("Bitte einen Eingangsserver (IMAP) angeben oder oben einen Anbieter wählen.", "error");
+        return;
+      }
+      const pwVal = (document.getElementById("umMailPw")?.value || "").trim();
+      const provId = prov ? prov.id : "custom";
+      const provName = prov ? prov.name : "Eigener IMAP-Server";
+      mailConnectBusy = true;
+      if (connectBtn) connectBtn.disabled = true;
+      setMailMsg(`Prüfe IMAP/SMTP-Anmeldung für ${provName} über die Cloud-Funktion…`, "info");
+      try {
+        if (typeof global.FKCloud?.connectImapViaCloudFunction === "function") {
+          cloudCfg = await global.FKCloud.connectImapViaCloudFunction({
+            email: emailVal,
+            password: pwVal,
+            providerId: provId,
+            providerName: provName,
+            imapHost: imapVal,
+            imapPort: imapPortVal || 993,
+            smtpHost: smtpVal,
+            smtpPort: smtpPortVal || 465
+          });
+          refreshStatusUi();
+          setMailMsg(`✓ ${provName} (${cloudCfg.email || emailVal}) dauerhaft über die Cloud verknüpft!`, "ok");
+          showToast(`✓ ${provName} über Cloud verbunden.`);
+          setTimeout(() => { closeConnect(); loadTicketsFromSource("cloud"); }, 600);
+        } else {
+          throw Object.assign(new Error("CLOUD_BACKEND_NOT_DEPLOYED: Serverseitige Cloud-Mail-Funktion ist noch nicht bereit."), { code: "CLOUD_BACKEND_NOT_DEPLOYED" });
+        }
+      } catch (err) {
+        const errText = String((err && err.message) || err || "");
+        if (err && (err.code === "CLOUD_BACKEND_NOT_DEPLOYED" || /CLOUD_BACKEND_NOT_DEPLOYED/i.test(errText))) {
+          try {
+            cloudCfg = await global.FKCloud.saveMailCloudConfig({
+              email: emailVal,
+              provider: provId,
+              providerId: provId,
+              providerName: provName,
+              authMode: "imap_smtp",
+              imapHost: imapVal,
+              imapPort: imapPortVal || 993,
+              smtpHost: smtpVal,
+              smtpPort: smtpPortVal || 465,
+              connected: false,
+              connectedAt: 0
+            });
+            refreshStatusUi();
+          } catch (_) {}
+          setMailMsg(`Serverdaten für ${provName} (${imapVal}:${imapPortVal || 993}) wurden strukturiert vorgemerkt, aber das serverseitige Cloud-Mail-Backend antwortet noch nicht (CLOUD_BACKEND_NOT_DEPLOYED). Rolle die Cloud-Funktion einmalig im Projekt aus, damit IMAP/SMTP ohne lokales Hilfsprogramm direkt im Browser läuft.`, "error");
+        } else {
+          setMailMsg(errText, "error");
+        }
+      } finally {
+        mailConnectBusy = false;
+        if (connectBtn) connectBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("umMailSyncLocalToCloudBtn")?.addEventListener("click", async () => {
+      const emailVal = (document.getElementById("umMailAddr")?.value || "").trim();
+      const clientIdVal = (document.getElementById("umMailClientId")?.value || "").trim();
+      const clientSecretVal = (document.getElementById("umMailClientSecret")?.value || "").trim();
+      setMailMsg("Übernehme lokale Verbindung in die Cloud…", "info");
+      try {
+        if (localStatus.reachable && (clientIdVal || clientSecretVal || emailVal)) {
+          await global.FKCloud.pushCredentialsToLocalMailService({ email: emailVal, clientId: clientIdVal, clientSecret: clientSecretVal });
+        }
+        const res = await global.FKCloud.syncLocalMailServiceToCloud({
+          email: emailVal,
+          clientId: clientIdVal,
+          clientSecret: clientSecretVal
+        });
+        cloudCfg = res.config;
+        refreshStatusUi();
+        setMailMsg(`✓ Verbindung (${cloudCfg.email || "Gmail"}) in die Cloud übernommen! Ab sofort geräteübergreifend nutzbar.`, "ok");
+        showToast("✓ Cloud-Mail aktiv.");
+        setTimeout(() => { closeConnect(); loadTicketsFromSource("cloud"); }, 600);
+      } catch (err) {
+        setMailMsg(String((err && err.message) || err), "error");
+      }
+    });
+
+    document.getElementById("umMailTestBtn")?.addEventListener("click", async () => {
+      const emailVal = (document.getElementById("umMailAddr")?.value || "").trim();
+      const clientIdVal = (document.getElementById("umMailClientId")?.value || "").trim();
+      const clientSecretVal = (document.getElementById("umMailClientSecret")?.value || "").trim();
+      const imapVal = (document.getElementById("umMailImap")?.value || "").trim();
+      const imapPortVal = Number(document.getElementById("umMailImapPort")?.value || 993);
+      const prov = getSelectedProvider() || (epApi ? epApi.findByDomain(emailVal) : null);
+      const isGoogle = !!(prov && prov.authType === "oauth_google");
+      const check = validateStep2Required(isGoogle, { requireClientPair: isGoogle });
+      if (!check.ok) {
+        setMailMsg(`Bitte Pflichtfelder in Schritt 2 ausfüllen: ${check.labels.join(", ")}.`, "error");
+        return;
+      }
+      if (isGoogle) {
+        const saved = await global.FKCloud.pushCredentialsToLocalMailService({ email: emailVal, clientId: clientIdVal, clientSecret: clientSecretVal });
+        if (!saved.ok) {
+          setMailMsg("Der lokale Backup-Dienst ist derzeit nicht erreichbar. Für den Cloud-Betrieb bitte „In Cloud speichern & verbinden“ nutzen (oder das lokale Setup-Programm starten).", "error");
+          return;
+        }
+        window.open("http://localhost:8765/oauth/google/start", "_blank");
+        setMailMsg("Lokale Google-Anmeldung geöffnet. Danach einfach „Aus lokalem Dienst in Cloud übernehmen“ klicken.", "info");
+        return;
+      }
+      const provLabel = prov ? prov.name : (imapVal || "IMAP");
+      setMailMsg(`Zugangsdaten für ${provLabel} (${imapVal || (prov && prov.imapHost) || "IMAP"}:${imapPortVal}) vorgemerkt (Backup-Dienst).`, "ok");
+    });
+
+    document.getElementById("umMailCloudDisconnectBtn")?.addEventListener("click", async () => {
+      if (!window.confirm("Cloud-E-Mail-Verbindung wirklich trennen?")) return;
+      await global.FKCloud.clearMailCloudConfig();
+      cloudCfg = await global.FKCloud.loadMailCloudConfig(true);
+      refreshStatusUi();
+      setMailMsg("Cloud-Verbindung getrennt.", "info");
+    });
+
+    // Live-Abos & Auto-Laden beim Öffnen des Reiters
+    if (global.FKCloud) {
+      if (typeof global.FKCloud.subscribeEmailOutbox === "function") {
+        state.unsubEmailOutbox = global.FKCloud.subscribeEmailOutbox(list => {
+          outboxItems = Array.isArray(list) ? list : [];
+          if (!box.isConnected) return;
+          updateMailCounts();
+          if (activeFolder === "outbox") renderActiveList();
+        });
+      }
+      if (typeof global.FKCloud.subscribeEmailTicketMeta === "function") {
+        state.unsubEmailMeta = global.FKCloud.subscribeEmailTicketMeta(meta => {
+          emailMetaMap = meta || {};
+          if (!box.isConnected) return;
+          updateMailCounts();
+          if (activeFolder.startsWith("status:")) renderActiveList();
+        });
+      }
+      Promise.all([
+        typeof global.FKCloud.loadMailCloudConfig === "function" ? global.FKCloud.loadMailCloudConfig(true).catch(() => null) : Promise.resolve(null),
+        typeof global.FKCloud.checkLocalMailServiceStatus === "function" ? global.FKCloud.checkLocalMailServiceStatus().catch(() => localStatus) : Promise.resolve(localStatus)
+      ]).then(([cCfg, lSt]) => {
+        if (!box.isConnected) return;
+        cloudCfg = cCfg;
+        localStatus = lSt || localStatus;
+        refreshStatusUi();
+        if (cloudCfg && cloudCfg.connected) {
+          loadTicketsFromSource("cloud");
+        } else if (localStatus.reachable && localStatus.connected) {
+          loadTicketsFromSource("local");
+        } else {
+          renderActiveList();
+        }
+      });
+    } else {
+      renderActiveList();
+    }
+
+    state.emailAgeTimer = setInterval(() => {
+      if (!box.isConnected) {
+        clearInterval(state.emailAgeTimer);
+        state.emailAgeTimer = null;
+        if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
+        document.getElementById("umMailConnectWrap")?.remove();
+        return;
+      }
+      box.querySelectorAll("[data-um-mail-age]").forEach(el => {
+        const a = mailAge(el.getAttribute("data-um-mail-age"));
+        const n = el.querySelector("[data-age-num]");
+        const u = el.querySelector("[data-age-unit]");
+        if (n) n.textContent = String(a.num);
+        if (u) u.textContent = a.unit;
+      });
+    }, 30000);
   }
 
 
@@ -4726,11 +6006,21 @@
     state.activeView = "ticket";
     state.activeContainer = container;
     state.activeCtx = ctx || {};
+    if (typeof state.unsubEmailOutbox === "function") { try { state.unsubEmailOutbox(); } catch (_) {} state.unsubEmailOutbox = null; }
+    if (typeof state.unsubEmailMeta === "function") { try { state.unsubEmailMeta(); } catch (_) {} state.unsubEmailMeta = null; }
+    if (state.emailAgeTimer) { clearInterval(state.emailAgeTimer); state.emailAgeTimer = null; }
+    if (state.emailModalEscHandler) { document.removeEventListener("keydown", state.emailModalEscHandler); state.emailModalEscHandler = null; }
+    document.getElementById("umMailConnectWrap")?.remove();
+    const tabSubtitles = {
+      email: "E-Mail-Tickets über Cloud (geräteübergreifend) oder lokales Backup sowie automatische Kundenservice-Chat-Kopien.",
+      chat: "Alle Kundenservice-Tickets live nach Status (Offen, In Bearbeitung, Beantwortet, Erledigt) – jede erste Kundennachricht öffnet automatisch ein Ticket.",
+      anruf: "Anrufbeantworter & eingegangene Sprachnachrichten."
+    };
     container.innerHTML = `
       <div class="webseite-view um-view">
         <div class="ac-hero-head"><div>
           <h2 id="umTicketTitle">E-Mail-Management</h2>
-          <p class="webseite-subtitle">Alle Kundenservice-Tickets live nach Status (Offen, In Bearbeitung, Beantwortet, Erledigt) – jede erste Kundennachricht öffnet automatisch ein Ticket.</p>
+          <p class="webseite-subtitle">${esc(tabSubtitles[startTab || "email"] || tabSubtitles.chat)}</p>
         </div></div>
         <div style="display:none;">
           <button type="button" data-um-ticket-tab="email" style="padding:36px 20px;font-size:20px;font-weight:700;border-radius:16px;border:1px solid #d1d5db;background:#fff;cursor:pointer;">E-Mail-Management</button>
@@ -4748,7 +6038,7 @@
         const tab = btn.getAttribute("data-um-ticket-tab");
         const box = document.getElementById("umTicketList");
         if (!box) return;
-        if (tab === "email") renderEmailSetup(box);
+        if (tab === "email") renderEmailSetup(box, ctx);
         else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;font-size:18px;text-align:center;padding:40px 0;">Noch in Entwicklung.</p>`;
         else box.innerHTML = `<p style="opacity:.75;">Lade Kundenservice-Chats…</p>`;
         if (tab === "chat") loadTicketChats();
@@ -5856,6 +7146,16 @@
         if (isRealTicket && global.FKCloud.markSupportTicketRead) {
           global.FKCloud.markSupportTicketRead(ticketId, chatId);
         }
+        if (global.FKCloud && typeof global.FKCloud.getCustomerEmailCopyPreference === "function") {
+          global.FKCloud.getCustomerEmailCopyPreference(uid, ticketId).then(pref => {
+            if (selectedTicketKey !== ticketKeyOf(tk)) return;
+            const badge = document.getElementById("umTicketEmailCopyBadge");
+            if (badge) {
+              badge.style.display = pref && pref.enabled ? "inline-flex" : "none";
+              if (pref && pref.enabled) badge.textContent = `E-Mail-Kopie aktiv (${pref.email})`;
+            }
+          }).catch(() => {});
+        }
 
         const customerHistory = allTickets
           .filter(x => x.uid === uid)
@@ -5863,6 +7163,8 @@
 
         const detailCachedMsgs = loadedMsgsByTicketKey.get(ticketKeyOf(tk)) || [];
         const initDsgvoLocked = !!(tk.dsgvoRetention || isLocalDsgvoText(tk.lastMessageText) || isLocalDsgvoText(tk.subject) || detailCachedMsgs.some(m => isLocalDsgvoText(m && m.text)));
+        const resolvedCustEmail = (cust && cust.email) || tk.customerEmail || "";
+        const initEmailCopyOn = !!((cust && typeof cust.kundenserviceEmailCopy === "boolean" ? cust.kundenserviceEmailCopy : tk.emailCopyEnabled) && resolvedCustEmail && resolvedCustEmail.includes("@"));
         const detail = document.getElementById("umChatDetail");
         if (!detail) return;
         detail.innerHTML = `
@@ -5875,6 +7177,7 @@
                     <span style="background:#111827;color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">#${esc(ticketNumber)}</span>
                     <span id="umTicketStatusPill" style="background:${stInfo.bg};color:#fff;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">${esc(stInfo.label)}</span>
                     ${tk.assignedTo ? `<span style="background:#f3f4f6;color:#111;padding:2px 8px;border-radius:99px;font-size:11px;">👤 ${esc(tk.assignedTo)}</span>` : ""}
+                    <span id="umTicketEmailCopyBadge" style="display:${initEmailCopyOn ? "inline-flex" : "none"};background:#dcfce7;color:#166534;border:1px solid #86efac;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;">E-Mail-Kopie aktiv (${esc(resolvedCustEmail)})</span>
                   </div>
                   <div id="umChatStatus" style="font-size:12px;opacity:.75;min-height:16px;margin-top:2px;"></div>
                 </div>
@@ -6544,7 +7847,7 @@
               if (txtEl) txtEl.textContent = "Wird hochgeladen: " + formatMbProgressText(prog.bytesTransferred, prog.totalBytes, prog.progress);
               if (barEl) barEl.style.width = `${prog.progress}%`;
             });
-            await global.FKCloud.sendKundenserviceMedia(chatId, uid, staffActorName, url, caption || "", Object.assign({
+            const sendRes = await global.FKCloud.sendKundenserviceMedia(chatId, uid, staffActorName, url, caption || "", Object.assign({
               isHd: !!isHd,
               mediaMime,
               mediaOverlayJson: mediaOverlayJson || "",
@@ -6553,7 +7856,15 @@
             pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
             URL.revokeObjectURL(localPreviewUrl);
             mergeMsgs();
-            if (msgEl) msgEl.textContent = url ? "✓ Gesendet" : "Upload fehlgeschlagen";
+            if (msgEl) {
+              if (sendRes && sendRes.emailCopy && sendRes.emailCopy.sent) {
+                msgEl.textContent = url ? `✓ Gesendet (+ E-Mail-Kopie an ${sendRes.emailCopy.toEmail})` : "Upload fehlgeschlagen";
+              } else if (sendRes && sendRes.emailCopy && sendRes.emailCopy.queued) {
+                msgEl.textContent = url ? "✓ Gesendet (E-Mail-Kopie wartet in Cloud-Outbox)" : "Upload fehlgeschlagen";
+              } else {
+                msgEl.textContent = url ? "✓ Gesendet" : "Upload fehlgeschlagen";
+              }
+            }
           } catch (err) {
             pendingChatUploads = pendingChatUploads.filter(x => x.localTempId !== tempId);
             URL.revokeObjectURL(localPreviewUrl);
@@ -6690,7 +8001,7 @@
             const replyExtra = activeReplyTarget
               ? { replyToId: activeReplyTarget.id, replyToSender: activeReplyTarget.sender, replyToText: activeReplyTarget.text }
               : {};
-            await global.FKCloud.sendKundenserviceReply(chatId, uid, staffActorName, text, Object.assign({}, replyExtra, ticketExtraBase));
+            const sendRes = await global.FKCloud.sendKundenserviceReply(chatId, uid, staffActorName, text, Object.assign({}, replyExtra, ticketExtraBase));
             activeReplyTarget = null;
             const rBar = document.getElementById("umChatReplyBar");
             if (rBar) rBar.style.display = "none";
@@ -6699,7 +8010,13 @@
             }
             replyEl.value = "";
             updateSendMicButton();
-            msg.textContent = "✓ Gesendet";
+            if (sendRes && sendRes.emailCopy && sendRes.emailCopy.sent) {
+              msg.textContent = `✓ Gesendet (+ E-Mail-Kopie an ${sendRes.emailCopy.toEmail})`;
+            } else if (sendRes && sendRes.emailCopy && sendRes.emailCopy.queued) {
+              msg.textContent = "✓ Gesendet (E-Mail-Kopie in Warteschlange)";
+            } else {
+              msg.textContent = "✓ Gesendet";
+            }
           } catch (err) { msg.textContent = String(err.message || err); }
         });
       };
@@ -7006,6 +8323,13 @@
                     ["DSGVO-Aufbewahrung", dsgvoLocked
                       ? `<span style="color:#991b1b;font-weight:700;">🔒 Aktiv (${esc(dsgvoReason || "Muss gespeichert werden")})${isCurrentAdmin ? " · Admin-Löschung im Test möglich" : ""}</span>`
                       : `<span style="opacity:.8;">Keine DSGVO-Meldung gesetzt (Einstellung über Schnellauswahl im Chat)</span>`],
+                    ["Automatische E-Mail-Kopie", (() => {
+                      const mailAddr = (cust && cust.email) || tk.customerEmail || "";
+                      const activeMail = !!((cust && typeof cust.kundenserviceEmailCopy === "boolean" ? cust.kundenserviceEmailCopy : tk.emailCopyEnabled) && mailAddr && mailAddr.includes("@"));
+                      return activeMail
+                        ? `<span style="color:#166534;font-weight:700;">Aktiv → ${esc(mailAddr)} (vom Kunden im Chat-Menü gewählt)</span>`
+                        : `<span style="opacity:.8;">Aus (vom Kunden nicht aktiviert)</span>`;
+                    })()],
                     ["Kanal", "App Kundenservice-Ticket"]
                   ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:9px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:9px;">${v}</td></tr>`).join("")}
                 </table>
@@ -7171,6 +8495,18 @@
       const onTicketsLoaded = list => {
         allTickets = Array.isArray(list) ? list : [];
         sweepExpiredTickets();
+        if (state.pendingOpenTicketId) {
+          const wanted = state.pendingOpenTicketId;
+          const jumpTk = allTickets.find(x => x.ticketId === wanted || x.chatId === wanted);
+          if (jumpTk) {
+            state.pendingOpenTicketId = "";
+            activeFolder = "alle";
+            renderFilteredTicketList();
+            openTicketDetail(jumpTk);
+            ensureTicketMessagesIndexed(activeFolder);
+            return;
+          }
+        }
         renderFilteredTicketList();
         ensureTicketMessagesIndexed(activeFolder);
         maybeRunDailyTicketPdfSchedule();

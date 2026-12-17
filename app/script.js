@@ -364,6 +364,12 @@ function enterWebToolDashboard(userObj, loginInputUser) {
     if (window.FKCloud && typeof window.FKCloud.setKundenserviceOnline === 'function') {
         window.FKCloud.setKundenserviceOnline(true);
     }
+    if (window.FKCloud && typeof window.FKCloud.setActiveAdminId === 'function' && userObj && (userObj.uid || userObj.id || userObj.docId)) {
+        window.FKCloud.setActiveAdminId(userObj.uid || userObj.id || userObj.docId);
+    }
+    if (window.FKCloud && typeof window.FKCloud.startEmailOutboxAutoDispatcher === 'function') {
+        window.FKCloud.startEmailOutboxAutoDispatcher();
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -840,6 +846,9 @@ if (stayLoggedInToggle) {
 logoutBtn.addEventListener('click', () => {
     if (window.FKCloud && typeof window.FKCloud.setKundenserviceOnline === 'function') {
         window.FKCloud.setKundenserviceOnline(false);
+    }
+    if (window.FKCloud && typeof window.FKCloud.stopEmailOutboxAutoDispatcher === 'function') {
+        window.FKCloud.stopEmailOutboxAutoDispatcher();
     }
     localStorage.removeItem('stayLoggedInUser');
     currentUser = null;
@@ -1868,6 +1877,9 @@ window.saveBankDetails = async function() {
 };
 
 window.showView = function(target) {
+    const staleMailModal = document.getElementById('umMailConnectWrap');
+    if (staleMailModal) staleMailModal.remove();
+
     const contentAreaEl = document.getElementById('contentArea');
     if (contentAreaEl) contentAreaEl.scrollTop = 0;
 

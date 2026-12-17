@@ -4268,7 +4268,7 @@
                 <label>Wetter API-Key (OpenWeatherMap)</label>
                 <div style="display:flex;gap:6px;">
                   <input type="password" id="acWgWeatherApiKey" placeholder="z. B. 8e8239e9..." value="${esc(apiCfg.weatherApiKey)}" autocomplete="off" style="flex:1;">
-                  <button type="button" class="bs-chip-btn" id="acWgToggleKeyBtn" title="API-Key anzeigen/verbergen">👁</button>
+                  <button type="button" class="bs-chip-btn" id="acWgToggleKeyBtn" title="API-Key anzeigen/verbergen" aria-pressed="false" aria-label="API-Key anzeigen oder verbergen" style="display:grid;place-items:center;padding:6px 10px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
                 </div>
               </div>
               <div class="wb-field">
@@ -4355,8 +4355,15 @@
         });
 
         document.getElementById("acWgToggleKeyBtn")?.addEventListener("click", () => {
+          const btn = document.getElementById("acWgToggleKeyBtn");
           const ki = document.getElementById("acWgWeatherApiKey");
-          if (ki) ki.type = ki.type === "password" ? "text" : "password";
+          if (!ki || !btn) return;
+          const isHiddenNow = ki.type !== "password";
+          ki.type = isHiddenNow ? "password" : "text";
+          btn.setAttribute("aria-pressed", isHiddenNow ? "false" : "true");
+          btn.innerHTML = isHiddenNow
+            ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>`
+            : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.35"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
         });
 
         document.getElementById("acTestWeatherApiBtn")?.addEventListener("click", async () => {
