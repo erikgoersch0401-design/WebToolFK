@@ -866,16 +866,26 @@ const studioSubNav = document.getElementById('studioSubNav');
 const rightMenuEl = document.getElementById('rightMenu');
 const brandLogoHome = document.getElementById('brandLogoHome');
 
-let activePlatform = null; // null = Home Startscreen | 'webapp' | 'android' | 'ios' | 'webseite' | 'inhalte' | 'nutzer'
+let activePlatform = null; // null = Home Startscreen | 'anwendungen' | 'inhalte' | 'nutzer' | 'studios'
 
 const PLATFORM_LABELS = {
-    webapp: 'Web App',
-    android: 'Android App',
-    ios: 'iOS App',
-    webseite: 'Webseite',
+    anwendungen: 'Anwendungen Übersicht',
     inhalte: 'Inhalte',
-    nutzer: 'Nutzer verwalten'
+    nutzer: 'Nutzer verwalten',
+    studios: 'Studio verwalten'
 };
+
+function normalizePlatformKey(platform) {
+    if (platform === 'webapp') return { platform: 'anwendungen', defaultTarget: 'anwendungen-webapp' };
+    if (platform === 'android') return { platform: 'anwendungen', defaultTarget: 'android-daten' };
+    if (platform === 'ios') return { platform: 'anwendungen', defaultTarget: 'anwendungen-ios' };
+    if (platform === 'webseite') return { platform: 'anwendungen', defaultTarget: 'webseite-daten' };
+    if (platform === 'anwendungen') return { platform: 'anwendungen', defaultTarget: 'anwendungen-uebersicht' };
+    if (platform === 'studios') return { platform: 'studios', defaultTarget: 'studios' };
+    if (platform === 'inhalte') return { platform: 'inhalte', defaultTarget: 'inhalte-daten' };
+    if (platform === 'nutzer') return { platform: 'nutzer', defaultTarget: 'nutzer-uebersicht' };
+    return { platform: platform || 'anwendungen', defaultTarget: 'anwendungen-uebersicht' };
+}
 
 if (brandLogoHome) {
     brandLogoHome.addEventListener('click', () => {
@@ -893,23 +903,32 @@ function updateRightMenuForPlatform(platform) {
         return;
     }
 
-    const label = PLATFORM_LABELS[platform] || platform;
+    const resolvedPlatform = normalizePlatformKey(platform).platform;
+    const label = PLATFORM_LABELS[resolvedPlatform] || resolvedPlatform;
+    const greyDivider = '<div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>';
     let itemsHtml = '';
-    if (platform === 'webseite') {
+    if (resolvedPlatform === 'anwendungen') {
         itemsHtml = `
-            <div class="right-menu-item active" data-target="webseite-daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="webseite-vorschau">Seiten Vorschau</div>
-            <div class="right-menu-item" data-target="webseite-planer">Änderungen übernehmen</div>
+            ${greyDivider}
+            <div class="right-menu-item active" data-target="anwendungen-uebersicht">Übersicht</div>
+            ${greyDivider}
+            <div class="right-menu-item" data-target="anwendungen-webapp">Web App</div>
+            <div class="right-menu-item" data-target="android-daten">Android App</div>
+            <div class="right-menu-item is-sub" data-target="android-build">App Build-Editor</div>
+            <div class="right-menu-item is-sub" data-target="android-cloud">Cloud-Status</div>
+            <div class="right-menu-item" data-target="anwendungen-ios">iOS App</div>
+            <div class="right-menu-item" data-target="webseite-daten">Webseite</div>
+            <div class="right-menu-item is-sub" data-target="webseite-vorschau">Seiten Vorschau</div>
+            <div class="right-menu-item is-sub" data-target="webseite-planer">Änderungen übernehmen</div>
         `;
-    } else if (platform === 'inhalte') {
+    } else if (resolvedPlatform === 'inhalte') {
         itemsHtml = `
             <div class="right-menu-item active" data-target="inhalte-daten">Daten Zusammenfassung</div>
             <div class="right-menu-item" data-target="inhalte-editor">App &amp; WebApp Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-webseite">Webseite Inhalte</div>
             <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
         `;
-    } else if (platform === 'nutzer') {
-        const greyDivider = '<div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>';
+    } else if (resolvedPlatform === 'nutzer') {
         itemsHtml = `
             ${greyDivider}
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
@@ -922,17 +941,11 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item" data-target="nutzer-chat">Chat-Management</div>
             <div class="right-menu-item" data-target="nutzer-anruf">Anrufbeantworter</div>
         `;
-    } else if (platform === 'android') {
-        itemsHtml = `
-            <div class="right-menu-item active" data-target="android-daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="android-build">App Build-Editor</div>
-            <div class="right-menu-item" data-target="android-cloud">Cloud-Status</div>
-        `;
     } else {
         itemsHtml = `
-            <div class="right-menu-item active" data-target="dashboard">Dashboard Themen</div>
+            <div class="right-menu-item active" data-target="studios">Studios verwalten</div>
+            <div class="right-menu-item" data-target="dashboard">Dashboard Themen</div>
             <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="studios">Studios verwalten</div>
             <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
             <div class="right-menu-item" data-target="bankverbindung">Bankverbindung</div>
         `;
@@ -960,25 +973,19 @@ function updateRightMenuForPlatform(platform) {
 }
 
 window.selectPlatform = function(platform, initialTarget) {
-    activePlatform = platform;
-    updateRightMenuForPlatform(platform);
-    if (platform === 'webseite') {
+    const resolved = normalizePlatformKey(platform);
+    activePlatform = resolved.platform;
+    updateRightMenuForPlatform(activePlatform);
+    if (activePlatform === 'anwendungen') {
         syncWebseiteConfigFromCloud().finally(() => {
-            if (activePlatform === 'webseite') {
+            if (activePlatform === 'anwendungen') {
                 const activeTarget = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
                 if (activeTarget === 'webseite-daten') renderWebseiteDataSummary();
+                else if (activeTarget === 'anwendungen-uebersicht') renderApplicationsOverview();
             }
         });
-        showView(initialTarget || 'webseite-daten');
-    } else if (platform === 'inhalte') {
-        showView(initialTarget || 'inhalte-daten');
-    } else if (platform === 'nutzer') {
-        showView(initialTarget || 'nutzer-uebersicht');
-    } else if (platform === 'android') {
-        showView(initialTarget || 'android-daten');
-    } else {
-        showView(initialTarget || 'dashboard');
     }
+    showView(initialTarget || resolved.defaultTarget);
 };
 
 function renderHomeStartScreen() {
@@ -986,41 +993,14 @@ function renderHomeStartScreen() {
         <div class="home-hub-view">
             <h2 class="home-hub-title">Was möchten Sie verwalten?</h2>
             <div class="home-platform-grid">
-                <button type="button" class="home-platform-card" data-platform="webapp">
+                <button type="button" class="home-platform-card" data-platform="anwendungen">
                     <span class="home-platform-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24">
-                            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-9H6v2h12V9z"/>
+                            <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/>
                         </svg>
                     </span>
-                    <span class="home-platform-name">Web App</span>
-                </button>
-
-                <button type="button" class="home-platform-card" data-platform="android">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.18-.68.5.5 0 0 0-.68.18l-1.87 3.24A11.43 11.43 0 0 0 12 8c-1.69 0-3.28.37-4.71 1.04L5.42 5.8a.5.5 0 0 0-.68-.18.5.5 0 0 0-.18.68L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">Android App</span>
-                </button>
-
-                <button type="button" class="home-platform-card" data-platform="ios">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-1 2.96 1.07.08 2.16-.52 2.82-1.33z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">iOS App</span>
-                    <span class="home-platform-badge">Noch nicht entwickelt</span>
-                </button>
-
-                <button type="button" class="home-platform-card" data-platform="webseite">
-                    <span class="home-platform-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.07 16zm2.95-8H5.07a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/>
-                        </svg>
-                    </span>
-                    <span class="home-platform-name">Webseite</span>
+                    <span class="home-platform-name">Anwendungen Übersicht</span>
+                    <span class="home-platform-sub">Web App, Android App, iOS App &amp; Webseite</span>
                 </button>
 
                 <button type="button" class="home-platform-card" data-platform="inhalte">
@@ -1042,6 +1022,16 @@ function renderHomeStartScreen() {
                     <span class="home-platform-name">Nutzer verwalten</span>
                     <span class="home-platform-sub">Kunden (Mitglieder, Gäste) &amp; Intern (Team, Admins)</span>
                 </button>
+
+                <button type="button" class="home-platform-card" data-platform="studios">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Studio verwalten</span>
+                    <span class="home-platform-sub">Studios, Dashboard, Verträge &amp; Bankverbindung</span>
+                </button>
             </div>
         </div>
     `;
@@ -1052,6 +1042,180 @@ function renderHomeStartScreen() {
             if (p) selectPlatform(p);
         });
     });
+}
+
+function renderApplicationsOverview() {
+    const cloudReady = !!(window.FKCloud && window.FKCloud.isReady && window.FKCloud.isReady());
+    const webCfg = getLocalWebseiteConfig();
+    const totalLinks = webCfg.footerCategories.reduce((sum, c) => sum + (Array.isArray(c.items) ? c.items.length : 0), 0);
+
+    placeholderText.innerHTML = `
+        <div class="webseite-view ac-summary-view">
+            <div class="ac-hero-head">
+                <div>
+                    <h2>Anwendungen Übersicht</h2>
+                    <p class="webseite-subtitle">Alle digitalen Anwendungen zentral verwalten: Web App, Android App, iOS App und öffentliche Webseite.</p>
+                </div>
+                <div class="ac-head-actions">
+                    <span class="ac-cloud-pill ${cloudReady ? 'is-online' : 'is-offline'}">
+                        ${cloudReady ? '● Cloud verbunden (fitnessapp-c2e81)' : '○ Offline (lokaler Cache)'}
+                    </span>
+                </div>
+            </div>
+
+            <div class="home-platform-grid" style="margin-top: 8px;">
+                <button type="button" class="home-platform-card" data-app-target="anwendungen-webapp">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-9H6v2h12V9z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Web App</span>
+                    <span class="home-platform-sub">Browser-App (Desktop, Tablet &amp; Mobil) · Live</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-app-target="android-daten">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.18-.68.5.5 0 0 0-.68.18l-1.87 3.24A11.43 11.43 0 0 0 12 8c-1.69 0-3.28.37-4.71 1.04L5.42 5.8a.5.5 0 0 0-.68-.18.5.5 0 0 0-.18.68L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Android App</span>
+                    <span class="home-platform-sub">FitnessKindV6 · Build-Editor &amp; Cloud-Status</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-app-target="anwendungen-ios">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-1 2.96 1.07.08 2.16-.52 2.82-1.33z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">iOS App</span>
+                    <span class="home-platform-badge">Noch nicht entwickelt</span>
+                </button>
+
+                <button type="button" class="home-platform-card" data-app-target="webseite-daten">
+                    <span class="home-platform-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.07 16zm2.95-8H5.07a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/>
+                        </svg>
+                    </span>
+                    <span class="home-platform-name">Webseite</span>
+                    <span class="home-platform-sub">${catCountLabel(webCfg.footerCategories.length, totalLinks)} · Vorschau &amp; Planer</span>
+                </button>
+            </div>
+        </div>
+    `;
+
+    placeholderText.querySelectorAll('[data-app-target]').forEach(card => {
+        card.addEventListener('click', () => {
+            const target = card.getAttribute('data-app-target');
+            if (target) showView(target);
+        });
+    });
+}
+
+function catCountLabel(cats, links) {
+    return `${cats} Kategorien · ${links} Einträge`;
+}
+
+function renderWebAppOverview() {
+    const cloudReady = !!(window.FKCloud && window.FKCloud.isReady && window.FKCloud.isReady());
+    placeholderText.innerHTML = `
+        <div class="webseite-view ac-summary-view">
+            <div class="ac-hero-head">
+                <div>
+                    <h2>Web App – Übersicht (webapp.html)</h2>
+                    <p class="webseite-subtitle">Browser-basierte FitnessKind WebApp mit voller Cloud-Synchronisation für Mitglieder &amp; Gäste.</p>
+                </div>
+                <div class="ac-head-actions">
+                    <span class="ac-cloud-pill ${cloudReady ? 'is-online' : 'is-offline'}">
+                        ${cloudReady ? '● Cloud verbunden (fitnessapp-c2e81)' : '○ Offline (lokaler Cache)'}
+                    </span>
+                    <a href="webapp.html" target="_blank" rel="noopener" class="onboarding-btn-primary wt-preview-btn" style="text-decoration:none;">Web App öffnen ↗</a>
+                </div>
+            </div>
+
+            <div class="dashboard-grid">
+                <div class="dash-card">
+                    <div class="user-info-label">Plattform-Status</div>
+                    <div class="dash-value" style="color:#16a34a;">Aktiv</div>
+                    <div style="color:#6b7280;font-size:0.8rem;">Desktop, Tablet &amp; Mobil</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Bekannte Kunden</div>
+                    <div class="dash-value">${ALL_MEMBERS.length}</div>
+                    <div style="color:#6b7280;font-size:0.8rem;">Sync mit App &amp; WebApp</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Kurse gesamt</div>
+                    <div class="dash-value">${ALL_COURSES.length}</div>
+                    <div style="color:#6b7280;font-size:0.8rem;">In ${STUDIOS.length} Studios</div>
+                </div>
+                <div class="dash-card">
+                    <div class="user-info-label">Studios angebunden</div>
+                    <div class="dash-value">${STUDIOS.length}</div>
+                    <div style="color:#6b7280;font-size:0.8rem;">Live-Studioauswahl</div>
+                </div>
+            </div>
+
+            <div class="ac-split-cards" style="margin-top:20px;">
+                <div class="ac-mode-card is-focus">
+                    <div class="ac-mode-badge">Inhalte &amp; Design</div>
+                    <h3>App &amp; WebApp Inhalte</h3>
+                    <p>Banner, News, Banner-Widgets, Kurse, Wettkämpfe und Tarife inklusive 1:1 Desktop-, Tablet- und Mobil-Vorschau bearbeiten.</p>
+                    <button type="button" class="onboarding-btn-primary wt-preview-btn" id="waJumpInhalteBtn">→ Inhalte öffnen</button>
+                </div>
+                <div class="ac-mode-card">
+                    <div class="ac-mode-badge is-future">Eigene Kategorie</div>
+                    <h3>Studio verwalten</h3>
+                    <p>Studios, Check-Ins, Dashboard Themen, Verträge und Bankverbindung sind jetzt gebündelt im Startscreen unter <strong>Studio verwalten</strong>.</p>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="waJumpStudiosBtn">→ Studio verwalten öffnen</button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.getElementById('waJumpInhalteBtn')?.addEventListener('click', () => selectPlatform('inhalte', 'inhalte-editor'));
+    document.getElementById('waJumpStudiosBtn')?.addEventListener('click', () => selectPlatform('studios', 'studios'));
+}
+
+function renderIosAppOverview() {
+    placeholderText.innerHTML = `
+        <div class="webseite-view ac-summary-view">
+            <div class="ac-hero-head">
+                <div>
+                    <h2>iOS App – Übersicht</h2>
+                    <p class="webseite-subtitle">Native Apple iOS-Anwendung für iPhone &amp; iPad.</p>
+                </div>
+                <div class="ac-head-actions">
+                    <span class="home-platform-badge">Noch nicht entwickelt</span>
+                </div>
+            </div>
+
+            <div class="ios-info-banner" style="max-width:none;">
+                <strong>Hinweis (iOS App):</strong> Die native iOS App wurde bisher noch nicht entwickelt – die Daten- und Verwaltungsstruktur entspricht konzeptionell der Android App (<code>FitnessKindV6</code>) und greift künftig auf dieselbe Firebase-Cloud (<code>fitnessapp-c2e81</code>) zu.
+            </div>
+
+            <div class="ac-split-cards">
+                <div class="ac-mode-card">
+                    <div class="ac-mode-badge">Vorlage &amp; Architektur</div>
+                    <h3>Android App (FitnessKindV6)</h3>
+                    <p>Aktuelle App-Struktur, Build-Konfiguration und Live-Cloud-Status der Android-Referenzimplementierung einsehen.</p>
+                    <button type="button" class="onboarding-btn-primary wt-preview-btn" id="iosJumpAndroidBtn">→ Zur Android App</button>
+                </div>
+                <div class="ac-mode-card">
+                    <div class="ac-mode-badge is-future">Vorbereitete Cloud-Inhalte</div>
+                    <h3>Zentrale Inhalte</h3>
+                    <p>Alle Banner, Widgets, Kurse, Preise und Studios werden bereits plattformübergreifend über den Bereich <strong>Inhalte</strong> gepflegt.</p>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="iosJumpInhalteBtn">→ Inhalte öffnen</button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.getElementById('iosJumpAndroidBtn')?.addEventListener('click', () => showView('android-daten'));
+    document.getElementById('iosJumpInhalteBtn')?.addEventListener('click', () => selectPlatform('inhalte', 'inhalte-editor'));
 }
 
 const WEBSEITE_STORAGE_KEY = 'fk_webseite_content';
@@ -1716,13 +1880,35 @@ window.showView = function(target) {
         return;
     }
 
+    const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
+    const studioTargets = ['studios', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
+        activePlatform = 'anwendungen';
+        updateRightMenuForPlatform('anwendungen');
+    } else if (studioTargets.includes(target) && activePlatform !== 'studios') {
+        activePlatform = 'studios';
+        updateRightMenuForPlatform('studios');
+    }
+
     const items = document.querySelectorAll('.right-menu-item');
     items.forEach(item => {
         item.classList.remove('active');
         if (item.getAttribute('data-target') === target) item.classList.add('active');
     });
 
-    if (target === 'studios') {
+    if (target === 'anwendungen-uebersicht') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderApplicationsOverview();
+    } else if (target === 'anwendungen-webapp') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderWebAppOverview();
+    } else if (target === 'anwendungen-ios') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderIosAppOverview();
+    } else if (target === 'studios') {
         studioSubNav.style.display = 'flex';
         document.body.classList.add('has-sub-nav');
         updateStudioView();
@@ -1852,13 +2038,9 @@ function renderDashboard() {
     }).length;
 
     const unreadChats = ALL_CHATS.filter(c => c.unread > 0).length;
-    const iosNotice = activePlatform === 'ios'
-        ? `<div class="ios-info-banner"><strong>Hinweis (iOS App):</strong> Die iOS App wurde bisher noch nicht entwickelt – die Verwaltungsstruktur entspricht in der Theorie der Android App.</div>`
-        : '';
 
     placeholderText.innerHTML = `
         <div class="dashboard-view">
-            ${iosNotice}
             <h2 style="color: red; margin-bottom: 30px; text-align: left;">Dashboard Themen</h2>
             <div class="dashboard-grid">
                 <div class="dash-card">

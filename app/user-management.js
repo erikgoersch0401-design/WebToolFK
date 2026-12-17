@@ -9,7 +9,7 @@
   const LOCAL_CACHE_KEY = "fk_webtool_user_mgmt_cache_v1";
 
   const PERMISSION_DEFS = [
-    { key: "webapp",   short: "WebApp",   label: "Web App & Studios",          desc: "Dashboard, Studios, Check-Ins, Kurse & Service" },
+    { key: "webapp",   short: "Studios",  label: "Studios & Anwendungen",      desc: "Studio verwalten, Anwendungen Übersicht, Dashboard, Kurse & Service" },
     { key: "inhalte",  short: "Inhalte",  label: "Inhalte verwalten",          desc: "Banner-Studio, News, Kurse, Pläne & Vorschau" },
     { key: "webseite", short: "Webseite", label: "Webseite & Baukasten",       desc: "Öffentliche Webseite, Baukasten & Zeitplaner" },
     { key: "kunden",   short: "Kunden",   label: "Nutzer: Kunden verwalten",   desc: "Mitglieder, Interessenten & Gäste bearbeiten" },

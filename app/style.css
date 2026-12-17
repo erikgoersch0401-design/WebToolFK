@@ -329,6 +329,14 @@ html.dark-mode, body.dark-mode {
 .right-menu-item {
     padding: 15px 20px; cursor: pointer; transition: 0.2s; border-bottom: 1px solid rgba(255,0,0,0.1);
 }
+.right-menu-item.is-sub {
+    padding: 10px 20px 10px 34px;
+    font-size: 0.88rem;
+    color: #4b5563;
+}
+.dark-mode .right-menu-item.is-sub {
+    color: #b4b4c4;
+}
 .right-menu-item:hover, .right-menu-item.active { background: rgba(255,0,0,0.1); color: red; font-weight: bold; }
 
 /* ==========================================================================
