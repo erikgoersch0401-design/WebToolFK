@@ -2,6 +2,8 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
+> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 04:39 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (letzter Code-Stand: Commit `2976b93` von 04:36 Uhr – *Anwendungen Übersicht*, *Inhalte*, *Nutzer verwalten* & *Studio verwalten*).
+
 > **🤖 Direkt-Auftrag für den KI-Agenten im Android-Projekt `FitnessKindV6`:**  
 > Alle konkreten Anforderungen, Ist-Analyse (Stand Commit `415c4c3`), verbindlichen Firestore-Schemas (`news`, `admin_config/global_dashboard`, `courses`, `challenges`, `memberships`, `studios`, `training_plans`, `media_blobs`, `users`), Pflicht-Code für `CloudMediaLoader.kt` (animierte GIFs & `fkblob://`), Datei-Checkliste und Abnahme-Tests stehen direkt in **[Abschnitt 7: Anweisung für den KI-Agenten in `FitnessKindV6`](#-7-anweisung-für-den-ki-agenten-in-fitnesskindv6-android-cloud-anbindung)**.
 
