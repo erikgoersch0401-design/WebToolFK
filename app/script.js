@@ -4397,6 +4397,33 @@ if (btnImportCloudConfigFile) {
 
 const btnCheckAppUpdates = document.getElementById('btnCheckAppUpdates');
 const btnInstallAppUpdate = document.getElementById('btnInstallAppUpdate');
+
+function applyWebToolUpdateProgress(p) {
+    const wrap = document.getElementById('wtUpdaterProgressWrap');
+    const stepEl = document.getElementById('wtUpdaterProgressStep');
+    const pctEl = document.getElementById('wtUpdaterProgressPct');
+    const barEl = document.getElementById('wtUpdaterProgressBar');
+    const detailEl = document.getElementById('wtUpdaterProgressDetail');
+    if (!wrap) return;
+    if (!p) {
+        wrap.style.display = 'none';
+        return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(Number(p.percent) || 0)));
+    wrap.style.display = 'block';
+    if (stepEl && p.step) stepEl.textContent = String(p.step);
+    if (pctEl) pctEl.textContent = p.etaText ? `${pct} % · ${p.etaText}` : `${pct} %`;
+    if (barEl) {
+        barEl.style.width = `${pct}%`;
+        barEl.classList.toggle('is-active', Boolean(p.active && pct < 100));
+    }
+    if (detailEl) detailEl.textContent = String(p.detail || '');
+}
+
+if (window.FKDesktop && typeof window.FKDesktop.onUpdateProgress === 'function') {
+    window.FKDesktop.onUpdateProgress(payload => applyWebToolUpdateProgress(payload));
+}
+
 if (btnCheckAppUpdates) {
     btnCheckAppUpdates.addEventListener('click', async () => {
         const statusEl = document.getElementById('wtUpdaterStatusText');
@@ -4449,23 +4476,57 @@ if (btnInstallAppUpdate) {
         const statusEl = document.getElementById('wtUpdaterStatusText');
         if (!window.FKDesktop || typeof window.FKDesktop.installAppUpdate !== 'function') return;
         btnInstallAppUpdate.disabled = true;
-        if (msgEl) { msgEl.style.color = '#6b7280'; msgEl.textContent = 'Update wird vorbereitet und geladen… (Setup startet automatisch)'; }
+        if (btnCheckAppUpdates) btnCheckAppUpdates.disabled = true;
+        if (msgEl) { msgEl.style.color = '#6b7280'; msgEl.textContent = 'Update läuft – Fortschritt siehst du oben im Ladebalken.'; }
+        applyWebToolUpdateProgress({
+            percent: 4,
+            step: 'Update wird gestartet…',
+            etaText: 'ca. 1 Min. 25 Sek.',
+            detail: 'Bereite GitHub-Abruf und Windows-Setup vor…',
+            active: true
+        });
         try {
             const res = await window.FKDesktop.installAppUpdate();
             if (res && res.ok) {
+                applyWebToolUpdateProgress({
+                    percent: 100,
+                    step: 'Setup gestartet!',
+                    etaText: 'Fertig',
+                    detail: res.message || 'Windows-Setup-Assistent läuft.',
+                    active: false,
+                    done: true
+                });
                 if (msgEl) { msgEl.style.color = '#16a34a'; msgEl.textContent = res.message || '✓ Setup-Installer für das Update wurde gestartet.'; }
             } else if (res && res.fallbackUrl) {
+                applyWebToolUpdateProgress(null);
                 if (statusEl) statusEl.textContent = res.error || 'Kein direkter Auto-Install möglich – GitHub wird geöffnet.';
                 if (typeof window.FKDesktop.openExternal === 'function') {
                     await window.FKDesktop.openExternal(res.fallbackUrl);
                 }
             } else {
+                applyWebToolUpdateProgress({
+                    percent: 0,
+                    step: 'Update fehlgeschlagen',
+                    etaText: '',
+                    detail: (res && res.error) || 'Bitte erneut versuchen.',
+                    active: false,
+                    error: true
+                });
                 if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = (res && res.error) || 'Update konnte nicht installiert werden.'; }
             }
         } catch (err) {
+            applyWebToolUpdateProgress({
+                percent: 0,
+                step: 'Update fehlgeschlagen',
+                etaText: '',
+                detail: err && err.message ? err.message : String(err),
+                active: false,
+                error: true
+            });
             if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = err && err.message ? err.message : String(err); }
         } finally {
             btnInstallAppUpdate.disabled = false;
+            if (btnCheckAppUpdates) btnCheckAppUpdates.disabled = false;
         }
     });
 }
