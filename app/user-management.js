@@ -2206,6 +2206,7 @@
         ${isEdit ? `
         <div class="um-filter-pills" role="tablist" aria-label="Kundenbereiche" style="margin:10px 0;">
           <button type="button" class="um-filter-pill active" data-um-tab="stammdaten">Stammdaten</button>
+          <button type="button" class="um-filter-pill" data-um-tab="sepa">Vertrag &amp; SEPA</button>
           <button type="button" class="um-filter-pill" data-um-tab="community">Community</button>
           <button type="button" class="um-filter-pill" data-um-tab="training">Training</button>
           <button type="button" class="um-filter-pill" data-um-tab="crownbot">CrownBot</button>
@@ -2387,6 +2388,52 @@
           <div class="um-form-section">CrownBot (nur Nutzungsdaten)</div>
           <p><strong>Sitzungen gesamt:</strong> ${c.crownBotSessionsTotal || 0}</p>
           <p style="opacity:.75;">Der Gesprächsverlauf wird hier bewusst nicht angezeigt. CrownBot-Gespräche können Gesundheitsdaten enthalten und sind ohne ausdrückliche Einwilligung des Mitglieds für Admins tabu.</p>
+        </div>
+        <div data-um-panel="sepa" style="display:none;padding:6px 2px;">
+          <div class="um-form-section">Vertrag &amp; SEPA-Mandat (geschütztes Dokument)</div>
+          <div style="padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;background:#f9fafb;margin-bottom:10px;font-size:12.5px;">
+            <div><strong>Vertrag / Tarif:</strong> ${esc(curTier || "Kein Vertrag")} · <strong>Beitrag:</strong> ${Number(c.membershipPrice || 0).toFixed(2)} EUR · <strong>Offene Zahlungen:</strong> <span style="color:${Number(c.openPayments || 0) > 0 ? "#b91c1c" : "inherit"};font-weight:700;">${Number(c.openPayments || 0).toFixed(2)} EUR</span></div>
+            <div style="margin-top:4px;"><strong>SEPA-Status:</strong> <span id="umSepaStatusLbl">${esc(c.sepaStatus || "nicht_eingerichtet")}</span> · <strong>IBAN (maskiert):</strong> <span id="umSepaMaskedLbl" style="font-family:monospace;">${c.sepaIbanLast4 ? "•••• " + esc(c.sepaIbanLast4) : "—"}</span> · <strong>Mandatsreferenz:</strong> <span id="umSepaRefLbl">${esc(c.sepaMandateRef || "—")}</span></div>
+          </div>
+          ${(global.FKCloud && typeof global.FKCloud.hasFinanceRight === "function" && global.FKCloud.hasFinanceRight(ctx && ctx.currentUser)) ? `
+            <div class="um-grid-2">
+              <div class="wb-field"><label>Kontoinhaber</label><input type="text" id="umSepaHolder" value="${esc(getFullName(c))}"></div>
+              <div class="wb-field"><label>SEPA-Status</label>
+                <select id="umSepaStatusSel">
+                  <option value="aktiv" ${c.sepaStatus === "aktiv" ? "selected" : ""}>Aktiv</option>
+                  <option value="pausiert" ${c.sepaStatus === "pausiert" ? "selected" : ""}>Pausiert</option>
+                  <option value="widerrufen" ${c.sepaStatus === "widerrufen" ? "selected" : ""}>Widerrufen</option>
+                  <option value="nicht_eingerichtet" ${!c.sepaStatus || c.sepaStatus === "nicht_eingerichtet" ? "selected" : ""}>Nicht eingerichtet</option>
+                </select>
+              </div>
+            </div>
+            <div class="um-grid-3">
+              <div class="wb-field"><label>Neue IBAN (wird geschützt gespeichert, nie im Klartext in Listen)</label><input type="password" id="umSepaIban" autocomplete="off" placeholder="DE89 3704 0044 0532 0130 00"></div>
+              <div class="wb-field"><label>BIC (optional)</label><input type="text" id="umSepaBic" placeholder="COBADEFFXXX"></div>
+              <div class="wb-field"><label>Mandatsdatum</label><input type="date" id="umSepaDate" value="${new Date().toISOString().slice(0, 10)}"></div>
+            </div>
+            <div class="um-grid-2">
+              <div class="wb-field"><label>Mandatsreferenz</label><input type="text" id="umSepaRef" value="${esc(c.sepaMandateRef || "")}" placeholder="Wird automatisch vergeben falls leer"></div>
+              <div class="wb-field"><label>Gläubiger-ID</label><input type="text" id="umSepaCreditor" value="DE98ZZZ09999999999"></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umSepaSaveBtn">SEPA-Mandat geschützt speichern</button>
+              <span id="umSepaFeedback" style="font-size:12px;"></span>
+            </div>
+            <small style="display:block;opacity:.75;margin-top:6px;">Die IBAN wird ausschließlich im geschützten Dokument <code>payment_sepa_mandates</code> gespeichert und jede Änderung im Finanzen-Audit-Log protokolliert. Keine Roh-Kartendaten zulässig.</small>
+          ` : `
+            <div style="padding:10px 12px;border-radius:10px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-size:12.5px;">
+              SEPA- &amp; IBAN-Bearbeitung ist nur für Admins mit Finanzen-Recht freigeschaltet. In der Übersicht sind nur Status und letzte 4 Stellen sichtbar.
+            </div>
+          `}
+          <div class="um-form-section" style="margin-top:14px;">Kanal-Verknüpfung (Telegram &amp; WhatsApp)</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;background:#f9fafb;font-size:12.5px;">
+            <div>
+              <strong>Telegram-ID:</strong> <span id="umTgIdLbl">${esc(c.telegramChatId || "Nicht verknüpft")}</span> ·
+              <strong>Verbindungs-Code:</strong> <code id="umTgCodeLbl">${esc(c.telegramLinkCode || "—")}</code>
+            </div>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umTgGenCodeBtn">Telegram-Code erzeugen</button>
+          </div>
         </div>` : ""}
       </div>
     `;
@@ -2536,6 +2583,65 @@
         isAdmin: isViewerAdmin,
         prefix: "umCust",
         ctx
+      });
+
+      // Geschütztes SEPA-Mandat laden & speichern (nur mit Finanzen-Recht)
+      if (global.FKCloud && typeof global.FKCloud.hasFinanceRight === "function" && global.FKCloud.hasFinanceRight(ctx && ctx.currentUser)) {
+        if (typeof global.FKCloud.getCustomerSepaMandate === "function") {
+          global.FKCloud.getCustomerSepaMandate(c.docId || c.uid, ctx && ctx.currentUser).then(m => {
+            if (!m || !backdrop.isConnected) return;
+            const setV = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val; };
+            setV("umSepaHolder", m.accountHolder);
+            setV("umSepaStatusSel", m.status);
+            setV("umSepaBic", m.bic);
+            setV("umSepaDate", m.mandateDate);
+            setV("umSepaRef", m.mandateRef);
+            setV("umSepaCreditor", m.creditorId);
+            const stEl = document.getElementById("umSepaStatusLbl"); if (stEl) stEl.textContent = m.status || "—";
+            const msEl = document.getElementById("umSepaMaskedLbl"); if (msEl) msEl.textContent = m.ibanMasked || "—";
+            const rfEl = document.getElementById("umSepaRefLbl"); if (rfEl) rfEl.textContent = m.mandateRef || "—";
+          }).catch(() => {});
+        }
+        document.getElementById("umSepaSaveBtn")?.addEventListener("click", async () => {
+          const fb = document.getElementById("umSepaFeedback");
+          try {
+            const saved = await global.FKCloud.saveCustomerSepaMandate(c.docId || c.uid, {
+              customerName: getFullName(c),
+              accountHolder: document.getElementById("umSepaHolder")?.value || "",
+              status: document.getElementById("umSepaStatusSel")?.value || "aktiv",
+              iban: document.getElementById("umSepaIban")?.value || "",
+              bic: document.getElementById("umSepaBic")?.value || "",
+              mandateDate: document.getElementById("umSepaDate")?.value || "",
+              mandateRef: document.getElementById("umSepaRef")?.value || "",
+              creditorId: document.getElementById("umSepaCreditor")?.value || "",
+              ibanLast4: c.sepaIbanLast4 || "",
+              ibanMasked: c.sepaIbanLast4 ? ("•••• " + c.sepaIbanLast4) : ""
+            }, ctx && ctx.currentUser);
+            c.sepaStatus = saved.status;
+            c.sepaIbanLast4 = saved.ibanLast4;
+            c.sepaMandateRef = saved.mandateRef;
+            const stEl = document.getElementById("umSepaStatusLbl"); if (stEl) stEl.textContent = saved.status;
+            const msEl = document.getElementById("umSepaMaskedLbl"); if (msEl) msEl.textContent = saved.ibanMasked;
+            const rfEl = document.getElementById("umSepaRefLbl"); if (rfEl) rfEl.textContent = saved.mandateRef;
+            const ibInp = document.getElementById("umSepaIban"); if (ibInp) ibInp.value = "";
+            if (fb) { fb.style.color = "#15803d"; fb.textContent = "SEPA-Mandat geschützt gespeichert & im Audit-Log protokolliert."; }
+          } catch (err) {
+            if (fb) { fb.style.color = "#b91c1c"; fb.textContent = (err && err.message) || String(err); }
+          }
+        });
+      }
+
+      document.getElementById("umTgGenCodeBtn")?.addEventListener("click", async () => {
+        if (!global.FKCloud || typeof global.FKCloud.generateTelegramLinkCode !== "function") return;
+        try {
+          const res = await global.FKCloud.generateTelegramLinkCode(c.docId || c.uid);
+          c.telegramLinkCode = res.code;
+          const lbl = document.getElementById("umTgCodeLbl");
+          if (lbl) lbl.textContent = res.code;
+          showToast("Telegram-Verbindungs-Code erzeugt: " + res.code);
+        } catch (err) {
+          showToast("Fehler: " + ((err && err.message) || err), true);
+        }
       });
     }
 

@@ -394,6 +394,12 @@ function enterWebToolDashboard(userObj, loginInputUser) {
             });
         }
     }
+    if (window.FKTicketBotHub && typeof window.FKTicketBotHub.startListeners === 'function') {
+        window.FKTicketBotHub.startListeners();
+    }
+    if (window.FKPayments && typeof window.FKPayments.startListeners === 'function') {
+        window.FKPayments.startListeners();
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -900,6 +906,12 @@ logoutBtn.addEventListener('click', () => {
     if (window.FKAccessControl && typeof window.FKAccessControl.stopRealtimeSubscriptions === 'function') {
         window.FKAccessControl.stopRealtimeSubscriptions();
     }
+    if (window.FKTicketBotHub && typeof window.FKTicketBotHub.stopListeners === 'function') {
+        window.FKTicketBotHub.stopListeners();
+    }
+    if (window.FKPayments && typeof window.FKPayments.stopListeners === 'function') {
+        window.FKPayments.stopListeners();
+    }
     localStorage.removeItem('stayLoggedInUser');
     currentUser = null;
     pendingInitialOwner = null;
@@ -1046,13 +1058,11 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
             ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-warnungen">Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
-            <div class="right-menu-item" data-target="nutzer-wiedervorlagen">Wiedervorlagen <span id="umFollowUpRightBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
+            <div class="right-menu-item" data-target="nutzer-tickets">Ticket Management <span id="umFollowUpRightBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
             ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
-            <div class="right-menu-item" data-target="nutzer-email">E-Mail-Management</div>
             <div class="right-menu-item" data-target="nutzer-systemmails">System-Mails</div>
-            <div class="right-menu-item" data-target="nutzer-chat">Chat-Management</div>
             <div class="right-menu-item" data-target="nutzer-anruf">Anrufbeantworter</div>
         `;
     } else {
@@ -1060,6 +1070,7 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item active" data-target="studios">Studios verwalten</div>
             <div class="right-menu-item" data-target="zugangskontrolle">Zugangskontrolle &amp; RFID</div>
             <div class="right-menu-item" data-target="checkin-historie">Check-in Live-Historie</div>
+            <div class="right-menu-item" data-target="bezahlung">Bezahlung &amp; Finanzen</div>
             <div class="right-menu-item" data-target="dashboard">Dashboard Themen</div>
             <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
             <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
@@ -2162,19 +2173,24 @@ window.showView = function(target) {
     }
 
     const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
-    const studioTargets = ['studios', 'zugangskontrolle', 'checkin-historie', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    const studioTargets = ['studios', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    const nutzerTargets = ['nutzer-uebersicht', 'nutzer-kunden', 'nutzer-intern', 'nutzer-warnungen', 'nutzer-tickets', 'nutzer-wiedervorlagen', 'nutzer-email', 'nutzer-systemmails', 'nutzer-chat', 'nutzer-anruf'];
     if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
     } else if (studioTargets.includes(target) && activePlatform !== 'studios') {
         activePlatform = 'studios';
         updateRightMenuForPlatform('studios');
+    } else if (nutzerTargets.includes(target) && activePlatform !== 'nutzer') {
+        activePlatform = 'nutzer';
+        updateRightMenuForPlatform('nutzer');
     }
 
+    const activeHighlightTarget = ['nutzer-email', 'nutzer-chat', 'nutzer-wiedervorlagen'].includes(target) ? 'nutzer-tickets' : target;
     const items = document.querySelectorAll('.right-menu-item');
     items.forEach(item => {
         item.classList.remove('active');
-        if (item.getAttribute('data-target') === target) item.classList.add('active');
+        if (item.getAttribute('data-target') === activeHighlightTarget) item.classList.add('active');
     });
 
     if (target === 'anwendungen-uebersicht') {
@@ -2210,6 +2226,18 @@ window.showView = function(target) {
             window.FKAccessControl.renderCheckInLiveHistoryView(placeholderText, {
                 currentUser,
                 studios: STUDIOS,
+                onNavigate: nextTarget => showView(nextTarget)
+            });
+        }
+    } else if (target === 'bezahlung') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKPayments && typeof window.FKPayments.renderPaymentsView === 'function') {
+            window.FKPayments.renderPaymentsView(placeholderText, {
+                currentUser,
+                members: ALL_MEMBERS,
+                studios: STUDIOS,
+                contracts: ALL_CONTRACTS,
                 onNavigate: nextTarget => showView(nextTarget)
             });
         }
@@ -2294,7 +2322,7 @@ window.showView = function(target) {
         if (window.FKAndroidContentEditor) {
             window.FKAndroidContentEditor.renderAndroidCloudStatus(placeholderText);
         }
-    } else if (target === 'nutzer-uebersicht' || target === 'nutzer-kunden' || target === 'nutzer-intern' || target === 'nutzer-warnungen' || target === 'nutzer-wiedervorlagen' || target === 'nutzer-email' || target === 'nutzer-systemmails' || target === 'nutzer-chat' || target === 'nutzer-anruf') {
+    } else if (nutzerTargets.includes(target)) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         const umCtx = {
@@ -2304,9 +2332,10 @@ window.showView = function(target) {
             contracts: ALL_CONTRACTS,
             onNavigate: nextTarget => showView(nextTarget)
         };
-        if (target === 'nutzer-wiedervorlagen') {
-            if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderFollowUpsView === 'function') {
-                window.FKStudioExtensions.renderFollowUpsView(placeholderText, umCtx);
+        if (target === 'nutzer-tickets' || target === 'nutzer-email' || target === 'nutzer-chat' || target === 'nutzer-wiedervorlagen') {
+            const subMap = { 'nutzer-email': 'email', 'nutzer-chat': 'chat', 'nutzer-wiedervorlagen': 'wiedervorlagen', 'nutzer-tickets': 'alle' };
+            if (window.FKTicketBotHub && typeof window.FKTicketBotHub.renderTicketManagementView === 'function') {
+                window.FKTicketBotHub.renderTicketManagementView(placeholderText, umCtx, subMap[target] || 'alle');
             }
         } else if (target === 'nutzer-systemmails') {
             if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderSystemMailsView === 'function') {
@@ -2315,8 +2344,6 @@ window.showView = function(target) {
         } else if (window.FKUserManagement) {
             if (target === 'nutzer-kunden') window.FKUserManagement.renderCustomers(placeholderText, umCtx);
             else if (target === 'nutzer-warnungen') window.FKUserManagement.renderWarnings(placeholderText, umCtx);
-            else if (target === 'nutzer-email') window.FKUserManagement.renderTickets(placeholderText, umCtx, 'email');
-            else if (target === 'nutzer-chat') window.FKUserManagement.renderTickets(placeholderText, umCtx, 'chat');
             else if (target === 'nutzer-anruf') window.FKUserManagement.renderTickets(placeholderText, umCtx, 'anruf');
             else if (target === 'nutzer-intern') window.FKUserManagement.renderInternal(placeholderText, umCtx);
             else window.FKUserManagement.renderOverview(placeholderText, umCtx);
