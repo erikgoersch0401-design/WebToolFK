@@ -11,6 +11,8 @@ Dieses Dokument hält dauerhafte Architektur-Entscheidungen und langfristige Pro
 - **Angelegte Desktop-Repos:**
   - `WebToolFKWindowsApp` (`..\WebToolFKWindowsApp`, GitHub: `https://github.com/erikgoersch0401-design/WebToolFKWindowsApp`): Offizielle native Windows-Desktop-App für WebToolFK (Studiomanager + Webseite-Editor + automatisch unsichtbar im Hintergrund gestarteter `mail-service/server.js` + native Ordner- und Setup-Steuerung via `window.FKDesktop`, Vorgänger-Entwurf unter `..\FitnessKind-WebTool-Windows`).
   - `WebAppFKWindowsApp` (`..\WebAppFKWindowsApp`, GitHub: `https://github.com/erikgoersch0401-design/WebAppFKWindowsApp`): Separate native Windows-Desktop-App für die Mitglieder-WebApp (`webapp.html`) & Webseite (`webseite.html`).
+- **Offener Folgepunkt · Member-App vs. Android (`FitnessKindV6`):** Die **Member-App** (`webapp.html` / `WebAppFKWindowsApp`) muss später noch einmal komplett gegen die aktuelle Android-App (`FitnessKindV6`) gegengeprüft und genauer angeglichen werden, da einige Bereiche noch ältere Stände nutzen und neuere Android-Funktionen dort noch nicht vollständig bzw. nicht exakt umgesetzt sind.
+- **Offener Folgepunkt · Einheitliche Desktop-Namen passend zu Start-Untertiteln:** In einem späteren Schritt (inkl. sauberer `%APPDATA%`-Pfad-Migration) sollen die unter Windows und auf dem Desktop angezeigten App- und Verknüpfungsnamen (`productName` / Verknüpfung) exakt an die Untertitel der Startanimation angepasst werden (**FitnessKind Studiomanagement** und **FitnessKind Member-App**).
 
 ## 2. Weitere verbindliche Konventionen
 - **Update-Log pflegen:** Alle abgeschlossenen Arbeiten und offenen Langfrist-Punkte im Update-Log von `README.md` dokumentieren.

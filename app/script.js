@@ -4397,31 +4397,169 @@ if (btnImportCloudConfigFile) {
 
 const btnCheckAppUpdates = document.getElementById('btnCheckAppUpdates');
 const btnInstallAppUpdate = document.getElementById('btnInstallAppUpdate');
+const wtUpdateState = { dismissedCommit: '' };
+const wtEnergyAnim = { rafId: 0, displayPct: 0, targetPct: 0, active: false, phase: 0 };
+
+function renderWebToolEnergyWave() {
+    const wrap = document.getElementById('wtUpdaterProgressWrap');
+    const barEl = document.getElementById('wtUpdaterProgressBar');
+    const canvas = document.getElementById('wtUpdaterWaveCanvas');
+    if (!wrap || !barEl || wrap.style.display === 'none') {
+        wtEnergyAnim.rafId = 0;
+        return;
+    }
+
+    const diff = wtEnergyAnim.targetPct - wtEnergyAnim.displayPct;
+    if (Math.abs(diff) > 0.08) {
+        wtEnergyAnim.displayPct += diff * 0.14;
+    } else {
+        wtEnergyAnim.displayPct = wtEnergyAnim.targetPct;
+    }
+    const pct = Math.max(0, Math.min(100, wtEnergyAnim.displayPct));
+    barEl.style.width = `${pct.toFixed(2)}%`;
+    wrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+
+    if (canvas) {
+        const w = Math.max(120, Math.round(canvas.clientWidth || 380));
+        const h = Math.max(20, Math.round(canvas.clientHeight || 26));
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            const fillW = Math.max(0, Math.min(w, (pct / 100) * w));
+            if (fillW > 4) {
+                const midY = h / 2;
+                wtEnergyAnim.phase += 0.16;
+                ctx.save();
+                ctx.beginPath();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                for (let x = 0; x <= fillW; x += 2) {
+                    const edgeFade = Math.min(1, x / 18, Math.max(0, (fillW - x) / 14));
+                    const wave = Math.sin(x * 0.085 - wtEnergyAnim.phase * 1.9) * 4.6
+                        + Math.sin(x * 0.21 + wtEnergyAnim.phase * 2.8) * 2.6;
+                    const spike = Math.pow(Math.max(0, Math.sin(x * 0.035 - wtEnergyAnim.phase * 1.4)), 6) * 5.2;
+                    const y = midY + (wave + spike) * edgeFade * (wtEnergyAnim.active ? 1 : 0.35);
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.shadowColor = '#ff3848';
+                ctx.shadowBlur = 10;
+                ctx.strokeStyle = 'rgba(255, 195, 200, 0.92)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                const tipGrad = ctx.createRadialGradient(fillW, midY, 0, fillW, midY, 11);
+                tipGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+                tipGrad.addColorStop(0.45, 'rgba(255, 58, 74, 0.85)');
+                tipGrad.addColorStop(1, 'rgba(229, 9, 20, 0)');
+                ctx.fillStyle = tipGrad;
+                ctx.beginPath();
+                ctx.arc(fillW, midY, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+    }
+
+    if (wtEnergyAnim.active || Math.abs(wtEnergyAnim.targetPct - wtEnergyAnim.displayPct) > 0.12) {
+        wtEnergyAnim.rafId = requestAnimationFrame(renderWebToolEnergyWave);
+    } else {
+        wtEnergyAnim.rafId = 0;
+    }
+}
 
 function applyWebToolUpdateProgress(p) {
     const wrap = document.getElementById('wtUpdaterProgressWrap');
-    const stepEl = document.getElementById('wtUpdaterProgressStep');
-    const pctEl = document.getElementById('wtUpdaterProgressPct');
     const barEl = document.getElementById('wtUpdaterProgressBar');
-    const detailEl = document.getElementById('wtUpdaterProgressDetail');
     if (!wrap) return;
     if (!p) {
+        if (wtEnergyAnim.rafId) {
+            cancelAnimationFrame(wtEnergyAnim.rafId);
+            wtEnergyAnim.rafId = 0;
+        }
+        wtEnergyAnim.active = false;
+        wtEnergyAnim.targetPct = 0;
+        wtEnergyAnim.displayPct = 0;
+        if (barEl) barEl.style.width = '0%';
         wrap.style.display = 'none';
         return;
     }
-    const pct = Math.max(0, Math.min(100, Math.round(Number(p.percent) || 0)));
+    const target = Math.max(0, Math.min(100, Math.round(Number(p.percent) || 0)));
     wrap.style.display = 'block';
-    if (stepEl && p.step) stepEl.textContent = String(p.step);
-    if (pctEl) pctEl.textContent = p.etaText ? `${pct} % · ${p.etaText}` : `${pct} %`;
-    if (barEl) {
-        barEl.style.width = `${pct}%`;
-        barEl.classList.toggle('is-active', Boolean(p.active && pct < 100));
+    wtEnergyAnim.targetPct = target;
+    wtEnergyAnim.active = Boolean(p.active && target < 100);
+    if (p.done) wtEnergyAnim.displayPct = 100;
+    if (!wtEnergyAnim.rafId) {
+        wtEnergyAnim.rafId = requestAnimationFrame(renderWebToolEnergyWave);
     }
-    if (detailEl) detailEl.textContent = String(p.detail || '');
+}
+
+function applyWebToolUpdateBadge(res) {
+    const burgerBadge = document.getElementById('wtBurgerUpdateBadge');
+    const menuBadge = document.getElementById('wtMenuUpdateBadge');
+    const banner = document.getElementById('wtUpdateBanner');
+    const bannerCount = document.getElementById('wtUpdateBannerCount');
+    const bannerText = document.getElementById('wtUpdateBannerText');
+    const statusEl = document.getElementById('wtUpdaterStatusText');
+
+    if (!res || !res.ok || !res.hasUpdate) {
+        if (burgerBadge) burgerBadge.style.display = 'none';
+        if (menuBadge) menuBadge.style.display = 'none';
+        if (banner) banner.style.display = 'none';
+        return;
+    }
+
+    const count = Math.max(1, Number(res.updateCount) || 1);
+    const label = count > 99 ? '99+' : String(count);
+    if (burgerBadge) {
+        burgerBadge.textContent = label;
+        burgerBadge.style.display = '';
+    }
+    if (menuBadge) {
+        menuBadge.textContent = label;
+        menuBadge.style.display = '';
+    }
+    if (bannerCount) bannerCount.textContent = label;
+    if (bannerText) {
+        bannerText.textContent = count === 1 ? '1 neues Update verfügbar' : `${count} neue Updates verfügbar`;
+    }
+    if (banner) {
+        const isDismissed = res.remoteCommit && wtUpdateState.dismissedCommit === res.remoteCommit;
+        banner.dataset.remoteCommit = String(res.remoteCommit || '');
+        banner.style.display = isDismissed ? 'none' : '';
+    }
+    if (statusEl && res.remoteVersion) {
+        const remSha = res.remoteShortSha ? ` (${res.remoteShortSha})` : '';
+        statusEl.textContent = `${count === 1 ? '1 neues Update' : `${count} neue Updates`} verfügbar: v${res.remoteVersion}${remSha}`;
+    }
+}
+
+const btnWtBannerOpenUpdater = document.getElementById('btnWtBannerOpenUpdater');
+const btnWtBannerDismiss = document.getElementById('btnWtBannerDismiss');
+if (btnWtBannerOpenUpdater) {
+    btnWtBannerOpenUpdater.addEventListener('click', () => {
+        const banner = document.getElementById('wtUpdateBanner');
+        if (banner) banner.style.display = 'none';
+        openSystemUpdateModal(false);
+    });
+}
+if (btnWtBannerDismiss) {
+    btnWtBannerDismiss.addEventListener('click', () => {
+        const banner = document.getElementById('wtUpdateBanner');
+        if (banner) {
+            wtUpdateState.dismissedCommit = banner.dataset.remoteCommit || wtUpdateState.dismissedCommit;
+            banner.style.display = 'none';
+        }
+    });
 }
 
 if (window.FKDesktop && typeof window.FKDesktop.onUpdateProgress === 'function') {
     window.FKDesktop.onUpdateProgress(payload => applyWebToolUpdateProgress(payload));
+}
+if (window.FKDesktop && typeof window.FKDesktop.onUpdateAvailable === 'function') {
+    window.FKDesktop.onUpdateAvailable(payload => applyWebToolUpdateBadge(payload));
 }
 
 if (btnCheckAppUpdates) {
@@ -4446,12 +4584,14 @@ if (btnCheckAppUpdates) {
                 if (statusEl) statusEl.textContent = (res && res.error) ? res.error : 'Update-Prüfung fehlgeschlagen.';
                 return;
             }
+            applyWebToolUpdateBadge(res);
             const curVer = res.currentVersion || '1.0.0';
             const remVer = res.remoteVersion || curVer;
             const remSha = res.remoteShortSha ? ` (${res.remoteShortSha})` : '';
             const msgLine = res.remoteMessage ? ` · ${res.remoteMessage}` : '';
             if (res.hasUpdate) {
-                if (statusEl) statusEl.textContent = `Neues Update verfügbar: v${remVer}${remSha}${msgLine}`;
+                const count = Math.max(1, Number(res.updateCount) || 1);
+                if (statusEl) statusEl.textContent = `${count === 1 ? '1 neues Update' : `${count} neue Updates`} verfügbar: v${remVer}${remSha}${msgLine}`;
                 if (btnInstallAppUpdate) {
                     btnInstallAppUpdate.textContent = res.canAutoUpdate ? 'Update jetzt installieren' : 'Auf GitHub öffnen';
                     btnInstallAppUpdate.style.display = '';
@@ -4477,25 +4617,12 @@ if (btnInstallAppUpdate) {
         if (!window.FKDesktop || typeof window.FKDesktop.installAppUpdate !== 'function') return;
         btnInstallAppUpdate.disabled = true;
         if (btnCheckAppUpdates) btnCheckAppUpdates.disabled = true;
-        if (msgEl) { msgEl.style.color = '#6b7280'; msgEl.textContent = 'Update läuft – Fortschritt siehst du oben im Ladebalken.'; }
-        applyWebToolUpdateProgress({
-            percent: 4,
-            step: 'Update wird gestartet…',
-            etaText: 'ca. 1 Min. 25 Sek.',
-            detail: 'Bereite GitHub-Abruf und Windows-Setup vor…',
-            active: true
-        });
+        if (msgEl) { msgEl.style.color = '#6b7280'; msgEl.textContent = 'Update läuft…'; }
+        applyWebToolUpdateProgress({ percent: 4, active: true });
         try {
             const res = await window.FKDesktop.installAppUpdate();
             if (res && res.ok) {
-                applyWebToolUpdateProgress({
-                    percent: 100,
-                    step: 'Setup gestartet!',
-                    etaText: 'Fertig',
-                    detail: res.message || 'Windows-Setup-Assistent läuft.',
-                    active: false,
-                    done: true
-                });
+                applyWebToolUpdateProgress({ percent: 100, active: false, done: true });
                 if (msgEl) { msgEl.style.color = '#16a34a'; msgEl.textContent = res.message || '✓ Setup-Installer für das Update wurde gestartet.'; }
             } else if (res && res.fallbackUrl) {
                 applyWebToolUpdateProgress(null);
@@ -4504,25 +4631,11 @@ if (btnInstallAppUpdate) {
                     await window.FKDesktop.openExternal(res.fallbackUrl);
                 }
             } else {
-                applyWebToolUpdateProgress({
-                    percent: 0,
-                    step: 'Update fehlgeschlagen',
-                    etaText: '',
-                    detail: (res && res.error) || 'Bitte erneut versuchen.',
-                    active: false,
-                    error: true
-                });
+                applyWebToolUpdateProgress({ percent: 0, active: false, error: true });
                 if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = (res && res.error) || 'Update konnte nicht installiert werden.'; }
             }
         } catch (err) {
-            applyWebToolUpdateProgress({
-                percent: 0,
-                step: 'Update fehlgeschlagen',
-                etaText: '',
-                detail: err && err.message ? err.message : String(err),
-                active: false,
-                error: true
-            });
+            applyWebToolUpdateProgress({ percent: 0, active: false, error: true });
             if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = err && err.message ? err.message : String(err); }
         } finally {
             btnInstallAppUpdate.disabled = false;
