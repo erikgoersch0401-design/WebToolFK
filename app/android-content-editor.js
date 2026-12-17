@@ -14,14 +14,66 @@
   const LOCAL_CACHE_KEY = "fk_android_content_cache_v1";
 
   const CATEGORIES = [
-    { key: "news", label: "Banner-Studio", collection: "news + admin_config", icon: "🎨", desc: "Neuen Banner anlegen, leere Plätze sehen & per Mehrfach-Auswahl überall platzieren" },
-    { key: "dashboard", label: "Tipp & Hinweise", collection: "admin_config", icon: "🔥", desc: "Tipp des Tages, Community-Hinweis, Gutschein-Aktion & alle Banner-Details" },
-    { key: "courses", label: "Kurse & Kurs-Banner", collection: "courses", icon: "🗓️", desc: "Kursplan, Trainer, Zeiten, Plätze & Kurs-Banner" },
-    { key: "challenges", label: "Wettkämpfe & Challenges", collection: "challenges", icon: "🏆", desc: "Wettkämpfe, Challenges, Schwierigkeitsgrade & Banner" },
-    { key: "memberships", label: "Preise & Verträge", collection: "memberships", icon: "💳", desc: "Tarife, Rabatt-Aktionen, Startpaket, Laufzeit & Leistungen" },
-    { key: "studios", label: "Studios & Auslastung", collection: "studios", icon: "🏢", desc: "Standorte, Live-Auslastung, Öffnungszeiten & Kontaktdaten" },
-    { key: "plans", label: "Trainingspläne", collection: "training_plans", icon: "🏋️", desc: "Offizielle Studio-Trainingspläne mit Übungen & Pausenzeiten" }
+    { key: "news", label: "Banner-Studio", collection: "news + admin_config", icon: "", desc: "Neuen Banner anlegen, leere Plätze sehen & per Mehrfach-Auswahl überall platzieren" },
+    { key: "widgets", label: "Banner-Widgets & APIs", collection: "admin_config", icon: "", desc: "Einheitliches Standard-Banner-Design (4 Modelle), Wetter-API-Key & Fitness-Widgets" },
+    { key: "dashboard", label: "Tipp & Hinweise", collection: "admin_config", icon: "", desc: "Studio-Tipp, Community-Hinweis, Gutschein-Aktion & alle Banner-Details" },
+    { key: "courses", label: "Kurse & Kurs-Banner", collection: "courses", icon: "", desc: "Kursplan, Trainer, Zeiten, Plätze & Kurs-Banner" },
+    { key: "challenges", label: "Wettkämpfe & Challenges", collection: "challenges", icon: "", desc: "Wettkämpfe, Challenges, Schwierigkeitsgrade & Banner" },
+    { key: "memberships", label: "Preise & Verträge", collection: "memberships", icon: "", desc: "Tarife, Rabatt-Aktionen, Startpaket, Laufzeit & Leistungen" },
+    { key: "studios", label: "Studios & Auslastung", collection: "studios", icon: "", desc: "Standorte, Live-Auslastung, Öffnungszeiten & Kontaktdaten" },
+    { key: "plans", label: "Trainingspläne", collection: "training_plans", icon: "", desc: "Offizielle Studio-Trainingspläne mit Übungen & Pausenzeiten" }
   ];
+
+  const FALLBACK_DESIGN_MODELS = [
+    { id: "fitness_dark", name: "FitnessKind Sport Dark", badge: "Sportlich & Kontrast", desc: "Dunkle Carbon-Fläche (#141418), roter Akzentrahmen, Live-Badge & große KPI rechts." },
+    { id: "glass_hero", name: "Glassmorphism Hero", badge: "Modern & Glasig", desc: "Verlauf mit Akzent-Glow, transparente Info-Pills und zentrierte Hero-Darstellung." },
+    { id: "split_kpi", name: "Split-Dashboard KPI", badge: "Daten-Fokus 2-Spalten", desc: "Links Titel & Kontext, rechts hervorgehobene KPI-Kachel mit Icon und Kennzahl." },
+    { id: "minimal_clean", name: "Minimal Clean", badge: "Klar & Kompakt", desc: "Kontraststarker Akzentstreifen links, klare Typografie & kompakte Meta-Chips." }
+  ];
+
+  function getWidgetDesignModels() {
+    return (global.FKCloud && Array.isArray(global.FKCloud.BANNER_WIDGET_DESIGN_MODELS))
+      ? global.FKCloud.BANNER_WIDGET_DESIGN_MODELS
+      : FALLBACK_DESIGN_MODELS;
+  }
+
+  function getDefaultWidgetsList() {
+    if (global.FKCloud && typeof global.FKCloud.normalizeBannerWidgets === "function") {
+      return global.FKCloud.normalizeBannerWidgets([]);
+    }
+    return [
+      { id: "w_weather", type: "weather", label: "Studio-Wetter", icon: "🌤️", title: "Studio-Wetter", subtitle: "Wetter & Trainings-Check für dein Studio", apiSource: "weather_api", enabled: true, order: 0, accentColor: "#F59E0B", customText: "", weeklyGoal: 3 },
+      { id: "w_occupancy", type: "studio_occupancy", label: "Studio-Auslastung", icon: "🏢", title: "Studio-Auslastung", subtitle: "Live-Status & Öffnungszeiten", apiSource: "firestore_studios", enabled: true, order: 1, accentColor: "#10B981", customText: "", weeklyGoal: 3 },
+      { id: "w_week", type: "weekly_training", label: "Diese Woche", icon: "🏋️", title: "Diese Woche", subtitle: "Geplante Workouts & Gym-Besuche", apiSource: "user_profile", enabled: true, order: 2, accentColor: "#3B82F6", customText: "", weeklyGoal: 3 },
+      { id: "w_last", type: "last_workout", label: "Letztes Training", icon: "💪", title: "Letztes Training", subtitle: "Deine letzte absolvierte Einheit", apiSource: "user_profile", enabled: true, order: 3, accentColor: "#8B5CF6", customText: "", weeklyGoal: 3 },
+      { id: "w_course", type: "next_course", label: "Nächster Kurs / Event", icon: "🗓️", title: "Nächster Studio-Kurs", subtitle: "Aktuelle Kurse & Termine aus der Cloud", apiSource: "firestore_courses", enabled: true, order: 4, accentColor: "#EC4899", customText: "", weeklyGoal: 3 },
+      { id: "w_discover", type: "discover_studio", label: "Studio entdecken", icon: "📍", title: "Studio entdecken", subtitle: "Weitere Standorte mit Adresse & Auslastung", apiSource: "firestore_studios", enabled: false, order: 5, accentColor: "#06B6D4", customText: "", weeklyGoal: 3 },
+      { id: "w_streak", type: "training_streak", label: "Wochenziel & Streak", icon: "🔥", title: "Wochenziel & Streak", subtitle: "Check-In-Fortschritt diese Woche", apiSource: "user_profile", enabled: false, order: 6, accentColor: "#EF4444", customText: "", weeklyGoal: 3 },
+      { id: "w_tip", type: "studio_tip", label: "Studio-Tipp", icon: "💡", title: "Studio-Tipp", subtitle: "Fitness-Hinweis aus dem Inhalts-Manager", apiSource: "cloud_config", enabled: false, order: 7, accentColor: "#EAB308", customText: "", weeklyGoal: 3 }
+    ];
+  }
+
+  function getNormalizedApiCfg(raw) {
+    if (global.FKCloud && typeof global.FKCloud.normalizeWidgetApiConfig === "function") {
+      return global.FKCloud.normalizeWidgetApiConfig(raw);
+    }
+    const r = raw && typeof raw === "object" ? raw : {};
+    return {
+      weatherProvider: r.weatherProvider === "open_meteo" ? "open_meteo" : "openweathermap",
+      weatherApiKey: String(r.weatherApiKey || "").trim(),
+      weatherUnits: r.weatherUnits === "imperial" ? "imperial" : "metric",
+      weatherFallbackToOpenMeteo: r.weatherFallbackToOpenMeteo !== false,
+      customFeedUrl: String(r.customFeedUrl || "").trim(),
+      customFeedApiKey: String(r.customFeedApiKey || "").trim()
+    };
+  }
+
+  function normalizeWidgetsLocal(list) {
+    if (global.FKCloud && typeof global.FKCloud.normalizeBannerWidgets === "function") {
+      return global.FKCloud.normalizeBannerWidgets(list);
+    }
+    return Array.isArray(list) && list.length ? list : getDefaultWidgetsList();
+  }
 
   const DASHBOARD_THEMES = {
     Gym: "#1A1A1A",
@@ -132,11 +184,15 @@
 
   function getDefaultDashboardCfg() {
     return {
-      tipOfTheDayTitle: "🔥 Tipp des Tages",
-      tipOfTheDayContent: "0,5 L Wasser vor jeder Mahlzeit! Trinke mindestens 30 Minuten vor dem Essen ein großes Glas Wasser.",
+      tipOfTheDayTitle: "",
+      tipOfTheDayContent: "",
       tipOfTheDayBgColor: "#2D1E05",
       rotatorIntervalSec: 8,
       welcomeSubtext: "Willkommen zurück im Studio!",
+      bannerWidgetDesignModel: "fitness_dark",
+      bannerWidgetAccentColor: "#FF0000",
+      widgetApiConfig: getNormalizedApiCfg({}),
+      bannerWidgets: getDefaultWidgetsList(),
       homeHeroBannerUrl: "",
       homeHeroBannerActive: false,
       homeHeroBannerFit: "cover",
@@ -267,8 +323,12 @@
 
   function getCategoryCount(key) {
     if (key === "news") return state.news.length;
+    if (key === "widgets") {
+      const list = normalizeWidgetsLocal(state.dashboard && state.dashboard.bannerWidgets);
+      return list.filter(w => w.enabled !== false).length;
+    }
     if (key === "dashboard") {
-      let c = 1; // Tipp des Tages
+      let c = state.dashboard.tipOfTheDayContent ? 1 : 0;
       if (state.dashboard.homeHeroBannerActive) c++;
       if (state.dashboard.trainingBannerActive) c++;
       if (state.dashboard.topHotbarBannerActive) c++;
@@ -501,6 +561,7 @@
 
     const CAT_SCREEN_META = {
       news: { nav: "home", screenTitle: "Home · News & Banner", url: "webapp.fitnesskind.de/#home" },
+      widgets: { nav: "home", screenTitle: "Home · Standard-Banner-Widgets", url: "webapp.fitnesskind.de/#home" },
       dashboard: { nav: "home", screenTitle: "Home · In-App-Banner", url: "webapp.fitnesskind.de/#home" },
       training_home: { nav: "training", screenTitle: "Training · Übersicht", url: "webapp.fitnesskind.de/#training" },
       community: { nav: "community", screenTitle: "Community", url: "webapp.fitnesskind.de/#community" },
@@ -1079,12 +1140,45 @@
       return el ? !!el.checked : !!fallback;
     }
 
+    let liveWeatherPreviewSample = null;
+
+    function buildModelPreviewCardHtml(model, accentColor, isSelected) {
+      const m = model || FALLBACK_DESIGN_MODELS[0];
+      const acc = accentColor || "#FF0000";
+      const sampleTemp = liveWeatherPreviewSample && liveWeatherPreviewSample.ok ? liveWeatherPreviewSample.tempLabel : "18°C";
+      const sampleCond = liveWeatherPreviewSample && liveWeatherPreviewSample.ok ? liveWeatherPreviewSample.condition : "Sonnig · Outdoor & Gym";
+      const sampleStudio = liveWeatherPreviewSample && liveWeatherPreviewSample.studio ? liveWeatherPreviewSample.studio : "Bergheim";
+      return `
+        <button type="button" class="ac-wg-model-card${isSelected ? " is-selected" : ""}" data-select-model="${esc(m.id)}">
+          <div class="ac-wg-model-head">
+            <strong>${esc(m.name)}</strong>
+            <span class="ac-wg-model-badge">${isSelected ? "✓ Aktiv" : esc(m.badge)}</span>
+          </div>
+          <div class="ac-wg-mini-banner model-${esc(m.id)}" style="--wg-acc:${esc(acc)};">
+            ${m.id === "minimal_clean" ? `<span class="ac-wg-accent-strip" style="background:${esc(acc)};"></span>` : ""}
+            <div class="ac-wg-mini-top">
+              <span class="ac-wg-pill">${esc(sampleStudio)}</span>
+              <span class="ac-wg-pill">Wetter-API</span>
+            </div>
+            <div class="ac-wg-mini-main">
+              <div>
+                <div class="ac-wg-mini-title">🌤️ Studio-Wetter</div>
+                <div class="ac-wg-mini-sub">${esc(sampleCond)}</div>
+              </div>
+              <div class="ac-wg-mini-kpi">${esc(sampleTemp)}</div>
+            </div>
+          </div>
+          <small class="ac-wg-model-desc">${esc(m.desc)}</small>
+        </button>
+      `;
+    }
+
     function readLiveDashboardDraft() {
       const base = state.dashboard || {};
       const out = Object.assign({}, base);
       if (document.getElementById("acDashForm")) {
         Object.assign(out, {
-          tipOfTheDayTitle: readVal("acTipTitle") || base.tipOfTheDayTitle || "🔥 Tipp des Tages",
+          tipOfTheDayTitle: readVal("acTipTitle") || base.tipOfTheDayTitle || "",
           tipOfTheDayContent: readVal("acTipContent") || base.tipOfTheDayContent || "",
           welcomeSubtext: readVal("acWelcomeSub") || base.welcomeSubtext || "",
           tipOfTheDayBgColor: readVal("acTipColor") || base.tipOfTheDayBgColor || "#2D1E05",
@@ -1111,6 +1205,20 @@
           voucherPromoCode: readVal("acVoucherCode") || base.voucherPromoCode || "",
           voucherPromoDesc: readVal("acVoucherDesc") || base.voucherPromoDesc || ""
         });
+      }
+      if (document.getElementById("acWidgetsForm")) {
+        out.bannerWidgetDesignModel = state.dashboard.bannerWidgetDesignModel || "fitness_dark";
+        out.bannerWidgetAccentColor = readVal("acWgAccentColor") || state.dashboard.bannerWidgetAccentColor || "#FF0000";
+        out.rotatorIntervalSec = Math.max(3, Math.min(60, Number(readVal("acWgRotSec") || base.rotatorIntervalSec || 8)));
+        out.widgetApiConfig = getNormalizedApiCfg({
+          weatherProvider: readVal("acWgWeatherProvider") || "openweathermap",
+          weatherApiKey: readVal("acWgWeatherApiKey"),
+          weatherUnits: readVal("acWgWeatherUnits") || "metric",
+          weatherFallbackToOpenMeteo: readChecked("acWgWeatherFallback", true),
+          customFeedUrl: readVal("acWgCustomFeedUrl"),
+          customFeedApiKey: readVal("acWgCustomFeedKey")
+        });
+        out.bannerWidgets = normalizeWidgetsLocal(state.dashboard.bannerWidgets);
       }
       // Im Banner-Studio Live-Entwurf inkl. individueller Einzelbereich-Skalierung & Fit-Modus sofort spiegeln!
       if (isBannerStudioActive() && bannerDraft.isActive !== false) {
@@ -1218,17 +1326,19 @@
         });
       } else if (cat === "dashboard") {
         const d = readLiveDashboardDraft();
-        banners.push({
-          id: "tip",
-          badge: "Home · Tagestipp",
-          badgeClass: "is-amber",
-          bg: d.tipOfTheDayBgColor || "#2D1E05",
-          imageUrl: "",
-          title: d.tipOfTheDayTitle || "🔥 Tipp des Tages",
-          text: d.tipOfTheDayContent || "0.5L Wasser vor jeder Mahlzeit!",
-          metaLeft: `Rotator: ${d.rotatorIntervalSec || 8}s`,
-          facts: ["Bereich: HomeFragment (#cardTip)", "Dokument: admin_config/global_dashboard"]
-        });
+        if (d.tipOfTheDayContent || d.tipOfTheDayTitle) {
+          banners.push({
+            id: "tip",
+            badge: "Home · Studio-Tipp (Cloud)",
+            badgeClass: "is-amber",
+            bg: d.tipOfTheDayBgColor || "#2D1E05",
+            imageUrl: "",
+            title: d.tipOfTheDayTitle || "💡 Studio-Tipp",
+            text: d.tipOfTheDayContent || "",
+            metaLeft: `Rotator: ${d.rotatorIntervalSec || 8}s`,
+            facts: ["Bereich: HomeFragment (#cardTip)", "Dokument: admin_config/global_dashboard"]
+          });
+        }
         if (d.homeHeroBannerActive && d.homeHeroBannerUrl) {
           banners.push({
             id: "hero",
@@ -1546,82 +1656,215 @@
       return banners;
     }
 
-    // Baut die echten HomeFragment-Rotator-Slides ([0] Tipp des Tages, [1] Diese Woche, [2] Studio-Auslastung, [3] Letztes Training, [4] Studio entdecken, [5..N] alle aktiven News inkl. Live-Entwurf)
+    // Baut den Home-Rotator 100% Cloud-gesteuert: aktive Cloud-News + aktivierte Fitness-Banner-Widgets im gewählten Design-Modell
     function buildAndroidHomeRotatorSlides(preferNewsFirst) {
       const d = readLiveDashboardDraft();
-      const firstStudio = state.studios[0] || { name: "Bergheim", occupancy: "gut besucht", openingHours: "Mo–So: 06:00 – 23:00", bannerImageUrl: "" };
+      const firstStudio = state.studios[0] || { name: "Bergheim", occupancy: "gut besucht", openingHours: "Mo–So: 06:00 – 23:00", address: "", bannerImageUrl: "" };
       const otherStudio = state.studios[1] || firstStudio;
+      const firstCourse = state.courses.find(c => c && c.isActive !== false) || null;
+      const apiCfg = getNormalizedApiCfg(d.widgetApiConfig);
+      const model = d.bannerWidgetDesignModel || "fitness_dark";
+      const globalAccent = d.bannerWidgetAccentColor || "#FF0000";
       const newsSlides = collectPreviewBanners("news");
 
-      const coreSlides = [
-        {
-          id: "tip",
-          pickCat: "dashboard",
-          badge: "Tipp des Tages",
+      const activeWidgets = normalizeWidgetsLocal(d.bannerWidgets).filter(w => w.enabled !== false);
+      const widgetSlides = activeWidgets.map(w => {
+        const acc = w.accentColor || globalAccent;
+        if (w.type === "weather") {
+          const wOk = liveWeatherPreviewSample && liveWeatherPreviewSample.ok;
+          const kpi = wOk ? liveWeatherPreviewSample.tempLabel : (apiCfg.weatherApiKey ? "Live API" : "Open-Meteo");
+          const sub = wOk
+            ? `${firstStudio.name}: ${liveWeatherPreviewSample.condition} – ${liveWeatherPreviewSample.fitnessHint}`
+            : `${firstStudio.name}: ${w.subtitle || "Wetter & Trainings-Check über Cloud-API"}`;
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: apiCfg.weatherApiKey ? "Wetter-API" : "Open-Meteo",
+            badgeClass: "is-amber",
+            bg: "#141418",
+            imageUrl: "",
+            title: `${w.icon || "🌤️"} ${w.title || "Studio-Wetter"}`,
+            text: sub,
+            kpiValue: kpi,
+            kpiSub: firstStudio.name,
+            footerLabel: `${w.title || "Studio-Wetter"} · ${firstStudio.name}`,
+            facts: [`Design-Modell: ${model}`, `API: ${apiCfg.weatherProvider}`, `Key: ${apiCfg.weatherApiKey ? "Hinterlegt" : "Open-Meteo Fallback"}`]
+          };
+        }
+        if (w.type === "studio_occupancy") {
+          const occ = firstStudio.occupancy || "gut besucht";
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: "Firestore Live",
+            badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : "is-green",
+            bg: "#12261E",
+            imageUrl: firstStudio.bannerImageUrl || "",
+            title: `${w.icon || "🏢"} ${w.title || "Studio-Auslastung"}`,
+            text: `${firstStudio.name}${firstStudio.openingHours ? " · " + firstStudio.openingHours : ""}`,
+            kpiValue: occ,
+            kpiSub: firstStudio.name,
+            footerLabel: `${firstStudio.name} · Auslastung`,
+            facts: [`Design-Modell: ${model}`, "Quelle: Firestore studios", `Auslastung: ${occ}`]
+          };
+        }
+        if (w.type === "weekly_training") {
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: "Profil-Daten",
+            bg: "#1B2A4A",
+            imageUrl: "",
+            title: `${w.icon || "🏋️"} ${w.title || "Diese Woche"}`,
+            text: w.subtitle || "Deine geplanten Workouts & Check-Ins dieser Woche",
+            kpiValue: "Check-Ins",
+            kpiSub: "Diese Woche",
+            footerLabel: w.title || "Diese Woche",
+            facts: [`Design-Modell: ${model}`, "Quelle: Mitglieder-Check-Ins & Trainingskalender"]
+          };
+        }
+        if (w.type === "last_workout") {
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: "Historie",
+            bg: "#261B2E",
+            imageUrl: "",
+            title: `${w.icon || "💪"} ${w.title || "Letztes Training"}`,
+            text: w.subtitle || "Zuletzt abgeschlossene Trainingseinheit",
+            kpiValue: "Letzte Session",
+            kpiSub: "Workout-Log",
+            footerLabel: w.title || "Letztes Training",
+            facts: [`Design-Modell: ${model}`, "Quelle: workout_logs"]
+          };
+        }
+        if (w.type === "next_course") {
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: "Kursplan",
+            badgeClass: "is-green",
+            bg: "#1E1630",
+            imageUrl: firstCourse ? (firstCourse.bannerImageUrl || "") : "",
+            title: `${w.icon || "🗓️"} ${firstCourse ? firstCourse.title : (w.title || "Nächster Studio-Kurs")}`,
+            text: firstCourse ? `${firstCourse.date || ""} ${firstCourse.time || ""} · ${firstCourse.studio || "Studio"}`.trim() : (w.subtitle || "Aktuelle Studio-Kurse"),
+            kpiValue: firstCourse ? (firstCourse.time || "Kurs") : `${state.courses.length} Kurse`,
+            kpiSub: firstCourse ? (firstCourse.instructor || "Coach") : "Cloud",
+            footerLabel: firstCourse ? firstCourse.title : (w.title || "Kurse"),
+            facts: [`Design-Modell: ${model}`, "Quelle: Firestore courses"]
+          };
+        }
+        if (w.type === "discover_studio") {
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: "Standort",
+            bg: "#1F242B",
+            imageUrl: otherStudio.bannerImageUrl || "",
+            title: `${w.icon || "📍"} ${w.title || "Studio entdecken"}`,
+            text: `${otherStudio.name}${otherStudio.address ? " · " + otherStudio.address : ""}`,
+            kpiValue: otherStudio.occupancy || "Offen",
+            kpiSub: otherStudio.name,
+            footerLabel: otherStudio.name || "Studio",
+            facts: [`Design-Modell: ${model}`, "Quelle: Firestore studios"]
+          };
+        }
+        if (w.type === "training_streak") {
+          const goal = Math.max(1, Number(w.weeklyGoal || 3));
+          return {
+            id: w.id,
+            pickCat: "widgets",
+            isWidget: true,
+            widgetType: w.type,
+            designModel: model,
+            accentColor: acc,
+            badge: `Ziel: ${goal}×/Woche`,
+            badgeClass: "is-red",
+            bg: "#2D1215",
+            imageUrl: "",
+            title: `${w.icon || "🔥"} ${w.title || "Wochenziel & Streak"}`,
+            text: w.subtitle || `Schaffe ${goal} Check-Ins diese Woche`,
+            kpiValue: `0 / ${goal}`,
+            kpiSub: "Diese Woche",
+            footerLabel: w.title || "Wochenziel",
+            facts: [`Design-Modell: ${model}`, `Wochenziel: ${goal} Besuche`]
+          };
+        }
+        const tipTxt = String(w.customText || d.tipOfTheDayContent || w.subtitle || "").trim();
+        return {
+          id: w.id,
+          pickCat: "widgets",
+          isWidget: true,
+          widgetType: w.type,
+          designModel: model,
+          accentColor: acc,
+          badge: "Cloud-Tipp",
           badgeClass: "is-amber",
           bg: d.tipOfTheDayBgColor || "#2D1E05",
           imageUrl: "",
-          title: d.tipOfTheDayTitle || "🔥 Tipp des Tages",
-          text: d.tipOfTheDayContent || "0.5L Wasser vor jeder Mahlzeit!",
-          footerLabel: d.tipOfTheDayTitle || "Tipp des Tages",
-          facts: ["HomeFragment · Slide [0]", `Intervall: ${d.rotatorIntervalSec || 8} Sek.`, "Doc: admin_config/global_dashboard"]
-        },
-        {
-          id: "week",
-          pickCat: "dashboard",
-          badge: "Diese Woche",
-          bg: "#1B2A4A",
-          imageUrl: "",
-          title: "🏋️ Diese Woche",
-          text: "3× im Studio · 2 abgeschlossene Workouts",
-          footerLabel: "Diese Woche",
-          facts: ["HomeFragment · Slide [1]"]
-        },
-        {
-          id: "occ",
-          pickCat: "studios",
-          badge: "Live-Auslastung",
-          badgeClass: firstStudio.occupancy === "voll" || firstStudio.occupancy === "stark besucht" ? "is-red" : "is-green",
-          bg: "#12261E",
-          imageUrl: firstStudio.bannerImageUrl || "",
-          title: "🏢 Studio-Auslastung",
-          text: `${firstStudio.name}: ${firstStudio.occupancy || "gut besucht"}${firstStudio.openingHours ? " · " + firstStudio.openingHours : ""}`,
-          footerLabel: firstStudio.name || "Studio-Auslastung",
-          facts: ["HomeFragment · Slide [2]", "Live aus Firestore: studios", `Auslastung: ${firstStudio.occupancy || "gut besucht"}`]
-        },
-        {
-          id: "lastw",
-          pickCat: "plans",
-          badge: "Letztes Training",
-          bg: "#261B2E",
-          imageUrl: "",
-          title: "💪 Letztes Training",
-          text: "Ganzkörper Kraft · 55 Min.",
-          footerLabel: "Letztes Training",
-          facts: ["HomeFragment · Slide [3]"]
-        },
-        {
-          id: "discover",
-          pickCat: "studios",
-          badge: "Studio entdecken",
-          bg: "#1F242B",
-          imageUrl: otherStudio.bannerImageUrl || "",
-          title: "📍 Studio entdecken",
-          text: `Entdecke auch FitnessKind ${otherStudio.name || "Köln"}!`,
-          footerLabel: otherStudio.name || "Studio entdecken",
-          facts: ["HomeFragment · Slide [4]"]
-        }
-      ];
+          title: `${w.icon || "💡"} ${w.title || d.tipOfTheDayTitle || "Studio-Tipp"}`,
+          text: tipTxt || "Im WebTool Inhalts-Manager anpassbar",
+          kpiValue: "Studio-Info",
+          kpiSub: "Cloud",
+          footerLabel: w.title || "Studio-Tipp",
+          facts: [`Design-Modell: ${model}`, "Quelle: admin_config/global_dashboard"]
+        };
+      });
 
       const formattedNews = newsSlides.map(n => Object.assign({}, n, {
         pickCat: "news",
+        designModel: model,
+        accentColor: globalAccent,
         footerLabel: n.isDraft ? "Live-Entwurf · News" : (n.title || "Studio-News")
       }));
 
-      // Im News-Editor neuen Entwurf / News zuerst zeigen, damit Änderungen sofort sichtbar sind
-      return preferNewsFirst && formattedNews.length
-        ? formattedNews.concat(coreSlides)
-        : coreSlides.concat(formattedNews);
+      const combined = preferNewsFirst && formattedNews.length
+        ? formattedNews.concat(widgetSlides)
+        : widgetSlides.concat(formattedNews);
+
+      if (!combined.length) {
+        return [{
+          id: "cloud_empty_placeholder",
+          pickCat: "widgets",
+          isWidget: true,
+          designModel: model,
+          accentColor: globalAccent,
+          badge: "Cloud",
+          bg: "#1A1A1A",
+          imageUrl: "",
+          title: "☁️ Keine Cloud-Banner aktiv",
+          text: "Aktiviere News oder Banner-Widgets im WebTool Inhalts-Manager.",
+          kpiValue: "0 aktiv",
+          kpiSub: "Inhalts-Manager",
+          footerLabel: "Cloud-Steuerung",
+          facts: ["Keine hartcodierten Alt-Newsletter mehr im Code"]
+        }];
+      }
+      return combined;
     }
 
     // Baut den Payload für die 1:1 WebApp Read-Only Vorschau (inkl. Live-Entwurf aus dem Formular!)
@@ -1779,7 +2022,7 @@
       const requestedCat = (opts && opts.category) || state.activeCat;
       const activeScreen = (opts && opts.screenOverride)
         || (opts && opts.category ? null : androidScreenOverride)
-        || (requestedCat === "dashboard" ? (dashboardFocusScreen || "home") : (requestedCat === "news" ? "home" : requestedCat));
+        || ((requestedCat === "dashboard" || requestedCat === "widgets") ? (dashboardFocusScreen || "home") : (requestedCat === "news" ? "home" : requestedCat));
 
       const isDark = (opts && typeof opts.isDark === "boolean")
         ? opts.isDark
@@ -2105,13 +2348,23 @@
                 ${bsBadgeHtml("home_hero")}
               </div>
             ` : "")}
-            <div class="ac-and-cardtip${bsSlotClass("home_rotator")}" id="acAndCardTip" ${bsMode ? `data-bs-toggle-slot="home_rotator"` : `data-pick-cat="${esc(activeSlide.pickCat || "news")}" data-pick-id="${esc(activeSlide.id || "")}" data-pick-focus="home" data-pick-field="${activeSlide.pickCat === "dashboard" ? "acTipTitle" : "acNewsTitle"}" data-pick-lbl="${activeSlide.pickCat === "dashboard" ? "Tipp & In-App-Banner" : "Home-Banner & News"}"`} style="background:${esc(activeSlide.bg || "#1A1A1A")};">
+            <div class="ac-and-cardtip model-${esc(activeSlide.designModel || d.bannerWidgetDesignModel || "fitness_dark")}${bsSlotClass("home_rotator")}" id="acAndCardTip" ${bsMode ? `data-bs-toggle-slot="home_rotator"` : `data-pick-cat="${esc(activeSlide.pickCat || "news")}" data-pick-id="${esc(activeSlide.id || "")}" data-pick-focus="home" data-pick-field="${activeSlide.pickCat === "dashboard" ? "acTipTitle" : (activeSlide.pickCat === "widgets" ? "acWgAccentColor" : "acNewsTitle")}" data-pick-lbl="${activeSlide.pickCat === "widgets" ? "Banner-Widgets & APIs" : (activeSlide.pickCat === "dashboard" ? "Tipp & In-App-Banner" : "Home-Banner & News")}"`} style="--wg-acc:${esc(activeSlide.accentColor || d.bannerWidgetAccentColor || "#FF0000")};background:${esc(activeSlide.bg || "#1A1A1A")};">
               ${activeSlide.imageUrl ? `<img class="ac-and-cardtip-bg" src="${esc(slideImgSrc)}" data-cloud-src="${esc(activeSlide.imageUrl)}" style="${cropImgStyle(activeSlide.bannerCrop)}" alt="${esc(activeSlide.title)}">` : ""}
               <div class="ac-and-cardtip-scrim"></div>
+              ${(activeSlide.designModel || d.bannerWidgetDesignModel) === "minimal_clean" ? `<span class="ac-and-wg-strip" style="background:${esc(activeSlide.accentColor || d.bannerWidgetAccentColor || "#FF0000")};"></span>` : ""}
               ${bsBadgeHtml("home_rotator")}
-              <div class="ac-and-cardtip-body">
-                <h4 class="ac-and-cardtip-title">${esc(activeSlide.title)}</h4>
-                <p class="ac-and-cardtip-text">${esc(activeSlide.text || "")}</p>
+              <div class="ac-and-cardtip-body ${activeSlide.isWidget && activeSlide.kpiValue ? "has-kpi" : ""}">
+                <div class="ac-and-cardtip-main">
+                  ${activeSlide.badge ? `<span class="ac-and-wg-chip">${esc(activeSlide.badge)}</span>` : ""}
+                  <h4 class="ac-and-cardtip-title">${esc(activeSlide.title)}</h4>
+                  <p class="ac-and-cardtip-text">${esc(activeSlide.text || "")}</p>
+                </div>
+                ${activeSlide.isWidget && activeSlide.kpiValue ? `
+                  <div class="ac-and-wg-kpi-box">
+                    <strong>${esc(activeSlide.kpiValue)}</strong>
+                    <small>${esc(activeSlide.kpiSub || "")}</small>
+                  </div>
+                ` : ""}
               </div>
               <div class="ac-and-cardtip-footer">
                 <button type="button" class="ac-and-rot-btn" data-rot="-1" aria-label="Vorheriger Banner">‹</button>
@@ -2261,11 +2514,13 @@
                 <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
                 <span class="ac-and-tile-lbl">Nachrichten</span>
               </div>
-            </div>
-            <div class="ac-and-comm-map-row">
               <div class="ac-and-tile" data-nav-screen="studios" data-pick-cat="studios" data-pick-lbl="Studios & Karte">
                 <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
                 <span class="ac-and-tile-lbl">Community Map</span>
+              </div>
+              <div class="ac-and-tile" data-pick-cat="dashboard" data-pick-lbl="Experience">
+                <svg viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8 12.5v-9l6 4.5-6 4.5z"/></svg>
+                <span class="ac-and-tile-lbl">Experience</span>
               </div>
             </div>
           </div>
@@ -2699,7 +2954,7 @@
       const bPickMini = document.getElementById("acPreviewPickBtn");
       if (bMulti) {
         bMulti.classList.toggle("is-active", multiEditMode);
-        bMulti.disabled = state.activeCat === "dashboard";
+        bMulti.disabled = state.activeCat === "dashboard" || state.activeCat === "widgets";
       }
       if (bAi) bAi.classList.toggle("is-active", aiModeOpen);
       if (bPick) {
@@ -2836,7 +3091,7 @@
         setV("acPlDesc", item.description || "");
         setV("acPlEx", item.exercisesJson || "[]");
       } else if (cat === "dashboard") {
-        setV("acTipTitle", item.tipOfTheDayTitle || "🔥 Tipp des Tages");
+        setV("acTipTitle", item.tipOfTheDayTitle || "");
         setV("acTipContent", item.tipOfTheDayContent || "");
       }
 
@@ -2857,7 +3112,7 @@
       host.style.display = "block";
       const hasGeminiKey = !!(localStorage.getItem("fk_wb_ai_key") || "").trim();
       const catOpts = `<option value="auto">Automatisch erkennen (empfohlen)</option>` +
-        CATEGORIES.map(c => `<option value="${c.key}">${c.icon} ${esc(c.label)}</option>`).join("");
+        CATEGORIES.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join("");
 
       host.innerHTML = `
         <div class="ac-ai-panel">
@@ -3332,7 +3587,6 @@
       if (!list) return;
       list.innerHTML = CATEGORIES.map(cat => `
         <button type="button" class="ac-cat-nav-btn${state.activeCat === cat.key ? " active" : ""}" data-cat="${cat.key}">
-          <span class="ac-cat-nav-icon">${cat.icon}</span>
           <span class="ac-cat-nav-text">
             <strong>${esc(cat.label)}</strong>
             <small>${esc(cat.collection)}</small>
@@ -3421,7 +3675,7 @@
       const meta = CATEGORIES.find(c => c.key === cat) || CATEGORIES[0];
 
       // MEHRFACH-BEARBEITUNG (Batch-Modus: mehrere Inhalte pro Bereich gleichzeitig bearbeiten!)
-      if (multiEditMode && cat !== "dashboard" && global.FKContentEditorTools) {
+      if (multiEditMode && cat !== "dashboard" && cat !== "widgets" && global.FKContentEditorTools) {
         let baseItems = [];
         if (cat === "news") baseItems = state.news;
         else if (cat === "courses") baseItems = state.courses;
@@ -3958,6 +4212,254 @@
         document.getElementById("acNewsForm")?.addEventListener("submit", async e => {
           e.preventDefault();
           await publishBannerDraftToTargets();
+        });
+        return;
+      }
+
+      // ---- 1b. BANNER-WIDGETS & APIs (4 einheitliche Design-Modelle + API-Keys + Fitness-Widgets) ----
+      if (cat === "widgets") {
+        const d = state.dashboard || {};
+        const curModel = d.bannerWidgetDesignModel || "fitness_dark";
+        const curAccent = d.bannerWidgetAccentColor || "#FF0000";
+        const apiCfg = getNormalizedApiCfg(d.widgetApiConfig);
+        const widgets = normalizeWidgetsLocal(d.bannerWidgets);
+        const models = getWidgetDesignModels();
+
+        pane.innerHTML = `
+          <form class="ac-form-card" id="acWidgetsForm">
+            <div class="ac-pane-head">
+              <div>
+                <h3>🧩 Banner-Widgets &amp; APIs (Standard-Design)</h3>
+                <p>Lege ein einheitliches Standard-Banner-Design aus 4 Modellen fest und verknüpfe es mit API-Keys (z. B. Studio-Wetter) sowie fitnessrelevanten Studio-Widgets.</p>
+              </div>
+              <span class="ac-cloud-pill is-online">${widgets.filter(w => w.enabled).length} / ${widgets.length} Widgets aktiv</span>
+            </div>
+
+            <div class="ac-form-title">1. Einheitliches Standard-Banner Design-Modell (4 Modelle)</div>
+            <div class="ac-wg-models-grid">
+              ${models.map(m => buildModelPreviewCardHtml(m, curAccent, m.id === curModel)).join("")}
+            </div>
+
+            <div class="ac-grid-2" style="margin-top:10px;">
+              <div class="wb-field">
+                <label>Globale Widget-Akzentfarbe</label>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <input type="color" id="acWgAccentColor" value="${esc(curAccent)}" style="height:38px;width:72px;">
+                  <small class="ac-empty-hint">Steuert Rahmen, Highlight-Leisten &amp; Badges in Android &amp; WebApp</small>
+                </div>
+              </div>
+              <div class="wb-field">
+                <label>Rotator-Wechselzeit (Sekunden)</label>
+                <input type="number" id="acWgRotSec" min="3" max="60" value="${Number(d.rotatorIntervalSec || 8)}">
+              </div>
+            </div>
+
+            <hr class="ac-divider">
+            <div class="ac-form-title">2. API-Keys &amp; Wetter-/Daten-Schnittstelle (Cloud-gesteuert)</div>
+            <div class="ac-grid-3">
+              <div class="wb-field">
+                <label>Wetter-API Quelle</label>
+                <select id="acWgWeatherProvider">
+                  <option value="openweathermap" ${apiCfg.weatherProvider === "openweathermap" ? "selected" : ""}>OpenWeatherMap (mit API-Key)</option>
+                  <option value="open_meteo" ${apiCfg.weatherProvider === "open_meteo" ? "selected" : ""}>Open-Meteo (ohne API-Key)</option>
+                </select>
+              </div>
+              <div class="wb-field">
+                <label>Wetter API-Key (OpenWeatherMap)</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="password" id="acWgWeatherApiKey" placeholder="z. B. 8e8239e9..." value="${esc(apiCfg.weatherApiKey)}" autocomplete="off" style="flex:1;">
+                  <button type="button" class="bs-chip-btn" id="acWgToggleKeyBtn" title="API-Key anzeigen/verbergen">👁</button>
+                </div>
+              </div>
+              <div class="wb-field">
+                <label>Temperatur-Einheit</label>
+                <select id="acWgWeatherUnits">
+                  <option value="metric" ${apiCfg.weatherUnits !== "imperial" ? "selected" : ""}>Celsius (°C · metrisch)</option>
+                  <option value="imperial" ${apiCfg.weatherUnits === "imperial" ? "selected" : ""}>Fahrenheit (°F · imperial)</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="wb-check-row" style="margin:6px 0 10px;">
+              <input type="checkbox" id="acWgWeatherFallback" ${apiCfg.weatherFallbackToOpenMeteo ? "checked" : ""}>
+              Open-Meteo als automatischen Live-Fallback nutzen, falls kein OpenWeatherMap-Key hinterlegt ist
+            </label>
+
+            <div class="ac-grid-2">
+              <div class="wb-field">
+                <label>Optionale Custom Feed / Fitness-API URL</label>
+                <input type="text" id="acWgCustomFeedUrl" placeholder="https://api.dein-studio.de/..." value="${esc(apiCfg.customFeedUrl)}">
+              </div>
+              <div class="wb-field">
+                <label>Custom API-Key (optional)</label>
+                <input type="password" id="acWgCustomFeedKey" placeholder="Bearer / API-Key" value="${esc(apiCfg.customFeedApiKey)}" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="ac-wg-test-row">
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acTestWeatherApiBtn">⚡ Wetter-API jetzt live testen</button>
+              <span id="acWeatherTestOut" class="ac-empty-hint">${liveWeatherPreviewSample && liveWeatherPreviewSample.ok ? `✓ ${esc(liveWeatherPreviewSample.studio)}: ${esc(liveWeatherPreviewSample.tempLabel)} · ${esc(liveWeatherPreviewSample.condition)} (${esc(liveWeatherPreviewSample.provider)})` : "Prüft Live-Wetterdaten für das erste Studio mit deiner Cloud-Konfiguration."}</span>
+            </div>
+
+            <hr class="ac-divider">
+            <div class="ac-form-title">3. Fitnessstudio-Banner-Widgets (Reihenfolge, Status &amp; Inhalte)</div>
+            <div class="ac-wg-list" id="acWgListContainer">
+              ${widgets.map((w, idx) => `
+                <div class="ac-wg-row${w.enabled ? " is-enabled" : ""}" data-wg-idx="${idx}">
+                  <div class="ac-wg-row-head">
+                    <label class="wb-check-row" style="margin:0;font-weight:800;">
+                      <input type="checkbox" data-wg-enable="${idx}" ${w.enabled ? "checked" : ""}>
+                      <span>${esc(w.icon)} ${esc(w.label)}</span>
+                    </label>
+                    <span class="ac-log-badge">${esc(w.apiSource)}</span>
+                    <div class="ac-wg-order-btns">
+                      <button type="button" class="bs-chip-btn" data-wg-up="${idx}" ${idx === 0 ? "disabled" : ""} title="Nach oben">↑</button>
+                      <button type="button" class="bs-chip-btn" data-wg-down="${idx}" ${idx === widgets.length - 1 ? "disabled" : ""} title="Nach unten">↓</button>
+                    </div>
+                  </div>
+                  <div class="ac-wg-row-fields">
+                    <div class="wb-field"><label>Banner-Titel</label><input type="text" data-wg-title="${idx}" value="${esc(w.title)}"></div>
+                    <div class="wb-field"><label>Untertitel / Hinweis</label><input type="text" data-wg-sub="${idx}" value="${esc(w.subtitle)}"></div>
+                    <div class="wb-field"><label>Akzent</label><input type="color" data-wg-color="${idx}" value="${esc(w.accentColor || curAccent)}" style="height:36px;width:54px;"></div>
+                  </div>
+                  ${w.type === "training_streak" ? `
+                    <div class="wb-field" style="max-width:220px;">
+                      <label>Wochenziel (Check-Ins pro Woche)</label>
+                      <input type="number" min="1" max="14" data-wg-goal="${idx}" value="${Math.max(1, Number(w.weeklyGoal || 3))}">
+                    </div>
+                  ` : ""}
+                  ${w.type === "studio_tip" ? `
+                    <div class="wb-field">
+                      <label>Tipp-Inhalt (erscheint nur wenn ausgefüllt &amp; Widget aktiv)</label>
+                      <textarea rows="2" data-wg-custom="${idx}" placeholder="z. B. Diese Woche Fokus auf Grundübungen &amp; saubere Technik!">${esc(w.customText || d.tipOfTheDayContent || "")}</textarea>
+                    </div>
+                  ` : ""}
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="ac-form-actions">
+              <span class="ac-empty-hint">Version v${Number(d.contentVersion || 1)} · Gilt sofort für Android App &amp; WebApp</span>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveWidgetsBtn">☁ Banner-Widgets, Design-Modell &amp; API-Keys in Cloud speichern</button>
+            </div>
+          </form>
+        `;
+
+        pane.querySelectorAll("[data-select-model]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.dashboard.bannerWidgetDesignModel = btn.getAttribute("data-select-model") || "fitness_dark";
+            renderEditorPane();
+            syncMiniPreview(false);
+            setToast(`✓ Design-Modell gewechselt: ${btn.querySelector("strong")?.textContent || state.dashboard.bannerWidgetDesignModel}`);
+          });
+        });
+
+        document.getElementById("acWgToggleKeyBtn")?.addEventListener("click", () => {
+          const ki = document.getElementById("acWgWeatherApiKey");
+          if (ki) ki.type = ki.type === "password" ? "text" : "password";
+        });
+
+        document.getElementById("acTestWeatherApiBtn")?.addEventListener("click", async () => {
+          const outEl = document.getElementById("acWeatherTestOut");
+          const btn = document.getElementById("acTestWeatherApiBtn");
+          if (btn) { btn.disabled = true; btn.textContent = "Lädt…"; }
+          try {
+            const firstStudio = state.studios[0] || { name: "Bergheim", latitude: 50.9547, longitude: 6.6394 };
+            const testCfg = getNormalizedApiCfg({
+              weatherProvider: readVal("acWgWeatherProvider"),
+              weatherApiKey: readVal("acWgWeatherApiKey"),
+              weatherUnits: readVal("acWgWeatherUnits"),
+              weatherFallbackToOpenMeteo: readChecked("acWgWeatherFallback", true)
+            });
+            const res = await global.FKCloud.fetchStudioWeatherForWidget(firstStudio, testCfg);
+            liveWeatherPreviewSample = res;
+            if (res && res.ok) {
+              if (outEl) outEl.textContent = `✓ ${res.studio}: ${res.emoji} ${res.tempLabel} · ${res.condition} (${res.provider})`;
+              renderEditorPane();
+              syncMiniPreview(false);
+            } else {
+              if (outEl) outEl.textContent = `⚠ Fehler: ${(res && res.error) || "Abruf fehlgeschlagen"}`;
+            }
+          } catch (err) {
+            if (outEl) outEl.textContent = "⚠ Fehler: " + (err && err.message ? err.message : err);
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "⚡ Wetter-API jetzt live testen"; }
+          }
+        });
+
+        const syncWidgetRowsFromDom = () => {
+          const curList = normalizeWidgetsLocal(state.dashboard.bannerWidgets);
+          curList.forEach((w, idx) => {
+            const en = pane.querySelector(`[data-wg-enable="${idx}"]`);
+            const ti = pane.querySelector(`[data-wg-title="${idx}"]`);
+            const su = pane.querySelector(`[data-wg-sub="${idx}"]`);
+            const co = pane.querySelector(`[data-wg-color="${idx}"]`);
+            const go = pane.querySelector(`[data-wg-goal="${idx}"]`);
+            const cu = pane.querySelector(`[data-wg-custom="${idx}"]`);
+            if (en) w.enabled = !!en.checked;
+            if (ti) w.title = ti.value.trim() || w.label;
+            if (su) w.subtitle = su.value.trim();
+            if (co) w.accentColor = co.value || "#FF0000";
+            if (go) w.weeklyGoal = Math.max(1, Math.min(14, Number(go.value || 3)));
+            if (cu) w.customText = cu.value.trim();
+          });
+          state.dashboard.bannerWidgets = curList;
+          state.dashboard.bannerWidgetAccentColor = readVal("acWgAccentColor") || "#FF0000";
+          state.dashboard.rotatorIntervalSec = Math.max(3, Math.min(60, Number(readVal("acWgRotSec") || 8)));
+          state.dashboard.widgetApiConfig = getNormalizedApiCfg({
+            weatherProvider: readVal("acWgWeatherProvider"),
+            weatherApiKey: readVal("acWgWeatherApiKey"),
+            weatherUnits: readVal("acWgWeatherUnits"),
+            weatherFallbackToOpenMeteo: readChecked("acWgWeatherFallback", true),
+            customFeedUrl: readVal("acWgCustomFeedUrl"),
+            customFeedApiKey: readVal("acWgCustomFeedKey")
+          });
+        };
+
+        pane.querySelectorAll("[data-wg-up], [data-wg-down]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            syncWidgetRowsFromDom();
+            const isUp = btn.hasAttribute("data-wg-up");
+            const idx = Number(btn.getAttribute(isUp ? "data-wg-up" : "data-wg-down"));
+            const arr = normalizeWidgetsLocal(state.dashboard.bannerWidgets);
+            const swapWith = isUp ? idx - 1 : idx + 1;
+            if (swapWith < 0 || swapWith >= arr.length) return;
+            const tmp = arr[idx];
+            arr[idx] = arr[swapWith];
+            arr[swapWith] = tmp;
+            arr.forEach((w, i) => { w.order = i; });
+            state.dashboard.bannerWidgets = arr;
+            renderEditorPane();
+            syncMiniPreview(false);
+          });
+        });
+
+        pane.querySelectorAll("[data-wg-enable], [data-wg-title], [data-wg-sub], [data-wg-color], [data-wg-goal], [data-wg-custom], #acWgAccentColor, #acWgRotSec, #acWgWeatherProvider, #acWgWeatherApiKey, #acWgWeatherUnits, #acWgWeatherFallback").forEach(el => {
+          el.addEventListener(el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input", () => {
+            syncWidgetRowsFromDom();
+            syncMiniPreview(false);
+          });
+        });
+
+        document.getElementById("acWidgetsForm")?.addEventListener("submit", async e => {
+          e.preventDefault();
+          syncWidgetRowsFromDom();
+          const btn = document.getElementById("acSaveWidgetsBtn");
+          const cfg = Object.assign({}, state.dashboard, {
+            contentVersion: Number(state.dashboard.contentVersion || 1) + 1
+          });
+          if (btn) { btn.disabled = true; btn.textContent = "☁ Speichert in Cloud…"; }
+          try {
+            state.dashboard = await global.FKCloud.saveAppDashboardConfig(cfg);
+            await logCloudChange("Banner-Widgets & APIs", "Veröffentlicht", `Modell: ${state.dashboard.bannerWidgetDesignModel}`);
+            renderCategorySidebar();
+            renderEditorPane();
+            syncMiniPreview(false);
+            setToast("✓ Banner-Widgets, Design-Modell & API-Keys in Firestore (admin_config) gespeichert!");
+          } catch (err) {
+            setToast("Cloud-Fehler: " + (err && err.message ? err.message : err), true);
+            if (btn) { btn.disabled = false; btn.textContent = "☁ Banner-Widgets, Design-Modell & API-Keys in Cloud speichern"; }
+          }
         });
         return;
       }
@@ -5066,12 +5568,22 @@
   }
 
   // =========================================================================
-  // 4. CLOUD-STATUS & SYNC-ÜBERSICHT (Änderungen an Kunden)
+  // 4. CLOUD-STATUS & SYNC-ÜBERSICHT (inkl. Standard-Banner-Widgets & API-Keys)
   // =========================================================================
   function renderAndroidCloudStatus(container) {
     if (!container) return;
+    let statusTestOut = "";
+
     function draw() {
       const cloudReady = !!(global.FKCloud && global.FKCloud.isReady && global.FKCloud.isReady());
+      const d = state.dashboard || getDefaultDashboardCfg();
+      const curModel = d.bannerWidgetDesignModel || "fitness_dark";
+      const curAccent = d.bannerWidgetAccentColor || "#FF0000";
+      const apiCfg = getNormalizedApiCfg(d.widgetApiConfig);
+      const widgets = normalizeWidgetsLocal(d.bannerWidgets);
+      const activeWgCount = widgets.filter(w => w.enabled).length;
+      const models = getWidgetDesignModels();
+
       container.innerHTML = `
         <div class="webseite-view">
           <div class="ac-hero-head">
@@ -5084,13 +5596,73 @@
 
           <div class="webseite-editor-card">
             <div class="ac-log-head">
+              <div>
+                <h3>🧩 Standard-Banner-Widgets · Design-Modell &amp; API-Keys</h3>
+                <p class="webseite-subtitle" style="margin:2px 0 0;">Einheitliches Design für alle dynamischen Fitness-Banner (${activeWgCount} / ${widgets.length} Widgets aktiv · Keine unnötigen Werte wie UV-Index).</p>
+              </div>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCloudJumpWidgetsBtn">→ Fitness-Widgets im Inhalts-Manager öffnen</button>
+            </div>
+
+            <div class="ac-wg-models-grid" style="margin-top:10px;">
+              ${models.map(m => `
+                <button type="button" class="ac-wg-model-card${m.id === curModel ? " is-selected" : ""}" data-cloud-model="${esc(m.id)}">
+                  <div class="ac-wg-model-head">
+                    <strong>${esc(m.name)}</strong>
+                    <span class="ac-wg-model-badge">${m.id === curModel ? "✓ Aktiv" : esc(m.badge)}</span>
+                  </div>
+                  <div class="ac-wg-mini-banner model-${esc(m.id)}" style="--wg-acc:${esc(curAccent)};">
+                    ${m.id === "minimal_clean" ? `<span class="ac-wg-accent-strip" style="background:${esc(curAccent)};"></span>` : ""}
+                    <div class="ac-wg-mini-top">
+                      <span class="ac-wg-pill">${esc((state.studios[0] && state.studios[0].name) || "Bergheim")}</span>
+                      <span class="ac-wg-pill">${esc(apiCfg.weatherApiKey ? "Wetter-API" : "Open-Meteo")}</span>
+                    </div>
+                    <div class="ac-wg-mini-main">
+                      <div>
+                        <div class="ac-wg-mini-title">🌤️ Studio-Wetter</div>
+                        <div class="ac-wg-mini-sub">Trainings-Check fürs Gym</div>
+                      </div>
+                      <div class="ac-wg-mini-kpi">18°C</div>
+                    </div>
+                  </div>
+                  <small class="ac-wg-model-desc">${esc(m.desc)}</small>
+                </button>
+              `).join("")}
+            </div>
+
+            <div class="ac-grid-3" style="margin-top:12px;align-items:end;">
+              <div class="wb-field">
+                <label>Wetter-API Quelle</label>
+                <select id="acCloudWeatherProv">
+                  <option value="openweathermap" ${apiCfg.weatherProvider === "openweathermap" ? "selected" : ""}>OpenWeatherMap (API-Key)</option>
+                  <option value="open_meteo" ${apiCfg.weatherProvider === "open_meteo" ? "selected" : ""}>Open-Meteo (ohne Key)</option>
+                </select>
+              </div>
+              <div class="wb-field">
+                <label>OpenWeatherMap API-Key</label>
+                <input type="password" id="acCloudWeatherKey" placeholder="z. B. 8e8239e9..." value="${esc(apiCfg.weatherApiKey)}" autocomplete="off">
+              </div>
+              <div class="wb-field">
+                <label>Globale Widget-Akzentfarbe</label>
+                <input type="color" id="acCloudWidgetAccent" value="${esc(curAccent)}" style="height:38px;width:72px;">
+              </div>
+            </div>
+
+            <div class="ac-wg-test-row" style="margin-top:10px;">
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acCloudSaveApiBtn">☁ Modell &amp; API-Key in Cloud speichern</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCloudTestWeatherBtn">⚡ Live-Wetter testen</button>
+              <span id="acCloudWeatherMsg" class="ac-empty-hint">${esc(statusTestOut || (apiCfg.weatherApiKey ? "OpenWeatherMap API-Key hinterlegt." : "Noch kein API-Key hinterlegt (Open-Meteo Fallback aktiv)."))}</span>
+            </div>
+          </div>
+
+          <div class="webseite-editor-card">
+            <div class="ac-log-head">
               <h3>Verbundene Firestore-Collections</h3>
               <span class="ac-cloud-pill ${cloudReady ? "is-online" : "is-offline"}">${cloudReady ? "● Online" : "○ Offline"}</span>
             </div>
             <div class="ac-col-table">
               ${CATEGORIES.map(c => `
                 <div class="ac-col-row">
-                  <span>${c.icon} <strong>${esc(c.label)}</strong></span>
+                  <span><strong>${esc(c.label)}</strong></span>
                   <code>${esc(c.collection)}</code>
                   <span class="ac-col-cnt">${getCategoryCount(c.key)} Einträge</span>
                   <span class="ac-col-ok">${cloudReady ? "✓ Live verbunden" : "Cache"}</span>
@@ -5115,6 +5687,63 @@
           </div>
         </div>
       `;
+
+      container.querySelectorAll("[data-cloud-model]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.dashboard.bannerWidgetDesignModel = btn.getAttribute("data-cloud-model") || "fitness_dark";
+          draw();
+        });
+      });
+
+      document.getElementById("acCloudSaveApiBtn")?.addEventListener("click", async () => {
+        const b = document.getElementById("acCloudSaveApiBtn");
+        if (b) { b.disabled = true; b.textContent = "Speichert…"; }
+        try {
+          const prov = document.getElementById("acCloudWeatherProv")?.value || "openweathermap";
+          const key = (document.getElementById("acCloudWeatherKey")?.value || "").trim();
+          const acc = document.getElementById("acCloudWidgetAccent")?.value || "#FF0000";
+          const nextCfg = Object.assign({}, state.dashboard, {
+            bannerWidgetAccentColor: acc,
+            widgetApiConfig: Object.assign(getNormalizedApiCfg(state.dashboard.widgetApiConfig), {
+              weatherProvider: prov,
+              weatherApiKey: key
+            }),
+            contentVersion: Number(state.dashboard.contentVersion || 1) + 1
+          });
+          state.dashboard = await global.FKCloud.saveAppDashboardConfig(nextCfg);
+          await logCloudChange("Cloud-Widgets", "Aktualisiert", `Modell ${state.dashboard.bannerWidgetDesignModel}`);
+          statusTestOut = "✓ Modell & API-Key in Cloud gespeichert!";
+          draw();
+        } catch (err) {
+          statusTestOut = "Fehler: " + (err && err.message ? err.message : err);
+          if (b) { b.disabled = false; b.textContent = "☁ Modell & API-Key in Cloud speichern"; }
+          const m = document.getElementById("acCloudWeatherMsg");
+          if (m) m.textContent = statusTestOut;
+        }
+      });
+
+      document.getElementById("acCloudTestWeatherBtn")?.addEventListener("click", async () => {
+        const m = document.getElementById("acCloudWeatherMsg");
+        if (m) m.textContent = "Lädt Wetter-API…";
+        const firstStudio = state.studios[0] || { name: "Bergheim", latitude: 50.9547, longitude: 6.6394 };
+        const res = await global.FKCloud.fetchStudioWeatherForWidget(firstStudio, {
+          weatherProvider: document.getElementById("acCloudWeatherProv")?.value || "openweathermap",
+          weatherApiKey: (document.getElementById("acCloudWeatherKey")?.value || "").trim(),
+          weatherFallbackToOpenMeteo: true
+        });
+        statusTestOut = res && res.ok
+          ? `✓ ${res.studio}: ${res.emoji} ${res.tempLabel} · ${res.condition} (${res.provider})`
+          : `⚠ ${(res && res.error) || "Test fehlgeschlagen"}`;
+        if (m) m.textContent = statusTestOut;
+      });
+
+      document.getElementById("acCloudJumpWidgetsBtn")?.addEventListener("click", () => {
+        global._pendingAndroidCat = "widgets";
+        if (typeof global.selectPlatform === "function") {
+          global.selectPlatform("inhalte", "inhalte-editor");
+        }
+      });
+
       document.getElementById("acStatusSyncBtn")?.addEventListener("click", async () => {
         await refreshAllFromCloud();
         draw();

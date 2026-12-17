@@ -183,6 +183,7 @@ html.light .tile.dis,html.light .tile:disabled{border-color:#e2e2e8;color:#999}
 .cam svg,.avatar-bell svg{width:54%;height:54%;fill:#fff}
 .cam.dim{opacity:.45}
 .bell-dot{position:absolute;top:5px;right:6px;width:10px;height:10px;border-radius:50%;background:var(--red);border:1.5px solid var(--bg)}
+.bell-dot.hidden{display:none}
 .hero{display:flex;justify-content:space-between;align-items:stretch;gap:14px;width:100%;max-width:none;margin:clamp(12px,2dvh,20px) 0 0;padding-bottom:clamp(10px,1.6dvh,16px);border-bottom:1px solid var(--line)}
 .hero .box{background:var(--card);border:1px solid var(--line);border-radius:14px;flex:1;min-height:clamp(74px,11dvh,96px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 12px}
 .hero .box small{color:var(--txt);font-size:clamp(13px,1.7vmin,14.5px);line-height:1.4}
@@ -190,12 +191,28 @@ html.light .tile.dis,html.light .tile:disabled{border-color:#e2e2e8;color:#999}
 .hero-actions{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px}
 .pill{background:#5a5a60;color:#fff;border-radius:14px;min-height:clamp(42px,6dvh,48px);padding:10px 16px;width:100%;text-align:center;font-size:clamp(14px,1.9vmin,16px);font-weight:600;border:1.5px solid transparent;transition:background .15s,border-color .15s}
 .pill:hover{background:#6e6e75;border-color:var(--red)}
-.tip{width:100%;max-width:none;flex:1;min-height:124px;margin:0;border:3px solid var(--red);border-radius:18px;overflow:hidden;background:var(--card2);text-align:center;cursor:pointer;transition:transform .12s;box-shadow:0 4px 14px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.tip{--wg-accent:var(--red);position:relative;width:100%;max-width:none;flex:1;min-height:124px;margin:0;border:3px solid var(--wg-accent,var(--red));border-radius:18px;overflow:hidden;background:var(--card2);text-align:center;cursor:pointer;transition:transform .12s,border-color .2s,background .2s;box-shadow:0 4px 14px rgba(0,0,0,.3);display:flex;flex-direction:column}
 .tip:active{transform:scale(.99)}
+.tip-accent-line{display:none;position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--wg-accent,var(--red));z-index:2}
 .tip .t{flex:1;min-height:0;padding:clamp(14px,2.2vmin,24px) clamp(14px,2.2vmin,22px);display:flex;flex-direction:column;justify-content:center}
-.tip .t b{display:block;font-size:clamp(17px,2.4vmin,22px);font-weight:700;margin-bottom:10px}
-.tip .t span{font-size:clamp(13.5px,1.9vmin,16px);line-height:1.48;display:block;opacity:.92}
+.tip-head{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.tip-badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.35px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);color:#fff}
+.tip-badge.hidden{display:none}
+.tip .t b{display:block;font-size:clamp(17px,2.4vmin,22px);font-weight:700;margin-bottom:0}
+.tip-main-row{display:flex;align-items:center;justify-content:center;gap:14px}
+.tip .t span#tipText{font-size:clamp(13.5px,1.9vmin,16px);line-height:1.48;display:block;opacity:.92}
+.tip-kpi-box{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);flex:none;min-width:74px}
+.tip-kpi-box.hidden{display:none}
+.tip-kpi-val{font-size:17px;font-weight:800;color:#fff;line-height:1.15}
+.tip-kpi-sub{font-size:10.5px;color:rgba(255,255,255,.78);margin-top:2px}
+.tip.model-fitness_dark{border:3px solid var(--wg-accent,var(--red));background:linear-gradient(135deg,#1d1d24,#121216)}
+.tip.model-glass_hero{border:1.5px solid rgba(255,255,255,.24);background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(20,20,28,.82));backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.tip.model-split_kpi{border:1.5px solid rgba(255,255,255,.14);text-align:left;background:linear-gradient(135deg,#181920,#111216);padding-left:5px}
+.tip.model-split_kpi .tip-accent-line{display:block}
+.tip.model-split_kpi .tip-head,.tip.model-split_kpi .tip-main-row{justify-content:space-between}
+.tip.model-minimal_clean{border:1.5px solid var(--line);background:var(--card);box-shadow:none}
 .tip .f{flex:none;background:rgba(0,0,0,.6);color:#fff;padding:8px 14px;font-size:12px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.tip.model-minimal_clean .f{background:rgba(0,0,0,.38)}
 .tip-nav-btn{color:#bbb;font-size:18px;padding:2px 10px}
 .tip-nav-btn:hover{color:#fff}
 .prog{flex:none;width:100%;max-width:none;margin:0;height:8px;background:#333;border-radius:4px;overflow:hidden}
@@ -1609,6 +1626,7 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
 <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16c1.6 0 3.1-.6 4.2-1.6l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 00-2 2v18l4-4h14a2 2 0 002-2V4a2 2 0 00-2-2z"/></symbol>
 <symbol id="i-loc" viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm8.9 3A9 9 0 0013 3.1V1h-2v2.1A9 9 0 003.1 11H1v2h2.1A9 9 0 0011 20.9V23h2v-2.1A9 9 0 0020.9 13H23v-2zM12 19a7 7 0 110-14 7 7 0 010 14z"/></symbol>
+<symbol id="i-experience" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8 12.5v-9l6 4.5-6 4.5z"/></symbol>
 <symbol id="i-login" viewBox="0 0 24 24"><path d="M11 7L9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8a2 2 0 002-2V5a2 2 0 00-2-2h-8v2h8z"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2 2 0 002-2h-4a2 2 0 002 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 00-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z"/></symbol>
 <symbol id="i-cam" viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM7 3L5.2 5H2v14h20V5h-3.2L17 3zM12 17a5 5 0 110-10 5 5 0 010 10z"/></symbol>
@@ -1730,11 +1748,15 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
           <div id="cardHomeHeroBanner" style="display:none;width:100%;height:150px;margin-bottom:12px;border-radius:16px;border:2px solid #FF0000;overflow:hidden;background:#1A1A1A;">
             <img id="ivHomeHeroBanner" alt="Home Hero Banner" style="width:100%;height:100%;object-fit:cover;display:block;">
           </div>
-          <div class="tip" id="dashboardCard">
-            <div class="t"><b id="dashTitle">🔥 Tipp des Tages</b><span id="tipText"></span></div>
+          <div class="tip model-fitness_dark" id="dashboardCard">
+            <div class="tip-accent-line" id="dashAccentLine"></div>
+            <div class="t">
+              <div class="tip-head"><span class="tip-badge hidden" id="dashBadge"></span><b id="dashTitle">Cloud-Inhalte</b></div>
+              <div class="tip-main-row"><span id="tipText"></span><div class="tip-kpi-box hidden" id="dashKpiBox"><strong class="tip-kpi-val" id="dashKpiVal"></strong><small class="tip-kpi-sub" id="dashKpiSub"></small></div></div>
+            </div>
             <div class="f">
               <button type="button" class="tip-nav-btn" id="dashPrev" aria-label="Vorheriges">‹</button>
-              <span id="dashFooter">Tipp des Tages</span>
+              <span id="dashFooter">Cloud-Rotator</span>
               <button type="button" class="tip-nav-btn" id="dashNext" aria-label="Nächstes">›</button>
             </div>
           </div>
@@ -1783,7 +1805,7 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
         <button class="tile" id="tileFriends"><span class="cnt-badge hidden" id="friendsBadge">0</span><svg viewBox="0 0 24 24"><use href="#i-user"/></svg>Freunde</button>
         <button class="tile" id="tileMessages"><span class="cnt-badge hidden" id="messagesBadge">0</span><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg>Nachrichten</button>
         <!-- WebApp Regel: Community Map mit direkter Websperre (wie Vitalwerte) -->
-        <button class="tile wide tile-blocked" id="tileMap" type="button" aria-label="Community Map – In der Web App nicht verfügbar. Wechsel in die Mobil App.">
+        <button class="tile tile-blocked" id="tileMap" type="button" aria-label="Community Map – In der Web App nicht verfügbar. Wechsel in die Mobil App.">
           <svg viewBox="0 0 24 24"><use href="#i-loc"/></svg>Community Map
           <span class="tile-blocker">
             <span class="tile-blocker-hdr"><svg viewBox="0 0 24 24"><use href="#i-lock"/></svg>Community Map</span>
@@ -1791,6 +1813,7 @@ html.light .join-banner-bar{background:rgba(20,20,24,.82)}
             <span>Wechsel in die Mobil App.</span>
           </span>
         </button>
+        <button class="tile" id="tileExperience" type="button"><svg viewBox="0 0 24 24"><use href="#i-experience"/></svg>Experience</button>
       </div>
       <div class="guest-overlay" id="communityGuestOverlay">
         <svg viewBox="0 0 24 24"><use href="#i-people"/></svg>
@@ -2928,6 +2951,22 @@ Handelsregister: AG Koblenz HRB 6791; St-Nr: 22/651/2396/4</div></details>
   <div class="sheet-body" id="ouOptionsBody"></div>
 </div>
 
+<!-- COMMUNITY -> EXPERIENCE (2x2 Kachel-Erweiterung) -->
+<section class="pg" id="p-experience">
+  <div class="pgh">
+    <button class="bk" data-close aria-label="Zurück"><svg viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h2>Experience</h2>
+  </div>
+  <div class="pgb" style="display:flex;flex-direction:column;gap:12px;">
+    <div id="expStoriesBar" class="chips" style="padding:4px 0;"></div>
+    <div class="wc-tabs" id="expModeTabs">
+      <button type="button" class="on" data-exp-mode="feed">Feed</button>
+      <button type="button" data-exp-mode="clips">Clips</button>
+    </div>
+    <div id="expContentList" style="display:flex;flex-direction:column;gap:12px;"></div>
+  </div>
+</section>
+
 <!-- COMMUNITY -> NACHRICHTEN (1:1 MessagesActivity.kt + activity_messages.xml) -->
 <section class="pg" id="p-messages">
   <div class="pgh">
@@ -3373,7 +3412,7 @@ Hier findest du Informationen zu deinem Studio – also genau dem Standort, an d
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 <script src="cloud-config.local.js"></script>
-<script src="cloud-sync.js"></script>
+<script src="cloud-sync.js?v=20261216l"></script>
 
 <script>
 // ================= STAMMDATEN (aus FitnessKindV6) =================
@@ -3490,10 +3529,8 @@ const DEFAULT_CHATS = [
   }
 ];
 
-const DEFAULT_INBOX = [
-  { id: "n1", title: "Freundschaftsanfrage", text: "Sarah Klein möchte sich mit dir vernetzen.", time: "vor 12 Min.", protected: false },
-  { id: "n2", title: "Trainings-Erinnerung", text: "Heute steht dein Plan „Push Oberkörper“ an!", time: "vor 2 Std.", protected: true }
-];
+// Mitteilungen werden ausschließlich benutzerbezogen aus Firestore (users/{docId}/notifications) geladen
+const DEFAULT_INBOX = [];
 
 const DEFAULT_VOUCHERS = [
   { id: "v_init", title: "1 Woche gratis Training", date: "06.12.2026", valid: "Unlimitiert" }
@@ -3524,7 +3561,7 @@ let workoutLogs = loadLS("fk_webapp_logs", DEFAULT_WORKOUT_LOGS);
 let checkInLogs = loadLS("fk_webapp_checkins", DEFAULT_CHECKINS);
 let communityUsers = loadLS("fk_webapp_community", DEFAULT_COMMUNITY_USERS);
 let chats = loadLS("fk_webapp_chats", DEFAULT_CHATS);
-let inboxItems = loadLS("fk_webapp_inbox", DEFAULT_INBOX);
+let inboxItems = [];
 let vouchers = loadLS("fk_webapp_vouchers", DEFAULT_VOUCHERS);
 let currentUser = null;
 let activeCheckInStudio = null;
@@ -3618,6 +3655,7 @@ function startCloudSubscriptions(user) {
   if (window.FKCloud.subscribeAppDashboardConfig) {
     window.FKCloud.subscribeAppDashboardConfig(cfg => {
       window.__cloudDashCfg = cfg || null;
+      if (typeof refreshCloudStudioWeather === "function") refreshCloudStudioWeather(false);
       renderDashCard();
       if (typeof renderCloudBannerSlots === "function") renderCloudBannerSlots();
     });
@@ -3662,9 +3700,13 @@ function startCloudSubscriptions(user) {
 
   if (!isRealUser) return;
 
-  // 4. Live Eigenes Nutzerprofil (ownTrainingPlans, savedTrainingPlans, accountStatus, bio, etc.)
+  // 4. Live Eigenes Nutzerprofil (ownTrainingPlans, savedTrainingPlans, accountStatus, bio, etc. + sofortige Lösch-Erkennung)
   window.FKCloud.subscribeCurrentUser(user, freshUser => {
     if (!currentUser || currentUser.uid !== freshUser.uid) return;
+    if (freshUser.isBlocked) {
+      handleForcedAccountRemoval("blocked");
+      return;
+    }
     const prevStatus = currentUser.accountStatus;
     const prevName = currentUser.view_username;
     const prevTier = currentUser.membershipTier;
@@ -3691,6 +3733,8 @@ function startCloudSubscriptions(user) {
     }
     if (document.getElementById("p-plans").classList.contains("on")) renderPlans();
     if (document.getElementById("p-search-plans").classList.contains("on")) renderSearchPlans();
+  }, reason => {
+    handleForcedAccountRemoval(reason || "deleted");
   });
 
   // 5. Live Workout-Historie (users/{uid}/workout_logs)
@@ -3732,18 +3776,6 @@ function startCloudSubscriptions(user) {
       if (document.getElementById("p-chat-room").classList.contains("on") && typeof updateChatPrivacyState === "function") {
         updateChatPrivacyState();
       }
-      // Eingehende Anfragen auch in der Home-Glocke spiegeln
-      const reqInbox = requests.map(r => ({
-        id: "freq_" + r.docId,
-        title: "Freundschaftsanfrage",
-        text: (r.profile.view_username || r.fromUser) + " möchte sich mit dir vernetzen.",
-        time: "Cloud",
-        protected: false,
-        fromCloudRequest: true
-      }));
-      const localOthers = inboxItems.filter(x => !x.fromCloudRequest && x.id !== "n1");
-      inboxItems = reqInbox.concat(localOthers);
-      renderInbox();
     }
   });
 
@@ -3760,6 +3792,35 @@ function startCloudSubscriptions(user) {
     updateCommunityBadges();
     if (document.getElementById("p-messages").classList.contains("on")) renderMessagesPage();
   });
+
+  // 9. Live Cloud-Mitteilungen (strikt empfängerbezogen für angemeldeten Benutzer)
+  inboxItems = [];
+  renderInbox();
+  if (window.FKCloud.subscribeUserNotifications) {
+    window.FKCloud.subscribeUserNotifications(user, list => {
+      if (!currentUser || currentUser.isGuest || currentUser.uid !== user.uid) return;
+      inboxItems = (Array.isArray(list) ? list : [])
+        .filter(n => n && (!n.recipientUid || n.recipientUid === currentUser.uid))
+        .map(n => ({
+          id: n.id,
+          cloudId: n.id,
+          recipientUid: n.recipientUid || currentUser.uid,
+          recipientUsername: n.recipientUsername || currentUser.save_username || "",
+          senderUid: n.senderUid || "",
+          senderName: n.senderName || "FitnessKind Cloud",
+          type: n.type || "info",
+          title: n.title || "Mitteilung",
+          text: n.message || "",
+          time: n.timestamp
+            ? new Date(n.timestamp).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+            : "Cloud",
+          timestamp: Number(n.timestamp || 0),
+          isRead: !!n.isRead,
+          protected: !!n.isProtected
+        }));
+      renderInbox();
+    });
+  }
 }
 
 // ================= TOAST =================
@@ -3971,6 +4032,28 @@ function renderSavedProfiles() {
       "<span class='" + (u.isMember ? "m" : "") + "'>" + (u.isMember ? "Mitglied" : "Interessent") + "</span>";
     btn.onclick = async () => {
       if (cloudConnected && window.FKCloud && u.uid) {
+        if (typeof window.FKCloud.verifyUserExistsOnServer === "function") {
+          const check = await window.FKCloud.verifyUserExistsOnServer(u);
+          if (check && check.exists === false) {
+            users = users.filter(x => x.uid !== u.uid && x.docId !== u.docId);
+            saveLS("fk_webapp_users", users);
+            if (localStorage.getItem("fk_webapp_stay_uid") === u.uid) localStorage.removeItem("fk_webapp_stay_uid");
+            renderSavedProfiles();
+            showToast("Dieses Konto existiert nicht mehr in der Datenbank.");
+            return;
+          }
+          if (check && check.exists && check.user) {
+            if (check.user.isBlocked) {
+              showToast("Dieses Konto wurde gesperrt.");
+              return;
+            }
+            check.user.isStayLoggedIn = true;
+            upsertSavedUser(check.user);
+            localStorage.setItem("fk_webapp_stay_uid", check.user.uid);
+            enterApp(check.user);
+            return;
+          }
+        }
         const fresh = await window.FKCloud.refreshUser(u.uid);
         if (fresh) {
           fresh.isStayLoggedIn = true;
@@ -3989,6 +4072,16 @@ function renderSavedProfiles() {
   });
 }
 
+const WEBAPP_LATIN_NAME_RE = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]+$/;
+["regFirst", "regLast", "joinFirstName", "joinLastName"].forEach(id => {
+  const inp = document.getElementById(id);
+  if (!inp) return;
+  inp.addEventListener("input", () => {
+    const cleaned = inp.value.replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]/g, "");
+    if (cleaned !== inp.value) inp.value = cleaned;
+  });
+});
+
 document.getElementById("btnSubmitReg").onclick = async () => {
   const first = document.getElementById("regFirst").value.trim();
   const last = document.getElementById("regLast").value.trim();
@@ -3997,6 +4090,9 @@ document.getElementById("btnSubmitReg").onclick = async () => {
   const pass = document.getElementById("regPass").value.trim();
   if (!first || !last || !email || display.length < 3 || pass.length < 4 || !document.getElementById("regTerms").checked) {
     showToast("Bitte alle Pflichtfelder ausfüllen und AGB akzeptieren."); return;
+  }
+  if (!WEBAPP_LATIN_NAME_RE.test(first) || !WEBAPP_LATIN_NAME_RE.test(last)) {
+    showToast("Vor- und Nachname dürfen nur Buchstaben des lateinischen Alphabets enthalten."); return;
   }
   const btn = document.getElementById("btnSubmitReg");
   btn.disabled = true;
@@ -4386,7 +4482,7 @@ function validateJoinStep() {
   } else if (s === 2) {
     const f = document.getElementById("joinFirstName").value.trim();
     const l = document.getElementById("joinLastName").value.trim();
-    valid = f.length > 0 && l.length > 0;
+    valid = WEBAPP_LATIN_NAME_RE.test(f) && WEBAPP_LATIN_NAME_RE.test(l);
   } else if (s === 3) {
     const gF = document.getElementById("joinGuardianFirst").value.trim();
     const gL = document.getElementById("joinGuardianLast").value.trim();
@@ -5100,45 +5196,36 @@ document.getElementById("joinAcceptTerms").addEventListener("change", validateJo
 // ================= 1. HOME SUB-SCREENS =================
 
 // Dashboard Rotator (5 Standardkarten aus HomeFragment.kt + Live-News/Banner & Tagestipp aus Cloud)
+window.__cloudWeatherCache = window.__cloudWeatherCache || { key: "", at: 0, data: null };
+function refreshCloudStudioWeather(force) {
+  if (!window.FKCloud || typeof window.FKCloud.fetchStudioWeatherForWidget !== "function") return;
+  const fav = (currentUser && currentUser.favStudio) || "Bergheim";
+  const favObj = STUDIOS_DATA.find(s => s.name === fav) || STUDIOS_DATA[0] || { name: fav, lat: 50.954, lng: 6.643 };
+  const cfg = window.__cloudDashCfg || {};
+  const apiCfg = cfg.widgetApiConfig || {};
+  const cacheKey = favObj.name + "|" + (apiCfg.weatherProvider || "auto") + "|" + (apiCfg.weatherApiKey || "") + "|" + (apiCfg.weatherUnits || "metric");
+  const now = Date.now();
+  if (!force && window.__cloudWeatherCache.key === cacheKey && now - window.__cloudWeatherCache.at < 300000) return;
+  window.__cloudWeatherCache.key = cacheKey;
+  window.__cloudWeatherCache.at = now;
+  window.FKCloud.fetchStudioWeatherForWidget(favObj, apiCfg).then(w => {
+    if (w) {
+      window.__cloudWeatherCache.data = w;
+      renderDashCard();
+    }
+  }).catch(() => {});
+}
+
 function getDashboardItems() {
   const fav = (currentUser && currentUser.favStudio) || "Bergheim";
   const favObj = STUDIOS_DATA.find(s => s.name === fav) || STUDIOS_DATA[1] || STUDIOS_DATA[0] || { name: fav, occupancy: "gut besucht", address: "", hours: "" };
   const other = STUDIOS_DATA.find(s => s.name !== favObj.name) || STUDIOS_DATA[0] || favObj;
   const lastW = workoutLogs[0];
-  const cfg = window.__cloudDashCfg || null;
-  const items = [
-    {
-      title: (cfg && cfg.tipOfTheDayTitle) || "🔥 Tipp des Tages",
-      short: (cfg && cfg.tipOfTheDayContent) ? String(cfg.tipOfTheDayContent).slice(0, 72) : "0.5L Wasser vor jeder Mahlzeit!",
-      detail: (cfg && cfg.tipOfTheDayContent) || "Trinke mindestens 30 Minuten vor jeder Mahlzeit ein großes Glas Wasser (0,5 L). Das unterstützt deine Regeneration, Konzentration und Sättigung im Training.",
-      bgColor: (cfg && cfg.tipOfTheDayBgColor) || "#2D1E05",
-      imageUrl: ""
-    },
-    {
-      title: "🏋️ Diese Woche",
-      short: "Du warst " + checkInLogs.length + "× im Gym · " + workoutLogs.length + " Workouts",
-      detail: "Aktuelle Trainingswoche:\n• Abgeschlossene Workouts: " + workoutLogs.length + "\n• Gym-Besuche (Check-Ins): " + checkInLogs.length + "\n\nBleib dran, um deine Ziele zu erreichen!"
-    },
-    {
-      title: "🏢 Studio Auslastung",
-      short: favObj.name + ": " + favObj.occupancy,
-      detail: "Favoriten-Studio: " + favObj.name + "\nAdresse: " + favObj.address + "\nAktuelle Auslastung: " + favObj.occupancy + "\n\nLive-Daten aktualisiert."
-    },
-    {
-      title: "🏋️ Letztes Training",
-      short: lastW ? (lastW.plan + " (" + lastW.duration + " Min.)") : "Noch kein Training gespeichert",
-      detail: lastW
-        ? ("Datum: " + lastW.date + "\nPlan: " + lastW.plan + "\nDauer: " + lastW.duration + " Minuten\nÜbungen: " + lastW.exercises + "\nGesamtvolumen: " + lastW.volume + " kg")
-        : "Starte unter Training → Trainingspläne deine erste Einheit!"
-    },
-    {
-      title: "🔍 Studio Entdecken",
-      short: "Check mal " + other.name + " aus!",
-      detail: "Dein Favorit " + favObj.name + " ist stark — aber schau dir auch mal FitnessKing " + other.name + " an!\n\nAdresse: " + other.address + "\nTelefon: " + other.phone + "\nAuslastung aktuell: " + other.occupancy
-    }
-  ];
+  const cfg = window.__cloudDashCfg || {};
+  const baseAccent = cfg.bannerWidgetAccentColor || "#CC0000";
+  const items = [];
 
-  // Aktive Cloud-News & Home-Banner (Collection: "news") wie in HomeFragment.kt anfügen
+  // 1. 100% Cloud-News & Home-Banner (Collection: "news")
   const now = Date.now();
   const cloudNews = Array.isArray(window.__cloudAppNews) ? window.__cloudAppNews : [];
   cloudNews.forEach(n => {
@@ -5147,13 +5234,138 @@ function getDashboardItems() {
     if (n.endTime && n.endTime < now) return;
     items.push({
       title: n.title || "Studio-News",
-      short: String(n.content || "").slice(0, 72),
+      short: String(n.content || "").slice(0, 78),
       detail: n.content || "",
-      bgColor: n.bgColor || "#1A1A1A",
-      imageUrl: n.imageUrl || ""
+      bgColor: n.bgColor || "#1A1A20",
+      imageUrl: n.imageUrl || "",
+      badge: "Studio-News",
+      accentColor: n.bgColor || baseAccent,
+      kpi: "",
+      kpiSub: ""
     });
   });
 
+  // 2. Einheitliche Cloud-Banner-Widgets (Reihenfolge & Aktiv-Status aus admin_config/global_dashboard)
+  const rawWidgets = Array.isArray(cfg.bannerWidgets)
+    ? cfg.bannerWidgets
+    : (window.FKCloud && Array.isArray(window.FKCloud.DEFAULT_BANNER_WIDGETS) ? window.FKCloud.DEFAULT_BANNER_WIDGETS : []);
+  const sortedWidgets = rawWidgets
+    .filter(w => w && w.enabled !== false)
+    .slice()
+    .sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
+
+  sortedWidgets.forEach(w => {
+    const wid = String(w.id || "");
+    const accent = w.accentColor || baseAccent;
+    const badge = w.badge || "Widget";
+    if (wid === "weather") {
+      refreshCloudStudioWeather(false);
+      const wc = window.__cloudWeatherCache && window.__cloudWeatherCache.data;
+      items.push({
+        title: w.title || ("🌤️ Studio-Wetter · " + favObj.name),
+        short: wc ? (wc.tempDisplay + " · " + wc.condition + " · " + wc.fitnessHint) : (w.subtitle || ("Live-Wetter für " + favObj.name + " wird geladen…")),
+        detail: wc
+          ? ("Studio: " + favObj.name + "\nTemperatur: " + wc.tempDisplay + "\nWetterlage: " + wc.condition + "\nEmpfehlung: " + wc.fitnessHint + "\nQuelle: " + wc.source)
+          : ("Studio: " + favObj.name + "\nWetterdaten werden über die Cloud-API (" + ((cfg.widgetApiConfig && cfg.widgetApiConfig.weatherProvider) || "Open-Meteo") + ") abgerufen."),
+        badge,
+        accentColor: accent,
+        kpi: wc ? wc.tempDisplay : "—",
+        kpiSub: wc ? wc.source : favObj.name
+      });
+    } else if (wid === "studio_occupancy") {
+      items.push({
+        title: w.title || "🏢 Studio Auslastung",
+        short: favObj.name + ": " + (favObj.occupancy || "gut besucht"),
+        detail: "Favoriten-Studio: " + favObj.name + "\nAdresse: " + (favObj.address || "–") + "\nAktuelle Auslastung: " + (favObj.occupancy || "gut besucht"),
+        badge,
+        accentColor: accent,
+        kpi: favObj.occupancy || "Live",
+        kpiSub: favObj.name
+      });
+    } else if (wid === "weekly_training") {
+      const goal = Number(w.weeklyGoal || 3);
+      items.push({
+        title: w.title || "🏋️ Diese Woche",
+        short: checkInLogs.length + " von " + goal + " Studio-Besuchen · " + workoutLogs.length + " Workouts",
+        detail: "Wochenziel: " + goal + " Einheiten\n• Studio Check-Ins: " + checkInLogs.length + "\n• Workouts: " + workoutLogs.length,
+        badge,
+        accentColor: accent,
+        kpi: checkInLogs.length + "/" + goal,
+        kpiSub: "Wochenziel"
+      });
+    } else if (wid === "last_workout") {
+      items.push({
+        title: w.title || "💪 Letztes Training",
+        short: lastW ? (lastW.plan + " (" + lastW.duration + " Min.)") : (w.subtitle || "Noch kein Training gespeichert"),
+        detail: lastW
+          ? ("Datum: " + lastW.date + "\nPlan: " + lastW.plan + "\nDauer: " + lastW.duration + " Min.\nÜbungen: " + lastW.exercises + "\nVolumen: " + lastW.volume + " kg")
+          : "Starte unter Training → Trainingspläne deine erste Einheit!",
+        badge,
+        accentColor: accent,
+        kpi: lastW ? (lastW.duration + " Min") : "Start",
+        kpiSub: lastW ? (lastW.date || "Training") : "Bereit"
+      });
+    } else if (wid === "next_course") {
+      const nextC = courses.find(c => !c.studio || c.studio === "Alle Studios" || c.studio === favObj.name) || courses[0] || null;
+      items.push({
+        title: w.title || "📅 Nächster Kurs",
+        short: nextC ? (nextC.title + " · " + (nextC.time || nextC.date || "")) : (w.subtitle || "Kurse über Cloud entdecken"),
+        detail: nextC
+          ? ("Kurs: " + nextC.title + "\nTrainer: " + (nextC.instructor || nextC.trainer || "Coach") + "\nTermin: " + (nextC.date || "") + " " + (nextC.time || ""))
+          : "Aktuelle Kurse findest du unter Wettkampf & Kurse.",
+        badge,
+        accentColor: accent,
+        kpi: nextC ? (nextC.time || "Kurs") : "Plan",
+        kpiSub: nextC ? (nextC.studio || favObj.name) : "Kurse"
+      });
+    } else if (wid === "discover_studio") {
+      items.push({
+        title: w.title || "🔍 Studio Entdecken",
+        short: other.name + " · " + (other.occupancy || "Live-Daten"),
+        detail: "Standort: FitnessKind " + other.name + "\nAdresse: " + (other.address || "–") + "\nAuslastung: " + (other.occupancy || "gut besucht"),
+        badge,
+        accentColor: accent,
+        kpi: other.name,
+        kpiSub: other.occupancy || "Standort"
+      });
+    } else if (wid === "training_streak") {
+      items.push({
+        title: w.title || "🔥 Trainings-Streak",
+        short: workoutLogs.length + " abgeschlossene Workouts im Konto",
+        detail: "Deine Trainings-Kontinuität: " + workoutLogs.length + " erfasste Workouts und " + checkInLogs.length + " Check-Ins.",
+        badge,
+        accentColor: accent,
+        kpi: workoutLogs.length + "×",
+        kpiSub: "Streak"
+      });
+    } else if (wid === "studio_tip") {
+      const tipBody = String(w.customText || cfg.tipOfTheDayContent || "").trim();
+      if (!tipBody) return;
+      items.push({
+        title: (cfg.tipOfTheDayTitle && cfg.tipOfTheDayTitle.trim()) || w.title || "💡 Studio-Hinweis",
+        short: tipBody.slice(0, 78),
+        detail: tipBody,
+        bgColor: cfg.tipOfTheDayBgColor || "#2D1E05",
+        badge,
+        accentColor: accent,
+        kpi: "",
+        kpiSub: ""
+      });
+    }
+  });
+
+  if (!items.length) {
+    items.push({
+      title: "FitnessKind Cloud",
+      short: "Keine aktiven Banner oder Widgets im Inhalts-Manager aktiviert.",
+      detail: "Aktiviere Studio-News oder Banner-Widgets im WebTool unter Android → Inhalts-Manager.",
+      bgColor: "#1A1A22",
+      badge: "Cloud",
+      accentColor: baseAccent,
+      kpi: "",
+      kpiSub: ""
+    });
+  }
   return items;
 }
 
@@ -5270,15 +5482,35 @@ function renderDashCard() {
   const items = getDashboardItems();
   dashIdx = ((dashIdx % items.length) + items.length) % items.length;
   const item = items[dashIdx];
+  const cfg = window.__cloudDashCfg || {};
+  const validModels = ["fitness_dark", "glass_hero", "split_kpi", "minimal_clean"];
+  const model = validModels.includes(cfg.bannerWidgetDesignModel) ? cfg.bannerWidgetDesignModel : "fitness_dark";
   dashTitleEl.textContent = item.title;
   tipTextEl.textContent = item.short;
+  const badgeEl = document.getElementById("dashBadge");
+  if (badgeEl) {
+    badgeEl.textContent = item.badge || "";
+    badgeEl.classList.toggle("hidden", !item.badge);
+  }
+  const kpiBox = document.getElementById("dashKpiBox");
+  const kpiVal = document.getElementById("dashKpiVal");
+  const kpiSub = document.getElementById("dashKpiSub");
+  if (kpiBox && kpiVal && kpiSub) {
+    const showKpi = !!item.kpi && (model === "split_kpi" || model === "glass_hero" || model === "fitness_dark");
+    kpiBox.classList.toggle("hidden", !showKpi);
+    kpiVal.textContent = item.kpi || "";
+    kpiSub.textContent = item.kpiSub || "";
+  }
   const dashFooterEl = document.getElementById("dashFooter");
-  if (dashFooterEl) dashFooterEl.textContent = item.title || "Tipp des Tages";
+  if (dashFooterEl) dashFooterEl.textContent = (item.title || "Cloud-Rotator") + " (" + (dashIdx + 1) + "/" + items.length + ")";
   const dashCardEl = document.getElementById("dashboardCard");
   if (dashCardEl) {
+    validModels.forEach(m => dashCardEl.classList.remove("model-" + m));
+    dashCardEl.classList.add("model-" + model);
+    dashCardEl.style.setProperty("--wg-accent", item.accentColor || cfg.bannerWidgetAccentColor || "#CC0000");
     const applyBg = url => {
       if (url) {
-        dashCardEl.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,0.50), rgba(0,0,0,0.50)), url('${String(url).replace(/'/g, "%27")}')`;
+        dashCardEl.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,0.52), rgba(0,0,0,0.62)), url('${String(url).replace(/'/g, "%27")}')`;
         dashCardEl.style.backgroundSize = "cover";
         dashCardEl.style.backgroundPosition = "center";
       } else {
@@ -5296,7 +5528,7 @@ function renderDashCard() {
   progEl.style.transition = "none";
   progEl.style.width = "0";
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const sec = (window.__cloudDashCfg && Number(window.__cloudDashCfg.rotatorIntervalSec)) || 8;
+    const sec = Math.max(3, Math.min(30, Number((window.__cloudDashCfg && window.__cloudDashCfg.rotatorIntervalSec) || 8)));
     progEl.style.transition = `width ${sec}s linear`;
     progEl.style.width = "100%";
   }));
@@ -5304,7 +5536,8 @@ function renderDashCard() {
 function startDashTimer() {
   clearInterval(dashInterval);
   renderDashCard();
-  dashInterval = setInterval(() => { dashIdx++; renderDashCard(); }, 6000);
+  const sec = Math.max(3, Math.min(30, Number((window.__cloudDashCfg && window.__cloudDashCfg.rotatorIntervalSec) || 8)));
+  dashInterval = setInterval(() => { dashIdx++; renderDashCard(); }, sec * 1000);
 }
 document.getElementById("dashPrev").onclick = e => { e.stopPropagation(); dashIdx--; startDashTimer(); };
 document.getElementById("dashNext").onclick = e => { e.stopPropagation(); dashIdx++; startDashTimer(); };
@@ -5372,10 +5605,12 @@ function renderStudiosPage() {
 }
 document.getElementById("btnStudios").onclick = () => { renderStudiosPage(); openPage("p-studios"); };
 
-// Home -> Glocke Inbox
+// Home -> Glocke Inbox (strikt benutzerbezogene Cloud-Mitteilungen)
 function renderInbox() {
   const list = document.getElementById("inboxList");
-  document.getElementById("bellDot").classList.toggle("hidden", inboxItems.length === 0);
+  const hasUnread = inboxItems.some(n => !n.isRead);
+  const dot = document.getElementById("bellDot");
+  if (dot) dot.classList.toggle("hidden", !hasUnread);
   if (!inboxItems.length) {
     list.innerHTML = "<p style='color:var(--mut);text-align:center;padding:24px 0'>Keine Benachrichtigungen vorhanden.</p>";
     return;
@@ -5384,23 +5619,44 @@ function renderInbox() {
   inboxItems.forEach(n => {
     const div = document.createElement("div");
     div.className = "card-item";
+    const metaLabel = "Von: " + escHtml(n.senderName || "FitnessKind Cloud")
+      + (n.recipientUsername ? (" · Für: @" + escHtml(n.recipientUsername)) : "");
     div.innerHTML =
-      "<div class='card-top'><b>" + n.title + "</b><small style='color:var(--mut)'>" + n.time + "</small></div>" +
-      "<div class='card-meta'>" + n.text + "</div>" +
-      "<div style='display:flex;gap:8px;margin-top:4px'>" +
+      "<div class='card-top'><b>" + escHtml(n.title) + "</b><small style='color:var(--mut)'>" + escHtml(n.time) + "</small></div>" +
+      "<div style='font-size:11.5px;color:var(--mut);margin-bottom:4px'>" + metaLabel + "</div>" +
+      "<div class='card-meta'>" + escHtml(n.text) + "</div>" +
+      "<div style='display:flex;gap:8px;margin-top:6px'>" +
         "<button class='btn-sm " + (n.protected ? "ok" : "sec") + "' data-prot>" + (n.protected ? "Geschützt ✓" : "Schützen") + "</button>" +
         "<button class='btn-sm outline' data-del>Entfernen</button>" +
       "</div>";
-    div.querySelector("[data-prot]").onclick = () => {
-      n.protected = !n.protected; saveLS("fk_webapp_inbox", inboxItems); renderInbox();
+    div.querySelector("[data-prot]").onclick = async () => {
+      n.protected = !n.protected;
+      renderInbox();
+      if (window.FKCloud && window.FKCloud.setUserNotificationProtected && currentUser && !currentUser.isGuest) {
+        await window.FKCloud.setUserNotificationProtected(currentUser, n.cloudId || n.id, n.protected).catch(() => {});
+      }
     };
-    div.querySelector("[data-del]").onclick = () => {
-      inboxItems = inboxItems.filter(x => x.id !== n.id); saveLS("fk_webapp_inbox", inboxItems); renderInbox();
+    div.querySelector("[data-del]").onclick = async () => {
+      const targetId = n.cloudId || n.id;
+      inboxItems = inboxItems.filter(x => (x.cloudId || x.id) !== targetId);
+      renderInbox();
+      if (window.FKCloud && window.FKCloud.deleteUserNotification && currentUser && !currentUser.isGuest) {
+        await window.FKCloud.deleteUserNotification(currentUser, targetId).catch(() => {});
+      }
     };
     list.appendChild(div);
   });
 }
-document.getElementById("btnNotifications").onclick = () => { renderInbox(); openOverlay(document.getElementById("s-inbox")); };
+document.getElementById("btnNotifications").onclick = () => {
+  if (inboxItems.some(n => !n.isRead)) {
+    inboxItems.forEach(n => { n.isRead = true; });
+    if (window.FKCloud && window.FKCloud.markUserNotificationsRead && currentUser && !currentUser.isGuest) {
+      window.FKCloud.markUserNotificationsRead(currentUser).catch(() => {});
+    }
+  }
+  renderInbox();
+  openOverlay(document.getElementById("s-inbox"));
+};
 
 // ================= ECHTE BITME FUNKTION (1:1 BitMe3DActivity + BitMePhotoActivity + BitMeChatAssistantActivity) =================
 const BITME_MODELS = {
@@ -8720,6 +8976,42 @@ document.getElementById("tileHistory").onclick = () => {
 // Community Map -> direkte Websperre wie Vitalwerte
 document.getElementById("tileMap").onclick = () => showWebBlockedModal("Community Map");
 
+let expMode = "feed";
+function renderExperiencePage() {
+  const storiesEl = document.getElementById("expStoriesBar");
+  const listEl = document.getElementById("expContentList");
+  if (!storiesEl || !listEl) return;
+  const favStudio = (currentUser && currentUser.favStudio) || "Bergheim";
+  storiesEl.innerHTML =
+    "<span class='chip' style='border-color:var(--red);color:var(--txt);font-weight:700;'>Deine Story</span>" +
+    "<span class='chip'>Studio " + escHtml(favStudio) + "</span>" +
+    "<span class='chip'>Training heute</span>";
+  if (expMode === "clips") {
+    listEl.innerHTML =
+      "<div class='card-item' style='min-height:220px;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1.5px solid var(--red);'>" +
+        "<b>Experience Clips (Vollbild-Workouts)</b>" +
+        "<div class='card-meta' style='margin-top:6px'>Vertikale Trainingsvideos direkt aus dem Studio im TikTok-Prinzip. Neue Clips werden künftig über die Cloud in <i>experience_posts</i> synchronisiert.</div>" +
+      "</div>";
+  } else {
+    listEl.innerHTML =
+      "<div class='card-item'>" +
+        "<div class='card-top'><b>Experience Feed &amp; Stories</b><small style='color:var(--mut)'>Studio " + escHtml(favStudio) + "</small></div>" +
+        "<div class='card-meta'>Bereit für Foto-Karussells (mehrere Bilder pro Beitrag), Trainings-Updates und 24h-Studio-Stories im Instagram-Prinzip. Beiträge können direkt in der Android App erstellt werden.</div>" +
+      "</div>";
+  }
+}
+document.querySelectorAll("#expModeTabs button").forEach(btn => {
+  btn.onclick = () => {
+    expMode = btn.getAttribute("data-exp-mode") || "feed";
+    document.querySelectorAll("#expModeTabs button").forEach(b => b.classList.toggle("on", b === btn));
+    renderExperiencePage();
+  };
+});
+document.getElementById("tileExperience").onclick = () => {
+  renderExperiencePage();
+  openPage("p-experience");
+};
+
 function updateCommunityBadges() {
   const isMember = currentUser && currentUser.isMember && !currentUser.isGuest;
   const reqCount = cloudConnected
@@ -8789,7 +9081,7 @@ async function handleFriendAction(targetUser) {
         showToast("Anfrage an @" + targetUser.save_username + " gesendet!");
       } else if (st === "pending_received") {
         const docId = window.FKCloud.sortedPairId(currentUser.uid, targetUser.uid);
-        await window.FKCloud.respondFriendRequest(docId, targetUser.uid, currentUser.uid, true);
+        await window.FKCloud.respondFriendRequest(docId, targetUser.uid, currentUser.uid, true, currentUser.view_username || currentUser.save_username || "");
         cloudFriendStatuses[targetUser.uid] = "accepted";
         showToast("Anfrage angenommen!");
       } else if (st === "pending_sent") {
@@ -8952,13 +9244,13 @@ function renderFriendsPage() {
       row.querySelector("[data-open-prof]").onclick = () => { closeOverlays(); openOtherUserProfile(u); };
       row.querySelector("[data-acc]").onclick = async () => {
         try {
-          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, true);
+          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, true, (currentUser && (currentUser.view_username || currentUser.save_username)) || "");
           showToast("Anfrage von " + u.view_username + " angenommen!");
         } catch (err) { showToast("Fehler: " + (err.message || err)); }
       };
       row.querySelector("[data-dec]").onclick = async () => {
         try {
-          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, false);
+          await window.FKCloud.respondFriendRequest(r.docId, r.fromUid, r.toUid, false, (currentUser && (currentUser.view_username || currentUser.save_username)) || "");
           showToast("Anfrage abgelehnt.");
         } catch (err) { showToast("Fehler: " + (err.message || err)); }
       };
@@ -9160,7 +9452,8 @@ document.getElementById("btnOuSteckbrief").onclick = () => {
 document.getElementById("btnOuStudios").onclick = () => {
   if (!activeOtherUser) return;
   const u = activeOtherUser;
-  const list = Array.isArray(u.studios) && u.studios.length ? u.studios : (u.favStudio ? [u.favStudio] : []);
+  const rawList = Array.isArray(u.studios) && u.studios.length ? u.studios : (u.favStudio ? [u.favStudio] : []);
+  const list = u.isServiceAccount ? rawList.slice().sort((x, y) => String(x).localeCompare(String(y), "de")) : rawList;
   document.getElementById("ouStudiosBody").innerHTML = list.length
     ? list.map(st =>
         "<div class='card-item' style='margin-bottom:8px'><b>FitnessKing " + escHtml(st) + "</b>" +
@@ -9792,6 +10085,53 @@ function applyRolePermissions(user) {
   welcome();
 }
 
+let forcedLogoutInProgress = false;
+let lastWebAppServerCheckAt = 0;
+
+function handleForcedAccountRemoval(reason) {
+  if (forcedLogoutInProgress || !currentUser || currentUser.isGuest || IS_ANDROID_PREVIEW) return;
+  forcedLogoutInProgress = true;
+  const removedUid = currentUser.uid;
+  const removedDocId = currentUser.docId;
+  try {
+    users = users.filter(u => u.uid !== removedUid && (!removedDocId || u.docId !== removedDocId));
+    saveLS("fk_webapp_users", users);
+    logoutToLogin({ skipSetOffline: true });
+    if (typeof renderSavedProfiles === "function") renderSavedProfiles();
+    showToast(
+      reason === "blocked"
+        ? "Dein Konto wurde gesperrt. Du wurdest automatisch ausgeloggt."
+        : "Dein Konto existiert nicht mehr in der Datenbank. Du wurdest automatisch ausgeloggt."
+    );
+  } finally {
+    setTimeout(() => { forcedLogoutInProgress = false; }, 1200);
+  }
+}
+
+async function verifyActiveWebAppSession(force) {
+  if (IS_ANDROID_PREVIEW || !cloudConnected || !window.FKCloud) return;
+  if (!currentUser || currentUser.isGuest || !currentUser.uid) return;
+  if (typeof window.FKCloud.verifyUserExistsOnServer !== "function") return;
+  const nowMs = Date.now();
+  if (!force && nowMs - lastWebAppServerCheckAt < 3000) return;
+  lastWebAppServerCheckAt = nowMs;
+  const targetUser = currentUser;
+  const check = await window.FKCloud.verifyUserExistsOnServer(targetUser);
+  if (!currentUser || currentUser.uid !== targetUser.uid) return;
+  if (check && check.exists === false) {
+    handleForcedAccountRemoval("deleted");
+    return;
+  }
+  if (check && check.exists && check.user && check.user.isBlocked) {
+    handleForcedAccountRemoval("blocked");
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") verifyActiveWebAppSession(false);
+});
+window.addEventListener("focus", () => verifyActiveWebAppSession(false));
+
 function enterApp(user) {
   currentUser = user;
   closeAll();
@@ -9800,15 +10140,23 @@ function enterApp(user) {
   applyRolePermissions(user);
   startCloudSubscriptions(user);
   show("home");
+  if (!IS_ANDROID_PREVIEW && user && !user.isGuest && user.uid) {
+    verifyActiveWebAppSession(true);
+  }
 }
 
-function logoutToLogin() {
-  if (cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
+function logoutToLogin(opts) {
+  const skipOffline = !!(opts && opts.skipSetOffline);
+  if (!skipOffline && cloudConnected && window.FKCloud && currentUser && currentUser.uid && !currentUser.isGuest) {
     window.FKCloud.setOffline(currentUser.uid);
   }
   if (window.FKCloud) window.FKCloud.clearListeners();
   if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
   localStorage.removeItem("fk_webapp_stay_uid");
+  localStorage.removeItem("fk_webapp_inbox");
+  inboxItems = [];
+  window.__cloudWeatherCache = { key: "", at: 0, data: null };
+  if (typeof renderInbox === "function") renderInbox();
   currentUser = null;
   activeCheckInStudio = null;
   activeCheckInDocId = null;
@@ -10780,15 +11128,15 @@ function applyAndroidPreviewSync(msg) {
     document.getElementById("loginScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
 
-    if (cat === "news" || cat === "dashboard" || cat === "home") {
+    if (cat === "news" || cat === "dashboard" || cat === "home" || cat === "widgets") {
       // Echter Home-Screen mit Dashboard-Rotator + optionalem Hero-Banner
       document.querySelectorAll("main > section").forEach(sec => sec.classList.toggle("on", sec.id === "home"));
       document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === "home"));
       const items = getDashboardItems();
       if (cat === "news" && msg.focusNewsTitle) {
         const fi = items.findIndex(it => it.title === msg.focusNewsTitle);
-        dashIdx = fi >= 0 ? fi : (items.length > 5 ? 5 : 0);
-      } else if (cat === "dashboard") {
+        dashIdx = fi >= 0 ? fi : 0;
+      } else if (cat === "dashboard" || cat === "widgets") {
         dashIdx = 0;
       }
       renderDashCard();
@@ -11010,7 +11358,33 @@ window.addEventListener("message", ev => {
   }
   const stayUid = localStorage.getItem("fk_webapp_stay_uid");
   if (stayUid) {
+    const savedLocal = users.find(u => u.uid === stayUid && !u.isGuest && u.isStayLoggedIn);
     if (cloudConnected && window.FKCloud) {
+      if (typeof window.FKCloud.verifyUserExistsOnServer === "function") {
+        const check = await window.FKCloud.verifyUserExistsOnServer(savedLocal || stayUid);
+        if (check && check.exists === false) {
+          localStorage.removeItem("fk_webapp_stay_uid");
+          users = users.filter(u => u.uid !== stayUid);
+          saveLS("fk_webapp_users", users);
+          document.getElementById("loginScreen").classList.remove("hidden");
+          document.getElementById("appShell").classList.add("hidden");
+          showToast("Dein Konto existiert nicht mehr in der Datenbank. Bitte neu anmelden.");
+          return;
+        }
+        if (check && check.exists && check.user) {
+          if (check.user.isBlocked) {
+            localStorage.removeItem("fk_webapp_stay_uid");
+            document.getElementById("loginScreen").classList.remove("hidden");
+            document.getElementById("appShell").classList.add("hidden");
+            showToast("Dein Konto wurde gesperrt.");
+            return;
+          }
+          check.user.isStayLoggedIn = true;
+          upsertSavedUser(check.user);
+          enterApp(check.user);
+          return;
+        }
+      }
       const fresh = await window.FKCloud.refreshUser(stayUid);
       if (fresh && !fresh.isGuest) {
         fresh.isStayLoggedIn = true;
@@ -11019,8 +11393,7 @@ window.addEventListener("message", ev => {
         return;
       }
     }
-    const saved = users.find(u => u.uid === stayUid && !u.isGuest && u.isStayLoggedIn);
-    if (saved) { enterApp(saved); return; }
+    if (savedLocal) { enterApp(savedLocal); return; }
   }
   document.getElementById("loginScreen").classList.remove("hidden");
   document.getElementById("appShell").classList.add("hidden");

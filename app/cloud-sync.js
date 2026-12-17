@@ -22,6 +22,10 @@
   let status = "uninitialized";
   let lastError = null;
   let activeUnsubs = [];
+  const TICKET_AUTO_CLOSE_MS = 48 * 60 * 60 * 1000;
+  const TICKET_AUTO_CLOSE_REASON = "auto_inactivity_48h";
+  const TICKET_AUTO_CLOSE_ACTOR = "Auto-Schließung (48 Std. Inaktivität)";
+  const autoClosingTicketIds = new Set();
 
   // ---- Pure-JS SHA-256 Fallback (funktioniert auch auf file:// oder HTTP, identisch zu SecurityHelper.kt) ----
   function sha256Fallback(ascii) {
@@ -370,22 +374,93 @@
     };
   }
 
+  const LATIN_NAME_REGEX = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]+$/;
+
+  function isLatinNameOnly(val) {
+    return LATIN_NAME_REGEX.test(String(val == null ? "" : val).trim());
+  }
+
+  function normalizePersonnelNumber(raw) {
+    return String(raw == null ? "" : raw).trim().toLowerCase();
+  }
+
+  function formatPersonnelNumber(num) {
+    const n = Math.max(1, Math.floor(Number(num) || 1));
+    return String(n).padStart(4, "0");
+  }
+
+  function parsePersonnelNumeric(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!/^\d+$/.test(s)) return 0;
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function capitalizeFirst(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    return s ? (s.charAt(0).toUpperCase() + s.slice(1)) : "";
+  }
+
+  const REQUIRED_STAFF_CATEGORY_DEFS = [
+    { key: "studioleitung", label: "Studioleitung" },
+    { key: "trainer", label: "Trainer" },
+    { key: "redakteur", label: "Redakteur / Marketing" },
+    { key: "kundenservice", label: "Kundenservice" },
+    { key: "empfang", label: "Empfang & Service" }
+  ];
+
+  function slugifyLoginPart(raw) {
+    return String(raw == null ? "" : raw)
+      .trim()
+      .toLowerCase()
+      .replace(/ä/g, "ae")
+      .replace(/ö/g, "oe")
+      .replace(/ü/g, "ue")
+      .replace(/ß/g, "ss")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function extractStaffLastName(explicitLast, fullName) {
+    const direct = String(explicitLast || "").trim();
+    if (direct && direct.toLowerCase() !== "kundenservice") return direct;
+    const cleanFull = String(fullName || "").trim();
+    if (!cleanFull || cleanFull.toLowerCase() === "kundenservice") return "";
+    const parts = cleanFull.split(/\s+/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : "";
+  }
+
+  function isDsgvoRetentionMessageText(rawText) {
+    const s = String(rawText || "");
+    if (!s) return false;
+    if (/datenschutzgrundverordnung/i.test(s)) return true;
+    return /dsgvo/i.test(s) && /(gespeichert|speichern|aufbewahr|pflicht|nicht\s+l[oö]sch|gesetzlich)/i.test(s);
+  }
+
   function mapWebToolAdminDoc(docId, d) {
     if (!d) return null;
     const role = d.role === "staff" ? "staff" : "studio_admin";
     const isAdmin = role === "studio_admin" || !!d.isAdmin;
+    const cats = Array.isArray(d.categories) ? d.categories : [];
+    const catsLower = cats.map(c => String(c || "").trim().toLowerCase());
     const defaultPerms = isAdmin
-      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
-      : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, chat: true, finanzen: true }
+      : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, chat: catsLower.includes("kundenservice"), finanzen: false };
     const perms = (d.permissions && typeof d.permissions === "object")
       ? Object.assign({}, defaultPerms, d.permissions)
       : defaultPerms;
+    const backupCats = Array.isArray(d.backupCategories) ? d.backupCategories : [];
+    const rawSaveUser = String(d.save_username || "").trim().toLowerCase();
+    const isKeineOnly = cats.length > 0 && cats.every(c => String(c || "").trim().toLowerCase() === "keine");
+    const rawLoginId = (isKeineOnly && !rawSaveUser) ? "" : (String(d.loginId || "").trim() || rawSaveUser);
     return {
       docId: docId,
       uid: d.uid || docId,
       view_username: d.view_username || d.profileName || d.email || "Nutzer",
       profileName: d.profileName || d.view_username || d.email || "Nutzer",
-      save_username: String(d.save_username || "").trim().toLowerCase(),
+      save_username: rawSaveUser,
+      loginId: rawLoginId,
       firstName: d.firstName || "",
       lastName: d.lastName || "",
       personnelNumber: d.personnelNumber || "",
@@ -400,7 +475,8 @@
       verified: !!d.verified,
       isBlocked: !!d.isBlocked,
       permissions: perms,
-      categories: Array.isArray(d.categories) ? d.categories : [],
+      categories: cats,
+      backupCategories: backupCats,
       notes: d.notes || "",
       profilePicUrl: d.profilePicUrl || "default",
       photoUpdatedAt: Number(d.photoUpdatedAt || 0),
@@ -653,6 +729,430 @@
     return new Blob(chunks, { type: "application/pdf" });
   }
 
+  function formatDePdfDateTime(ts) {
+    const ms = Number(ts || 0);
+    if (!ms) return "—";
+    try {
+      const d = new Date(ms);
+      return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) +
+        ", " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+    } catch (_) {
+      return "—";
+    }
+  }
+
+  function generateTicketArchivePdfBlob(entries, options) {
+    const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
+    const opts = options || {};
+    const comp = opts.company || {};
+    const companyName = String(comp.companyName || "FitnessKind Studiomanagement").trim() || "FitnessKind Studiomanagement";
+    const companyDept = String(comp.department || "").trim();
+    const companyStreet = String(comp.street || "Musterstraße 123").trim();
+    const companyZipCity = [String(comp.zipCode || "").trim(), String(comp.city || "").trim()].filter(Boolean).join(" ") || "12345 Musterstadt";
+    const companyCountry = String(comp.country || "Deutschland").trim();
+    const companyEmail = String(comp.email || "").trim();
+    const companyPhone = String(comp.phone || "").trim();
+    const footerNote = String(comp.footerNote || "DSGVO-konforme Ticket-Dokumentation").trim();
+    const generatedAt = Number(opts.generatedAt || Date.now());
+    const generatedBy = String(opts.generatedBy || "WebTool System").trim();
+    const documentRef = String(opts.documentRef || ("TK-PDF-" + new Date(generatedAt).toISOString().slice(0, 10))).trim();
+
+    const PAGE_W = 595;
+    const PAGE_H = 842;
+    const MARGIN = 46;
+    const BODY_BOTTOM = 775;
+    const pages = [];
+    let curStream = [];
+    let y = 48;
+
+    function startNewPage() {
+      curStream = [];
+      pages.push(curStream);
+      y = 48;
+    }
+    startNewPage();
+
+    function pushAscii(s, targetStream) {
+      const target = targetStream || curStream;
+      for (let i = 0; i < s.length; i++) target.push(s.charCodeAt(i) & 0xFF);
+    }
+    function setRgbFill(rgb, targetStream) {
+      const r = rgb || [0.07, 0.09, 0.15];
+      pushAscii(r[0].toFixed(3) + " " + r[1].toFixed(3) + " " + r[2].toFixed(3) + " rg ", targetStream);
+    }
+    function setRgbStroke(rgb, targetStream) {
+      const r = rgb || [0.82, 0.84, 0.87];
+      pushAscii(r[0].toFixed(3) + " " + r[1].toFixed(3) + " " + r[2].toFixed(3) + " RG ", targetStream);
+    }
+    function drawText(text, x, topY, fontRef, size, rgb, targetStream) {
+      const target = targetStream || curStream;
+      const pdfY = Math.max(24, PAGE_H - topY);
+      if (rgb) setRgbFill(rgb, target);
+      else setRgbFill([0.07, 0.09, 0.15], target);
+      pushAscii("BT /" + fontRef + " " + size + " Tf 1 0 0 1 " + x.toFixed(1) + " " + pdfY.toFixed(1) + " Tm ", target);
+      const lit = encodeWinAnsiPdfLiteral(String(text == null ? "" : text));
+      for (let i = 0; i < lit.length; i++) target.push(lit[i]);
+      pushAscii(" Tj ET\n", target);
+    }
+    function drawLine(x1, topY1, x2, topY2, lineW, rgb) {
+      setRgbStroke(rgb || [0.82, 0.84, 0.87]);
+      pushAscii((lineW || 0.75).toFixed(2) + " w " + x1.toFixed(1) + " " + (PAGE_H - topY1).toFixed(1) + " m " + x2.toFixed(1) + " " + (PAGE_H - topY2).toFixed(1) + " l S\n");
+    }
+    function drawRect(x, topY, w, h, fillRgb, strokeRgb, lineW) {
+      const pdfY = PAGE_H - (topY + h);
+      pushAscii((lineW || 0.6).toFixed(2) + " w ");
+      if (fillRgb && strokeRgb) {
+        setRgbFill(fillRgb);
+        setRgbStroke(strokeRgb);
+        pushAscii(x.toFixed(1) + " " + pdfY.toFixed(1) + " " + w.toFixed(1) + " " + h.toFixed(1) + " re B\n");
+      } else if (fillRgb) {
+        setRgbFill(fillRgb);
+        pushAscii(x.toFixed(1) + " " + pdfY.toFixed(1) + " " + w.toFixed(1) + " " + h.toFixed(1) + " re f\n");
+      } else {
+        setRgbStroke(strokeRgb || [0.82, 0.84, 0.87]);
+        pushAscii(x.toFixed(1) + " " + pdfY.toFixed(1) + " " + w.toFixed(1) + " " + h.toFixed(1) + " re S\n");
+      }
+    }
+    function wrapText(raw, maxChars) {
+      const clean = String(raw == null ? "" : raw).replace(/\r/g, "").replace(/\t/g, "  ");
+      if (!clean.trim()) return ["—"];
+      const out = [];
+      const limit = Math.max(8, Number(maxChars) || 70);
+      clean.split("\n").forEach(para => {
+        const trimmed = para.replace(/\s+/g, " ").trim();
+        if (!trimmed) return;
+        const words = trimmed.split(" ");
+        let line = "";
+        words.forEach(w => {
+          if (w.length > limit) {
+            if (line) { out.push(line); line = ""; }
+            for (let i = 0; i < w.length; i += limit) {
+              out.push(w.slice(i, i + limit));
+            }
+            return;
+          }
+          const cand = line ? (line + " " + w) : w;
+          if (cand.length <= limit) {
+            line = cand;
+          } else {
+            if (line) out.push(line);
+            line = w;
+          }
+        });
+        if (line) out.push(line);
+      });
+      return out.length ? out : ["—"];
+    }
+    function ensureSpace(neededH) {
+      if (y + neededH > BODY_BOTTOM) {
+        startNewPage();
+        return true;
+      }
+      return false;
+    }
+
+    function drawCompanyRightBlock(startTopY) {
+      const rx = 325;
+      let ry = startTopY;
+      drawText(companyName, rx, ry, "F2", 11, [0.86, 0.15, 0.15]);
+      ry += 14;
+      if (companyDept) {
+        drawText(companyDept, rx, ry, "F1", 9, [0.22, 0.25, 0.31]);
+        ry += 12;
+      }
+      drawText(companyStreet, rx, ry, "F1", 9, [0.22, 0.25, 0.31]);
+      ry += 12;
+      drawText(companyZipCity, rx, ry, "F1", 9, [0.22, 0.25, 0.31]);
+      ry += 12;
+      if (companyCountry) {
+        drawText(companyCountry, rx, ry, "F1", 9, [0.22, 0.25, 0.31]);
+        ry += 12;
+      }
+      if (companyPhone) {
+        drawText("Tel.: " + companyPhone, rx, ry, "F1", 8.5, [0.35, 0.39, 0.46]);
+        ry += 11;
+      }
+      if (companyEmail) {
+        drawText("E-Mail: " + companyEmail, rx, ry, "F1", 8.5, [0.35, 0.39, 0.46]);
+        ry += 11;
+      }
+      ry += 4;
+      drawText("Datum: " + formatDePdfDateTime(generatedAt), rx, ry, "F2", 8.5, [0.07, 0.09, 0.15]);
+      ry += 11;
+      drawText("Ref.: " + documentRef, rx, ry, "F1", 8, [0.42, 0.45, 0.50]);
+      return ry + 8;
+    }
+
+    function statusLabelOf(st) {
+      const s = String(st || "offen").toLowerCase();
+      if (s === "bearbeitung") return "In Bearbeitung";
+      if (s === "beantwortet") return "Beantwortet";
+      if (s === "erledigt") return "Erledigt";
+      return "Offen";
+    }
+
+    if (!list.length) {
+      drawCompanyRightBlock(50);
+      drawText("Ticket-Archiv · Keine Tickets ausgewählt", MARGIN, 150, "F2", 14);
+    } else {
+      // Deckblatt bei Sammel-PDF (mehr als 1 Ticket)
+      if (list.length > 1) {
+        const rightEnd = drawCompanyRightBlock(50);
+        drawText(companyName.toUpperCase(), MARGIN, 52, "F2", 15, [0.07, 0.09, 0.15]);
+        drawText("TICKET-ARCHIV · SAMMEL-ZUSAMMENFASSUNG", MARGIN, 72, "F2", 11, [0.86, 0.15, 0.15]);
+        drawText("Umfang: " + list.length + " Tickets", MARGIN, 92, "F1", 10);
+        drawText("Erstellt durch: " + generatedBy, MARGIN, 106, "F1", 10);
+        if (opts.modeLabel) drawText("Modus: " + opts.modeLabel, MARGIN, 120, "F1", 10);
+        y = Math.max(rightEnd + 14, 156);
+        drawLine(MARGIN, y, PAGE_W - MARGIN, y, 1.5, [0.86, 0.15, 0.15]);
+        y += 18;
+
+        const sumCols = [
+          { label: "Ticket-Nr.", x: MARGIN, w: 88, maxC: 15 },
+          { label: "Kunde", x: MARGIN + 88, w: 145, maxC: 25 },
+          { label: "Erstellt am", x: MARGIN + 233, w: 105, maxC: 18 },
+          { label: "Status", x: MARGIN + 338, w: 82, maxC: 14 },
+          { label: "Nachr.", x: MARGIN + 420, w: 40, maxC: 6 },
+          { label: "DSGVO", x: MARGIN + 460, w: 43, maxC: 7 }
+        ];
+        const drawSummaryHeader = () => {
+          drawRect(MARGIN, y, 503, 20, [0.95, 0.96, 0.97], [0.78, 0.80, 0.84], 0.6);
+          sumCols.forEach(c => drawText(c.label, c.x + 4, y + 13, "F2", 8.5));
+          y += 20;
+        };
+        drawSummaryHeader();
+
+        list.forEach(entry => {
+          const tk = entry.ticket || {};
+          const cust = entry.customer || null;
+          const msgs = Array.isArray(entry.messages) ? entry.messages : [];
+          const cName = cust ? ([cust.firstName, cust.lastName].filter(Boolean).join(" ").trim() || cust.view_username || tk.userName || "Kunde") : (tk.userName || "Kunde");
+          const rowH = 20;
+          if (ensureSpace(rowH + 10)) drawSummaryHeader();
+          drawRect(MARGIN, y, 503, rowH, null, [0.86, 0.88, 0.91], 0.5);
+          sumCols.forEach((c, idx) => {
+            if (idx > 0) drawLine(c.x, y, c.x, y + rowH, 0.4, [0.86, 0.88, 0.91]);
+          });
+          drawText("#" + String(tk.ticketNumber || "Chat").slice(0, 14), sumCols[0].x + 4, y + 13, "F2", 8.5);
+          drawText(String(cName).slice(0, 24), sumCols[1].x + 4, y + 13, "F1", 8.5);
+          drawText(formatDePdfDateTime(tk.createdAt || tk.lastMessageTimestamp).slice(0, 17), sumCols[2].x + 4, y + 13, "F1", 8);
+          drawText(statusLabelOf(tk.status), sumCols[3].x + 4, y + 13, "F1", 8.5);
+          drawText(String(msgs.length), sumCols[4].x + 6, y + 13, "F1", 8.5);
+          drawText(tk.dsgvoRetention ? "JA" : "Nein", sumCols[5].x + 6, y + 13, tk.dsgvoRetention ? "F2" : "F1", 8.5, tk.dsgvoRetention ? [0.60, 0.11, 0.11] : [0.35, 0.39, 0.46]);
+          y += rowH;
+        });
+
+        startNewPage();
+      }
+
+      // Einzelne Ticket-Dokumentationen (jeweils Briefkopf + Tabelle)
+      list.forEach((entry, entryIdx) => {
+        if (entryIdx > 0) startNewPage();
+        const tk = entry.ticket || {};
+        const cust = entry.customer || {};
+        const msgs = Array.isArray(entry.messages) ? entry.messages : [];
+        const ticketNo = String(tk.ticketNumber || "Legacy-Chat");
+        const fullName = [cust.firstName, cust.lastName].filter(Boolean).join(" ").trim() ||
+          cust.view_username || cust.profileName || tk.userName || "Kunde";
+        const addrStreetLine = [cust.street, cust.houseNumber].filter(Boolean).join(" ").trim() || "Anschrift nicht hinterlegt";
+        const addrCityLine = [cust.zipCode, cust.city].filter(Boolean).join(" ").trim();
+        const addrContact = cust.email || cust.phoneMobile || "";
+        const dsgvoActive = !!(tk.dsgvoRetention || msgs.some(m => isDsgvoRetentionMessageText(m && m.text)));
+        const createdStr = formatDePdfDateTime(tk.createdAt || tk.lastMessageTimestamp);
+        const closedStr = tk.closedAt
+          ? (formatDePdfDateTime(tk.closedAt) + (tk.closedBy ? " (" + tk.closedBy + ")" : ""))
+          : "Noch offen";
+
+        // Unternehmens-Briefkopf oben rechts
+        const rightEndY = drawCompanyRightBlock(48);
+
+        // Kundenanschrift (Briefkopf links nach DIN-Muster)
+        drawText(companyName + " · " + companyStreet + " · " + companyZipCity, MARGIN, 56, "F1", 7.5, [0.42, 0.45, 0.50]);
+        drawLine(MARGIN, 60, 295, 60, 0.5, [0.75, 0.78, 0.82]);
+        let ly = 76;
+        drawText(fullName, MARGIN, ly, "F2", 11, [0.07, 0.09, 0.15]);
+        ly += 15;
+        drawText(addrStreetLine, MARGIN, ly, "F1", 10, [0.22, 0.25, 0.31]);
+        ly += 14;
+        if (addrCityLine) {
+          drawText(addrCityLine, MARGIN, ly, "F1", 10, [0.22, 0.25, 0.31]);
+          ly += 14;
+        }
+        if (addrContact) {
+          drawText(addrContact, MARGIN, ly, "F1", 9, [0.38, 0.42, 0.48]);
+          ly += 13;
+        }
+        if (tk.uid) {
+          drawText("Kunden-ID: " + tk.uid, MARGIN, ly, "F1", 8, [0.45, 0.48, 0.54]);
+          ly += 12;
+        }
+
+        y = Math.max(rightEndY + 12, ly + 14);
+        drawLine(MARGIN, y, PAGE_W - MARGIN, y, 1.5, [0.86, 0.15, 0.15]);
+        y += 18;
+
+        // Betreff & Einleitungstext
+        drawText("Ticket #" + ticketNo + " — Ticket-Zusammenfassung & Chat-Protokoll", MARGIN, y, "F2", 13, [0.07, 0.09, 0.15]);
+        y += 18;
+
+        const intro = "Dies ist die offizielle Dokumentation zu Ticket #" + ticketNo + ", erstellt am " + createdStr +
+          " für " + fullName + ". Aktueller Status: " + statusLabelOf(tk.status) +
+          (tk.assignedTo ? " (Bearbeiter: " + tk.assignedTo + ")" : "") +
+          ". Nachfolgend finden Sie die tabellarische Aufstellung der Ticketdaten sowie den vollständigen Kommunikationsverlauf.";
+        wrapText(intro, 92).forEach(line => {
+          ensureSpace(14);
+          drawText(line, MARGIN, y, "F1", 9.5, [0.18, 0.22, 0.28]);
+          y += 13;
+        });
+
+        if (dsgvoActive) {
+          y += 4;
+          ensureSpace(26);
+          drawRect(MARGIN, y, 503, 22, [0.99, 0.94, 0.94], [0.86, 0.15, 0.15], 0.8);
+          drawText("DSGVO-Aufbewahrungspflicht aktiv: Dieser Ticket-Chat unterliegt der gesetzlichen Speicherung.", MARGIN + 8, y + 14, "F2", 9, [0.60, 0.11, 0.11]);
+          y += 28;
+        } else {
+          y += 8;
+        }
+
+        // Tabelle 1: Ticket-Stammdaten
+        ensureSpace(44);
+        drawText("1. Ticket-Daten im Überblick", MARGIN, y, "F2", 10.5, [0.07, 0.09, 0.15]);
+        y += 8;
+        const metaRows = [
+          ["Ticket-Nummer", "#" + ticketNo],
+          ["Erstellt am", createdStr],
+          ["Status / Bearbeiter", statusLabelOf(tk.status) + " · " + (tk.assignedTo || "Nicht zugewiesen")],
+          ["Geschlossen am", closedStr],
+          ["Kunde / Login-ID", fullName + (cust.save_username ? " (@" + cust.save_username + ")" : "")],
+          ["Kundenanschrift", addrStreetLine + (addrCityLine ? ", " + addrCityLine : "")],
+          ["DSGVO-Status", dsgvoActive ? "Aufbewahrungspflicht aktiv (nicht löschbar)" : "Standard"],
+          ["Nachrichtenanzahl", String(msgs.length) + " Einträge"]
+        ];
+        metaRows.forEach(([k, v]) => {
+          const valLines = wrapText(v, 58);
+          const rowH = Math.max(18, valLines.length * 12 + 6);
+          ensureSpace(rowH + 6);
+          drawRect(MARGIN, y, 138, rowH, [0.96, 0.97, 0.98], [0.80, 0.82, 0.86], 0.5);
+          drawRect(MARGIN + 138, y, 365, rowH, null, [0.80, 0.82, 0.86], 0.5);
+          drawText(k, MARGIN + 6, y + 12, "F2", 8.5, [0.22, 0.25, 0.31]);
+          valLines.forEach((vl, vi) => {
+            drawText(vl, MARGIN + 144, y + 12 + vi * 12, "F1", 8.5, [0.07, 0.09, 0.15]);
+          });
+          y += rowH;
+        });
+
+        y += 18;
+        ensureSpace(46);
+        drawText("2. Tabellarischer Kommunikationsverlauf", MARGIN, y, "F2", 10.5, [0.07, 0.09, 0.15]);
+        y += 8;
+
+        const msgCols = [
+          { label: "Datum / Zeit", x: MARGIN, w: 92, maxC: 16 },
+          { label: "Absender", x: MARGIN + 92, w: 112, maxC: 19 },
+          { label: "Nachricht / Anhang", x: MARGIN + 204, w: 299, maxC: 55 }
+        ];
+        const drawMsgTableHeader = () => {
+          drawRect(MARGIN, y, 503, 20, [0.93, 0.94, 0.96], [0.76, 0.78, 0.83], 0.6);
+          msgCols.forEach(c => drawText(c.label, c.x + 5, y + 13, "F2", 8.5));
+          y += 20;
+        };
+        drawMsgTableHeader();
+
+        if (!msgs.length) {
+          drawRect(MARGIN, y, 503, 24, null, [0.82, 0.84, 0.88], 0.5);
+          drawText("Keine Nachrichten im Verlauf vorhanden.", MARGIN + 8, y + 15, "F3", 9, [0.42, 0.45, 0.50]);
+          y += 24;
+        } else {
+          msgs.forEach(m => {
+            const mTime = formatDePdfDateTime(m.timestamp).replace(" Uhr", "");
+            const senderLabel = m.isSystemMessage
+              ? "Ticket-System"
+              : (m.staffName
+                ? ("Kundenservice (" + m.staffName + ")")
+                : (m.senderUid === "kundenservice" || m.sender === "Kundenservice" ? "Kundenservice" : fullName));
+            const attachParts = [];
+            if (Array.isArray(m.mediaUrls) && m.mediaUrls.length) {
+              const hasPdf = m.mediaMime === "application/pdf" || m.mediaUrls.some(u => /\.pdf(\?|$)/i.test(String(u || "")));
+              attachParts.push(hasPdf ? "[PDF-Anhang]" : "[Medien-Anhang (" + m.mediaUrls.length + ")]");
+            }
+            if (m.audioUrl) attachParts.push("[Sprachnachricht]");
+            const rawMsgText = [m.text || "", attachParts.join(" ")].filter(Boolean).join(" ").trim() || "—";
+
+            const timeLines = wrapText(mTime, msgCols[0].maxC);
+            const senderLines = wrapText(senderLabel, msgCols[1].maxC);
+            const bodyLines = wrapText(rawMsgText, msgCols[2].maxC);
+            const maxLines = Math.max(timeLines.length, senderLines.length, bodyLines.length, 1);
+            const rowH = Math.max(19, maxLines * 11.5 + 7);
+
+            if (ensureSpace(rowH + 6)) {
+              drawMsgTableHeader();
+            }
+
+            const rowFill = m.isSystemMessage ? [0.99, 0.96, 0.91] : null;
+            drawRect(MARGIN, y, 503, rowH, rowFill, [0.83, 0.85, 0.89], 0.5);
+            drawLine(msgCols[1].x, y, msgCols[1].x, y + rowH, 0.4, [0.83, 0.85, 0.89]);
+            drawLine(msgCols[2].x, y, msgCols[2].x, y + rowH, 0.4, [0.83, 0.85, 0.89]);
+
+            timeLines.forEach((tl, idx) => drawText(tl, msgCols[0].x + 4, y + 12 + idx * 11.5, "F1", 8, [0.35, 0.39, 0.46]));
+            senderLines.forEach((sl, idx) => drawText(sl, msgCols[1].x + 5, y + 12 + idx * 11.5, "F2", 8.2, [0.07, 0.09, 0.15]));
+            bodyLines.forEach((bl, idx) => drawText(bl, msgCols[2].x + 5, y + 12 + idx * 11.5, m.isSystemMessage ? "F3" : "F1", 8.5, [0.12, 0.15, 0.21]));
+            y += rowH;
+          });
+        }
+      });
+    }
+
+    // Fußzeile auf jeder Seite ergänzen
+    const totalPages = pages.length;
+    pages.forEach((stream, idx) => {
+      const lineY = 796;
+      const pdfLineY = PAGE_H - lineY;
+      pushAscii("0.820 0.840 0.870 RG 0.60 w 46.0 " + pdfLineY.toFixed(1) + " m 549.0 " + pdfLineY.toFixed(1) + " l S\n", stream);
+      drawText(companyName + " · " + footerNote, MARGIN, 810, "F1", 8, [0.42, 0.45, 0.50], stream);
+      drawText("Seite " + (idx + 1) + " von " + totalPages, 488, 810, "F1", 8, [0.42, 0.45, 0.50], stream);
+    });
+
+    const chunks = [];
+    let offset = 0;
+    const xrefOffsets = [0];
+    function appendBytes(arr) { chunks.push(new Uint8Array(arr)); offset += arr.length; }
+    function appendStr(s) { appendBytes(asciiBytes(s)); }
+    function addObj(num, contentBuilder) {
+      xrefOffsets[num] = offset;
+      appendStr(num + " 0 obj\n");
+      contentBuilder();
+      appendStr("\nendobj\n");
+    }
+
+    const kidRefs = pages.map((_, i) => (6 + i * 2) + " 0 R").join(" ");
+    appendStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    addObj(1, () => appendStr("<< /Type /Catalog /Pages 2 0 R >>"));
+    addObj(2, () => appendStr("<< /Type /Pages /Kids [" + kidRefs + "] /Count " + totalPages + " >>"));
+    addObj(3, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+    addObj(4, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
+    addObj(5, () => appendStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"));
+    pages.forEach((stream, i) => {
+      const pageObjNum = 6 + i * 2;
+      const contentObjNum = 7 + i * 2;
+      addObj(pageObjNum, () => appendStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents " + contentObjNum + " 0 R >>"));
+      addObj(contentObjNum, () => {
+        appendStr("<< /Length " + stream.length + " >>\nstream\n");
+        appendBytes(stream);
+        appendStr("endstream");
+      });
+    });
+
+    const totalObjs = 5 + totalPages * 2;
+    const xrefStart = offset;
+    appendStr("xref\n0 " + (totalObjs + 1) + "\n0000000000 65535 f \n");
+    for (let i = 1; i <= totalObjs; i++) {
+      appendStr(String(xrefOffsets[i]).padStart(10, "0") + " 00000 n \n");
+    }
+    appendStr("trailer\n<< /Size " + (totalObjs + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefStart + "\n%%EOF");
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+
   // ---- Parsing & Serialization für FitnessKindV6 exercisesJson ----
   // Unterstützt sowohl natives V6-Format ("Brustpresse|3 x 12 - 60kg [S: 2] {Notiz};...") als auch JSON-Arrays
   function parseExercisesJson(raw) {
@@ -866,6 +1366,202 @@
     return map;
   }
 
+  const DEFAULT_WIDGET_DESIGN_MODEL = "fitness_dark";
+  const BANNER_WIDGET_DESIGN_MODELS = [
+    {
+      id: "fitness_dark",
+      name: "FitnessKind Sport Dark",
+      badge: "Sportlich & Kontrast",
+      desc: "Dunkle Carbon-Fläche (#141418), roter Akzentrahmen, Live-Badge & große KPI rechts."
+    },
+    {
+      id: "glass_hero",
+      name: "Glassmorphism Hero",
+      badge: "Modern & Glasig",
+      desc: "Verlauf mit Akzent-Glow, glasige Info-Pills und zentrierte Hero-Darstellung."
+    },
+    {
+      id: "split_kpi",
+      name: "Split-Dashboard KPI",
+      badge: "Daten-Fokus 2-Spalten",
+      desc: "Links Titel & Kontext, rechts hervorgehobene KPI-Kachel mit Icon und Kennzahl."
+    },
+    {
+      id: "minimal_clean",
+      name: "Minimal Clean",
+      badge: "Klar & Kompakt",
+      desc: "Kontraststarker Akzentstreifen links, klare Typografie & kompakte Meta-Chips."
+    }
+  ];
+
+  const DEFAULT_WIDGET_API_CONFIG = {
+    weatherProvider: "openweathermap",
+    weatherApiKey: "",
+    weatherUnits: "metric",
+    weatherFallbackToOpenMeteo: true,
+    customFeedUrl: "",
+    customFeedApiKey: ""
+  };
+
+  const DEFAULT_BANNER_WIDGETS = [
+    {
+      id: "w_weather",
+      type: "weather",
+      label: "Studio-Wetter",
+      icon: "🌤️",
+      title: "Studio-Wetter",
+      subtitle: "Wetter & Trainings-Check für dein Studio",
+      apiSource: "weather_api",
+      enabled: true,
+      order: 0,
+      accentColor: "#F59E0B",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_occupancy",
+      type: "studio_occupancy",
+      label: "Studio-Auslastung",
+      icon: "🏢",
+      title: "Studio-Auslastung",
+      subtitle: "Live-Status & Öffnungszeiten",
+      apiSource: "firestore_studios",
+      enabled: true,
+      order: 1,
+      accentColor: "#10B981",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_week",
+      type: "weekly_training",
+      label: "Diese Woche",
+      icon: "🏋️",
+      title: "Diese Woche",
+      subtitle: "Geplante Workouts & Gym-Besuche",
+      apiSource: "user_profile",
+      enabled: true,
+      order: 2,
+      accentColor: "#3B82F6",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_last",
+      type: "last_workout",
+      label: "Letztes Training",
+      icon: "💪",
+      title: "Letztes Training",
+      subtitle: "Deine letzte absolvierte Einheit",
+      apiSource: "user_profile",
+      enabled: true,
+      order: 3,
+      accentColor: "#8B5CF6",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_course",
+      type: "next_course",
+      label: "Nächster Kurs / Event",
+      icon: "🗓️",
+      title: "Nächster Studio-Kurs",
+      subtitle: "Aktuelle Kurse & Termine aus der Cloud",
+      apiSource: "firestore_courses",
+      enabled: true,
+      order: 4,
+      accentColor: "#EC4899",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_discover",
+      type: "discover_studio",
+      label: "Studio entdecken",
+      icon: "📍",
+      title: "Studio entdecken",
+      subtitle: "Weitere Standorte mit Adresse & Auslastung",
+      apiSource: "firestore_studios",
+      enabled: false,
+      order: 5,
+      accentColor: "#06B6D4",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_streak",
+      type: "training_streak",
+      label: "Wochenziel & Streak",
+      icon: "🔥",
+      title: "Wochenziel & Streak",
+      subtitle: "Check-In-Fortschritt diese Woche",
+      apiSource: "user_profile",
+      enabled: false,
+      order: 6,
+      accentColor: "#EF4444",
+      customText: "",
+      weeklyGoal: 3
+    },
+    {
+      id: "w_tip",
+      type: "studio_tip",
+      label: "Studio-Tipp",
+      icon: "💡",
+      title: "Studio-Tipp",
+      subtitle: "Fitness-Hinweis aus dem Inhalts-Manager",
+      apiSource: "cloud_config",
+      enabled: false,
+      order: 7,
+      accentColor: "#EAB308",
+      customText: "",
+      weeklyGoal: 3
+    }
+  ];
+
+  function normalizeWidgetDesignModel(val) {
+    const s = String(val || "").trim();
+    return BANNER_WIDGET_DESIGN_MODELS.some(m => m.id === s) ? s : DEFAULT_WIDGET_DESIGN_MODEL;
+  }
+
+  function normalizeWidgetApiConfig(raw) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    return {
+      weatherProvider: r.weatherProvider === "open_meteo" ? "open_meteo" : "openweathermap",
+      weatherApiKey: String(r.weatherApiKey || "").trim(),
+      weatherUnits: r.weatherUnits === "imperial" ? "imperial" : "metric",
+      weatherFallbackToOpenMeteo: r.weatherFallbackToOpenMeteo !== false,
+      customFeedUrl: String(r.customFeedUrl || "").trim(),
+      customFeedApiKey: String(r.customFeedApiKey || "").trim()
+    };
+  }
+
+  function normalizeBannerWidgets(list) {
+    const incoming = Array.isArray(list) ? list : [];
+    const byType = new Map();
+    incoming.forEach(item => {
+      if (item && item.type) byType.set(String(item.type).trim(), item);
+    });
+    const merged = DEFAULT_BANNER_WIDGETS.map((def, idx) => {
+      const ov = byType.get(def.type) || {};
+      return {
+        id: String(ov.id || def.id),
+        type: def.type,
+        label: def.label,
+        icon: String(ov.icon || def.icon),
+        title: String(ov.title != null ? ov.title : def.title).trim() || def.title,
+        subtitle: String(ov.subtitle != null ? ov.subtitle : def.subtitle).trim(),
+        apiSource: def.apiSource,
+        enabled: ov.enabled !== undefined ? !!ov.enabled : !!def.enabled,
+        order: Number.isFinite(Number(ov.order)) ? Number(ov.order) : idx,
+        accentColor: String(ov.accentColor || def.accentColor || "#FF0000").trim() || def.accentColor,
+        customText: String(ov.customText || "").trim(),
+        weeklyGoal: Math.max(1, Math.min(14, Number(ov.weeklyGoal || def.weeklyGoal || 3)))
+      };
+    });
+    merged.sort((a, b) => (a.order - b.order));
+    return merged.map((w, idx) => Object.assign({}, w, { order: idx }));
+  }
+
   // ================= PUBLIC API =================
   const FKCloud = {
     init,
@@ -876,6 +1572,12 @@
     sortedPairId,
     formatTimeShort,
     formatDateTime,
+    BANNER_WIDGET_DESIGN_MODELS,
+    DEFAULT_WIDGET_API_CONFIG,
+    DEFAULT_BANNER_WIDGETS,
+    normalizeWidgetDesignModel,
+    normalizeWidgetApiConfig,
+    normalizeBannerWidgets,
 
     isReady() { return !!db; },
     getStatus() { return status; },
@@ -947,6 +1649,192 @@
     },
 
     // ---- WEBTOOL-EXKLUSIVE ADMIN-KONTEN (betrifft ausschließlich das WebTool, nie WebApp/Android) ----
+    async _readAdminUniquenessState(excludeDocId) {
+      const excl = String(excludeDocId || "").trim();
+      const snap = await db.collection("webtool_admins").get();
+      const pnrMap = new Map();
+      const allPnrSeen = new Set();
+      const userSet = new Set();
+      let maxExistingNum = 0;
+      let hasMissingPnr = false;
+      let hasDuplicatePnr = false;
+      snap.docs.forEach(doc => {
+        const d = doc.data() || {};
+        const pnrRaw = String(d.personnelNumber || "").trim();
+        const num = parsePersonnelNumeric(pnrRaw);
+        if (num > maxExistingNum) maxExistingNum = num;
+        const normPnrAll = normalizePersonnelNumber(pnrRaw);
+        if (!normPnrAll) {
+          hasMissingPnr = true;
+        } else if (allPnrSeen.has(normPnrAll)) {
+          hasDuplicatePnr = true;
+        } else {
+          allPnrSeen.add(normPnrAll);
+        }
+        if (doc.id === excl) return;
+        if (normPnrAll) {
+          const dispName = [d.firstName, d.lastName].filter(Boolean).join(" ").trim() || d.view_username || d.save_username || doc.id;
+          pnrMap.set(normPnrAll, { docId: doc.id, name: dispName });
+        }
+        const su = String(d.save_username || "").trim().toLowerCase();
+        if (su) userSet.add(su);
+      });
+      return { pnrMap, userSet, maxExistingNum, hasMissingPnr, hasDuplicatePnr };
+    },
+
+    async ensurePersonnelNumbersAssigned() {
+      if (!init()) return { changed: false, maxNumber: 0 };
+      try {
+        const snap = await db.collection("webtool_admins").get();
+        const docs = (snap.docs || []).map(doc => ({ docId: doc.id, data: doc.data() || {} }));
+        if (!docs.length) return { changed: false, maxNumber: 0 };
+
+        const sorted = docs.slice().sort((x, y) => {
+          const tx = Number(x.data.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+          const ty = Number(y.data.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+          if (tx !== ty) return tx - ty;
+          const rx = x.data.role === "staff" ? 1 : 0;
+          const ry = y.data.role === "staff" ? 1 : 0;
+          if (rx !== ry) return rx - ry;
+          return String(x.docId).localeCompare(String(y.docId));
+        });
+
+        const usedNorm = new Set();
+        const assignedUpdates = new Map();
+        const needsAssign = [];
+
+        const firstAdmin = sorted.find(x => x.data.role !== "staff") || null;
+        const firstAdminHasNoPnr = !!(firstAdmin && !normalizePersonnelNumber(firstAdmin.data.personnelNumber));
+        const norm0001 = normalizePersonnelNumber("0001");
+        const nonAdminHolds0001 = firstAdminHasNoPnr && sorted.some(x =>
+          x !== firstAdmin && normalizePersonnelNumber(x.data.personnelNumber) === norm0001
+        );
+
+        if (nonAdminHolds0001 && firstAdmin) {
+          usedNorm.add(norm0001);
+          assignedUpdates.set(firstAdmin.docId, "0001");
+        }
+
+        sorted.forEach(item => {
+          if (assignedUpdates.has(item.docId)) return;
+          const rawPnr = String(item.data.personnelNumber || "").trim();
+          const norm = normalizePersonnelNumber(rawPnr);
+          if (!norm || usedNorm.has(norm) || (nonAdminHolds0001 && norm === norm0001)) {
+            needsAssign.push(item);
+          } else {
+            usedNorm.add(norm);
+          }
+        });
+
+        let nextNum = 1;
+        needsAssign.forEach(item => {
+          while (usedNorm.has(normalizePersonnelNumber(formatPersonnelNumber(nextNum)))) {
+            nextNum++;
+          }
+          const nextPnr = formatPersonnelNumber(nextNum);
+          usedNorm.add(normalizePersonnelNumber(nextPnr));
+          assignedUpdates.set(item.docId, nextPnr);
+          nextNum++;
+        });
+
+        if (assignedUpdates.size > 0) {
+          const now = Date.now();
+          const batch = db.batch();
+          assignedUpdates.forEach((pnr, docId) => {
+            batch.set(db.collection("webtool_admins").doc(docId), {
+              personnelNumber: pnr,
+              updatedAt: now
+            }, { merge: true });
+          });
+          await batch.commit();
+        }
+
+        let maxNum = 0;
+        sorted.forEach(item => {
+          const finalPnr = assignedUpdates.get(item.docId) || String(item.data.personnelNumber || "").trim();
+          const n = parsePersonnelNumeric(finalPnr);
+          if (n > maxNum) maxNum = n;
+        });
+        if (maxNum > 0) {
+          await this._bumpPersonnelCounterIfNeeded(maxNum);
+        }
+
+        return { changed: assignedUpdates.size > 0, maxNumber: maxNum };
+      } catch (err) {
+        console.warn("ensurePersonnelNumbersAssigned:", err);
+        return { changed: false, maxNumber: 0 };
+      }
+    },
+
+    async previewNextPersonnelNumber() {
+      if (!init()) return "0001";
+      try {
+        let uniq = await this._readAdminUniquenessState("");
+        if (uniq.hasMissingPnr || uniq.hasDuplicatePnr) {
+          await this.ensurePersonnelNumbersAssigned().catch(() => {});
+          uniq = await this._readAdminUniquenessState("");
+        }
+        const counterSnap = await db.collection("webtool_config").doc("personnel_counter").get().catch(() => null);
+        const storedLast = counterSnap && counterSnap.exists ? Number((counterSnap.data() || {}).lastNumber || 0) : 0;
+        let candidate = Math.max(storedLast, uniq.maxExistingNum) + 1;
+        while (uniq.pnrMap.has(normalizePersonnelNumber(formatPersonnelNumber(candidate)))) {
+          candidate++;
+        }
+        return formatPersonnelNumber(candidate);
+      } catch (_) {
+        return "0001";
+      }
+    },
+
+    async _allocateNextPersonnelNumber(excludeDocId) {
+      let uniq = await this._readAdminUniquenessState(excludeDocId);
+      if (!excludeDocId && (uniq.hasMissingPnr || uniq.hasDuplicatePnr)) {
+        await this.ensurePersonnelNumbersAssigned().catch(() => {});
+        uniq = await this._readAdminUniquenessState(excludeDocId);
+      }
+      const counterRef = db.collection("webtool_config").doc("personnel_counter");
+      try {
+        return await db.runTransaction(async tx => {
+          const snap = await tx.get(counterRef);
+          const storedLast = snap.exists ? Number((snap.data() || {}).lastNumber || 0) : 0;
+          let candidate = Math.max(storedLast, uniq.maxExistingNum) + 1;
+          while (uniq.pnrMap.has(normalizePersonnelNumber(formatPersonnelNumber(candidate)))) {
+            candidate++;
+          }
+          const formatted = formatPersonnelNumber(candidate);
+          tx.set(counterRef, {
+            lastNumber: candidate,
+            lastFormatted: formatted,
+            updatedAt: Date.now()
+          }, { merge: true });
+          return formatted;
+        });
+      } catch (_) {
+        let candidate = uniq.maxExistingNum + 1;
+        while (uniq.pnrMap.has(normalizePersonnelNumber(formatPersonnelNumber(candidate)))) {
+          candidate++;
+        }
+        return formatPersonnelNumber(candidate);
+      }
+    },
+
+    async _bumpPersonnelCounterIfNeeded(numVal) {
+      const n = Number(numVal || 0);
+      if (!Number.isFinite(n) || n <= 0) return;
+      const counterRef = db.collection("webtool_config").doc("personnel_counter");
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(counterRef);
+        const storedLast = snap.exists ? Number((snap.data() || {}).lastNumber || 0) : 0;
+        if (n > storedLast) {
+          tx.set(counterRef, {
+            lastNumber: n,
+            lastFormatted: formatPersonnelNumber(n),
+            updatedAt: Date.now()
+          }, { merge: true });
+        }
+      }).catch(() => {});
+    },
+
     async hasWebToolAdmin() {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const snap = await db.collection("webtool_admins").limit(1).get();
@@ -965,11 +1853,32 @@
       if (!firstName || !lastName || !email || !phone || !viewUsername || !rawPassword) {
         return { ok: false, reason: "missing_fields" };
       }
+      if (!isLatinNameOnly(firstName) || !isLatinNameOnly(lastName)) {
+        return { ok: false, reason: "invalid_name_chars" };
+      }
 
-      const saveUsername = viewUsername.replace(/\s+/g, "").toLowerCase();
+      const loginId = viewUsername.replace(/\s+/g, "");
+      const saveUsername = loginId.toLowerCase();
+      const uniq = await this._readAdminUniquenessState("");
+      if (uniq.userSet.has(saveUsername)) {
+        return { ok: false, reason: "username_taken" };
+      }
       const dupSnap = await db.collection("webtool_admins").where("save_username", "==", saveUsername).limit(1).get();
       if (!dupSnap.empty) {
         return { ok: false, reason: "username_taken" };
+      }
+
+      const reqPnr = String((payload && payload.personnelNumber) || "").trim();
+      let personnelNumber = "";
+      if (reqPnr) {
+        const conflict = uniq.pnrMap.get(normalizePersonnelNumber(reqPnr));
+        if (conflict) {
+          return { ok: false, reason: "personnel_number_taken", conflictName: conflict.name };
+        }
+        personnelNumber = reqPnr;
+        await this._bumpPersonnelCounterIfNeeded(parsePersonnelNumeric(personnelNumber));
+      } else {
+        personnelNumber = await this._allocateNextPersonnelNumber("");
       }
 
       const hashedPassword = (await hashPassword(rawPassword)).toLowerCase();
@@ -977,10 +1886,12 @@
       const docData = {
         uid,
         view_username: viewUsername,
+        loginId,
         save_username: saveUsername,
         password: hashedPassword,
         firstName,
         lastName,
+        personnelNumber,
         email,
         phone,
         role: "studio_admin",
@@ -988,15 +1899,19 @@
         isWebToolAdmin: true,
         verified: false,
         profilePicUrl: "default",
+        categories: ["admin"],
+        backupCategories: [],
         createdByInitialUid: String((payload && payload.createdByInitialUid) || ""),
         createdByInitialUser: String((payload && payload.createdByInitialUser) || ""),
         createdAt: Date.now()
       };
 
       const docRef = await db.collection("webtool_admins").add(docData);
+      await this.ensureCategoryAdminBackups().catch(() => {});
+      const freshDoc = await db.collection("webtool_admins").doc(docRef.id).get().catch(() => null);
       return {
         ok: true,
-        admin: Object.assign({ docId: docRef.id }, docData, { password: "" })
+        admin: mapWebToolAdminDoc(docRef.id, (freshDoc && freshDoc.exists) ? freshDoc.data() : docData)
       };
     },
 
@@ -1004,6 +1919,7 @@
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const rawUserTrim = String(rawUsername || "").trim();
       const normalized = rawUserTrim.replace(/\s+/g, "").toLowerCase();
+      if (!normalized) return { ok: false, reason: "not_found" };
       const pwRaw = String(rawPassword == null ? "" : rawPassword);
       const pwTrim = pwRaw.trim();
       const hashedRaw = (await hashPassword(pwRaw)).toLowerCase();
@@ -1086,6 +2002,32 @@
       }, () => {});
     },
 
+    subscribeWebToolAdminById(docId, onChange, onDeleted) {
+      if (!init() || !docId) return () => {};
+      const ref = db.collection("webtool_admins").doc(String(docId));
+      const unsub = ref.onSnapshot(
+        { includeMetadataChanges: true },
+        async doc => {
+          if (doc.exists) {
+            const mapped = mapWebToolAdminDoc(doc.id, doc.data());
+            if (mapped && typeof onChange === "function") onChange(mapped);
+            return;
+          }
+          if (typeof onDeleted !== "function") return;
+          if (!doc.metadata.fromCache) {
+            onDeleted("deleted");
+            return;
+          }
+          try {
+            const srv = await ref.get({ source: "server" });
+            if (!srv.exists) onDeleted("deleted");
+          } catch (_) {}
+        },
+        () => {}
+      );
+      return trackUnsub(unsub);
+    },
+
     async saveWebToolAdmin(payload) {
       if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
       const p = payload || {};
@@ -1104,30 +2046,100 @@
       const notes = String(p.notes || "").trim();
       const verified = p.verified !== undefined ? !!p.verified : true;
       const isBlocked = !!p.isBlocked;
+      const rawCats = Array.isArray(p.categories) ? p.categories.map(c => String(c || "").trim()).filter(Boolean) : [];
+      const catsLowerForPerms = rawCats.map(c => c.toLowerCase());
       const defaultPerms = isAdmin
-        ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
-        : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false };
+        ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, chat: true, finanzen: true }
+        : { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, chat: catsLowerForPerms.includes("kundenservice"), finanzen: false };
       const permissions = (p.permissions && typeof p.permissions === "object")
         ? Object.assign({}, defaultPerms, p.permissions)
         : defaultPerms;
 
-      if (!rawLoginId) return { ok: false, reason: "missing_username" };
+      const realCats = rawCats.filter(c => c.toLowerCase() !== "keine");
+      const finalCats = realCats.length ? realCats : (rawCats.length ? ["keine"] : []);
+      const isKeineCategory = !realCats.length && finalCats.includes("keine");
+      const normRealSet = new Set(realCats.map(c => c.toLowerCase()));
+      const preservedBackupCats = isKeineCategory
+        ? []
+        : (Array.isArray(p.backupCategories)
+            ? p.backupCategories.map(c => String(c || "").trim().toLowerCase()).filter(c => normRealSet.has(c))
+            : []);
+      const backupCatSet = new Set(preservedBackupCats);
+
+      if (!firstName || !lastName || !isLatinNameOnly(firstName) || !isLatinNameOnly(lastName)) {
+        return { ok: false, reason: "invalid_name_chars" };
+      }
+      if (!isKeineCategory && !rawLoginId) return { ok: false, reason: "missing_username" };
       if (!docId && rawPassword.length < 6) return { ok: false, reason: "password_too_short" };
       if (docId && rawPassword.length > 0 && rawPassword.length < 6) return { ok: false, reason: "password_too_short" };
 
-      const saveUsername = rawLoginId.replace(/\s+/g, "").toLowerCase();
-      const dupSnap = await db.collection("webtool_admins").where("save_username", "==", saveUsername).limit(5).get();
-      const hasConflict = dupSnap.docs.some(d => d.id !== docId);
-      if (hasConflict) return { ok: false, reason: "username_taken" };
+      const uniq = await this._readAdminUniquenessState(docId);
+
+      let finalLoginId = isKeineCategory ? "" : rawLoginId.replace(/\s+/g, "");
+      let saveUsername = isKeineCategory ? "" : finalLoginId.toLowerCase();
+      if (!isKeineCategory) {
+        if (p.autoGenerateLoginId && uniq.userSet.has(saveUsername)) {
+          const fCap = capitalizeFirst(slugifyLoginPart(firstName));
+          const lCap = capitalizeFirst(slugifyLoginPart(lastName));
+          const cCap = capitalizeFirst(slugifyLoginPart(p.primaryCategoryKey || ""));
+          const altWithLast = (fCap && lCap && cCap) ? `${fCap}.${lCap}.${cCap}` : "";
+          if (altWithLast && !uniq.userSet.has(altWithLast.toLowerCase())) {
+            finalLoginId = altWithLast;
+            saveUsername = altWithLast.toLowerCase();
+          } else {
+            let suffix = 2;
+            while (uniq.userSet.has((finalLoginId + suffix).toLowerCase())) suffix++;
+            finalLoginId = `${finalLoginId}${suffix}`;
+            saveUsername = finalLoginId.toLowerCase();
+          }
+        }
+        if (uniq.userSet.has(saveUsername)) {
+          return { ok: false, reason: "username_taken" };
+        }
+        const dupSnap = await db.collection("webtool_admins").where("save_username", "==", saveUsername).limit(5).get();
+        const hasConflict = dupSnap.docs.some(d => d.id !== docId);
+        if (hasConflict) return { ok: false, reason: "username_taken" };
+      }
+
+      const beforeSnap = docId ? await db.collection("webtool_admins").doc(docId).get() : null;
+      const beforeData = (beforeSnap && beforeSnap.exists) ? (beforeSnap.data() || {}) : {};
+      const existingPnr = docId ? String(beforeData.personnelNumber || "").trim() : "";
+      const requestedPnr = String(p.personnelNumber || "").trim();
+
+      let finalPnr = "";
+      if (docId && existingPnr) {
+        if (requestedPnr && normalizePersonnelNumber(requestedPnr) !== normalizePersonnelNumber(existingPnr) && !p.forceChangePersonnelNumber) {
+          return { ok: false, reason: "personnel_number_immutable", personnelNumber: existingPnr };
+        }
+        finalPnr = existingPnr;
+      } else if (p.autoAssignPersonnelNumber || !requestedPnr) {
+        finalPnr = await this._allocateNextPersonnelNumber(docId);
+      } else {
+        const pnrConflict = uniq.pnrMap.get(normalizePersonnelNumber(requestedPnr));
+        if (pnrConflict) {
+          return { ok: false, reason: "personnel_number_taken", conflictName: pnrConflict.name };
+        }
+        finalPnr = requestedPnr;
+        await this._bumpPersonnelCounterIfNeeded(parsePersonnelNumeric(finalPnr));
+      }
+
+      if (finalPnr) {
+        const finalConflict = uniq.pnrMap.get(normalizePersonnelNumber(finalPnr));
+        if (finalConflict) {
+          return { ok: false, reason: "personnel_number_taken", conflictName: finalConflict.name };
+        }
+      }
 
       const now = Date.now();
+      const resolvedDisplayName = profileName || finalLoginId || saveUsername || (isKeineCategory ? "Keine" : firstName);
       const baseData = {
-        view_username: profileName || saveUsername,
-        profileName: profileName || saveUsername,
+        view_username: resolvedDisplayName,
+        profileName: resolvedDisplayName,
+        loginId: finalLoginId,
         save_username: saveUsername,
         firstName,
         lastName,
-        personnelNumber: String(p.personnelNumber || "").trim(),
+        personnelNumber: finalPnr,
         email,
         phone,
         phoneLandline: String(p.phoneLandline || "").trim(),
@@ -1139,7 +2151,8 @@
         verified,
         isBlocked,
         permissions,
-        categories: Array.isArray(p.categories) ? p.categories.map(String) : [],
+        categories: finalCats,
+        backupCategories: preservedBackupCats,
         notes,
         updatedAt: now
       };
@@ -1149,16 +2162,26 @@
       }
 
       if (docId) {
-        const beforeSnap = await db.collection("webtool_admins").doc(docId).get();
-        const beforeData = beforeSnap.exists ? (beforeSnap.data() || {}) : {};
-        const curPic = String(beforeData.profilePicUrl || "").trim();
+        const prevRealCats = (Array.isArray(beforeData.categories) ? beforeData.categories : [])
+          .map(c => String(c || "").trim().toLowerCase())
+          .filter(c => c && c !== "keine");
+        const normCats = realCats.map(c => c.toLowerCase()).filter(Boolean);
+        const photoSyncCats = normCats.filter(c => !backupCatSet.has(c));
+        const primaryCatChanged = !!(prevRealCats.length && photoSyncCats.length && prevRealCats[0] !== photoSyncCats[0]);
+
+        if (isKeineCategory || primaryCatChanged) {
+          // Kategorie auf "Keine" zurückgesetzt oder Erst-Kategorie gewechselt: Mitarbeiter-Foto auf Standard zurücksetzen
+          baseData.profilePicUrl = "default";
+          baseData.photoUpdatedAt = 0;
+        }
+
+        const curPic = isKeineCategory || primaryCatChanged ? "" : String(beforeData.profilePicUrl || "").trim();
         const hasOwnPic = !!(curPic && curPic !== "default");
         const ownPicAt = Number(beforeData.photoUpdatedAt || beforeData.updatedAt || 0);
-        const normCats = baseData.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean);
-        if (!hasOwnPic && normCats.length) {
+        if (!hasOwnPic && photoSyncCats.length && !isKeineCategory) {
           let inheritedPic = "";
           let inheritedAt = 0;
-          for (const cat of normCats) {
+          for (const cat of photoSyncCats) {
             try {
               const catSnap = await db.collection("users").doc(cat).get();
               const cd = catSnap.exists ? (catSnap.data() || {}) : null;
@@ -1176,7 +2199,7 @@
           }
         }
         await db.collection("webtool_admins").doc(docId).set(baseData, { merge: true });
-        if (hasOwnPic && normCats.length) {
+        if (hasOwnPic && photoSyncCats.length && !isKeineCategory) {
           const catLabels = {
             kundenservice: "Kundenservice",
             trainer: "Trainer",
@@ -1186,7 +2209,7 @@
             service: "Service",
             admin: "Admin"
           };
-          for (const cat of normCats) {
+          for (const cat of photoSyncCats) {
             try {
               const catRef = db.collection("users").doc(cat);
               const catSnap = await catRef.get();
@@ -1214,13 +2237,15 @@
             } catch (_) {}
           }
         }
+        await this.ensureCategoryAdminBackups().catch(() => {});
         const fresh = await db.collection("webtool_admins").doc(docId).get();
         return { ok: true, admin: mapWebToolAdminDoc(docId, fresh.exists ? fresh.data() : baseData) };
       } else {
         const uid = (isAdmin ? "WT-ADMIN-" : "WT-STAFF-") + now;
         let initialPic = "default";
         let initialPicAt = 0;
-        for (const cat of baseData.categories) {
+        const normNewCats = realCats.map(c => c.toLowerCase()).filter(c => c && !backupCatSet.has(c));
+        for (const cat of normNewCats) {
           try {
             const catSnap = await db.collection("users").doc(String(cat)).get();
             const cd = catSnap.exists ? (catSnap.data() || {}) : null;
@@ -1240,7 +2265,166 @@
           lastLoginAt: 0
         }, baseData);
         const ref = await db.collection("webtool_admins").add(newDoc);
-        return { ok: true, admin: mapWebToolAdminDoc(ref.id, newDoc) };
+        await this.ensureCategoryAdminBackups().catch(() => {});
+        const freshNew = await db.collection("webtool_admins").doc(ref.id).get().catch(() => null);
+        return { ok: true, admin: mapWebToolAdminDoc(ref.id, (freshNew && freshNew.exists) ? freshNew.data() : newDoc) };
+      }
+    },
+
+    async ensureCategoryAdminBackups() {
+      if (!init()) return { changed: false, backupAdminId: "", backupCategories: [] };
+      try {
+        const snap = await db.collection("webtool_admins").get();
+        const docs = (snap.docs || []).map(doc => ({ docId: doc.id, data: doc.data() || {} }));
+        const sortedAdmins = docs
+          .filter(x => x.data.role !== "staff")
+          .sort((x, y) => {
+            const tx = Number(x.data.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+            const ty = Number(y.data.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+            return (tx - ty) || String(x.docId).localeCompare(String(y.docId));
+          });
+        const backupAdminDoc = sortedAdmins.find(x => !x.data.isBlocked) || sortedAdmins[0] || null;
+        const explicitByDocId = new Map();
+        const coveredActiveCats = new Set();
+
+        docs.forEach(item => {
+          const rawCats = Array.isArray(item.data.categories)
+            ? item.data.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+            : [];
+          const prevBackupSet = new Set(
+            Array.isArray(item.data.backupCategories)
+              ? item.data.backupCategories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+              : []
+          );
+          const explicitCats = rawCats.filter(c => c !== "keine" && !prevBackupSet.has(c));
+          explicitByDocId.set(item.docId, explicitCats);
+          if (!item.data.isBlocked) {
+            explicitCats.forEach(c => coveredActiveCats.add(c));
+          }
+        });
+
+        const neededBackupCats = REQUIRED_STAFF_CATEGORY_DEFS
+          .map(c => c.key)
+          .filter(k => !coveredActiveCats.has(k));
+
+        const now = Date.now();
+        let changed = false;
+        const batch = db.batch();
+        const sameArr = (x, y) => x.length === y.length && x.every((v, idx) => v === y[idx]);
+
+        docs.forEach(item => {
+          const rawCats = Array.isArray(item.data.categories)
+            ? item.data.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+            : [];
+          const prevBackups = Array.isArray(item.data.backupCategories)
+            ? item.data.backupCategories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+            : [];
+          const explicitCats = explicitByDocId.get(item.docId) || [];
+
+          if (backupAdminDoc && item.docId === backupAdminDoc.docId) {
+            const explicitSet = new Set(explicitCats);
+            const nextBackupCats = neededBackupCats.filter(k => !explicitSet.has(k));
+            const nextCats = explicitCats.slice();
+            if (!nextCats.includes("admin") && item.data.role !== "staff") {
+              nextCats.unshift("admin");
+            }
+            nextBackupCats.forEach(k => {
+              if (!nextCats.includes(k)) nextCats.push(k);
+            });
+            if (!sameArr(rawCats, nextCats) || !sameArr(prevBackups, nextBackupCats)) {
+              batch.set(db.collection("webtool_admins").doc(item.docId), {
+                categories: nextCats,
+                backupCategories: nextBackupCats,
+                updatedAt: now
+              }, { merge: true });
+              changed = true;
+            }
+          } else if (prevBackups.length > 0) {
+            const nextCats = explicitCats.length
+              ? explicitCats
+              : (item.data.role !== "staff" ? ["admin"] : (rawCats.includes("keine") ? ["keine"] : []));
+            if (!sameArr(rawCats, nextCats) || prevBackups.length > 0) {
+              batch.set(db.collection("webtool_admins").doc(item.docId), {
+                categories: nextCats,
+                backupCategories: [],
+                updatedAt: now
+              }, { merge: true });
+              changed = true;
+            }
+          }
+        });
+
+        if (changed) {
+          await batch.commit();
+        }
+
+        const backupUid = backupAdminDoc ? String(backupAdminDoc.data.uid || backupAdminDoc.docId || "") : "";
+        const backupName = backupAdminDoc
+          ? ([backupAdminDoc.data.firstName, backupAdminDoc.data.lastName].filter(Boolean).join(" ").trim() ||
+             backupAdminDoc.data.profileName || backupAdminDoc.data.view_username || "Admin")
+          : "";
+        const serviceDefs = REQUIRED_STAFF_CATEGORY_DEFS.concat([{ key: "admin", label: "Admin" }]);
+        for (const cat of serviceDefs) {
+          try {
+            const catRef = db.collection("users").doc(cat.key);
+            const catSnap = await catRef.get();
+            const existing = catSnap.exists ? (catSnap.data() || {}) : null;
+            const isBackupForCat = neededBackupCats.includes(cat.key);
+            if (!existing) {
+              await catRef.set({
+                uid: cat.key,
+                save_username: cat.key,
+                view_username: cat.label,
+                profileName: cat.label,
+                firstName: cat.label,
+                lastName: "",
+                profilePicUrl: "default",
+                isServiceAccount: true,
+                accountStatus: "member",
+                isMember: true,
+                isGuest: false,
+                backupAdminUid: isBackupForCat ? backupUid : "",
+                backupAdminName: isBackupForCat ? backupName : "",
+                backupAdminActive: isBackupForCat,
+                updatedAt: now
+              }, { merge: true });
+            } else {
+              const patch = {};
+              if (!existing.uid) patch.uid = cat.key;
+              if (!existing.save_username) patch.save_username = cat.key;
+              if (!existing.view_username) patch.view_username = cat.label;
+              if (!existing.profileName) patch.profileName = cat.label;
+              if (existing.isServiceAccount !== true) patch.isServiceAccount = true;
+              if (!existing.accountStatus) {
+                patch.accountStatus = "member";
+                patch.isMember = true;
+                patch.isGuest = false;
+              }
+              const targetUid = isBackupForCat ? backupUid : "";
+              const targetName = isBackupForCat ? backupName : "";
+              if (String(existing.backupAdminUid || "") !== targetUid ||
+                  String(existing.backupAdminName || "") !== targetName ||
+                  Boolean(existing.backupAdminActive) !== isBackupForCat) {
+                patch.backupAdminUid = targetUid;
+                patch.backupAdminName = targetName;
+                patch.backupAdminActive = isBackupForCat;
+              }
+              if (Object.keys(patch).length) {
+                patch.updatedAt = now;
+                await catRef.set(patch, { merge: true });
+              }
+            }
+          } catch (_) {}
+        }
+
+        return {
+          changed,
+          backupAdminId: backupAdminDoc ? backupAdminDoc.docId : "",
+          backupCategories: neededBackupCats
+        };
+      } catch (err) {
+        console.warn("ensureCategoryAdminBackups:", err);
+        return { changed: false, backupAdminId: "", backupCategories: [] };
       }
     },
 
@@ -1250,12 +2434,14 @@
         isBlocked: !!blocked,
         updatedAt: Date.now()
       }, { merge: true });
+      await this.ensureCategoryAdminBackups().catch(() => {});
       return true;
     },
 
     async deleteWebToolAdmin(docId) {
       if (!init() || !docId) throw new Error("Cloud nicht verfügbar");
       await db.collection("webtool_admins").doc(String(docId)).delete();
+      await this.ensureCategoryAdminBackups().catch(() => {});
       return true;
     },
 
@@ -1426,6 +2612,159 @@
       await db.collection("webtool_config").doc("bank_details").set(payload, { merge: true });
       return payload;
     },
+
+    // ---- WEBTOOL UNTERNEHMENSADRESSE & TICKET-PDF-ZEITPLAN / ARCHIV ----
+    async getCompanyProfile() {
+      if (!init()) return null;
+      try {
+        const doc = await db.collection("webtool_config").doc("company_profile").get();
+        if (!doc.exists) return null;
+        const d = doc.data() || {};
+        return {
+          companyName: String(d.companyName || ""),
+          department: String(d.department || ""),
+          street: String(d.street || ""),
+          zipCode: String(d.zipCode || ""),
+          city: String(d.city || ""),
+          country: String(d.country || "Deutschland"),
+          email: String(d.email || ""),
+          phone: String(d.phone || ""),
+          footerNote: String(d.footerNote || ""),
+          updatedAt: Number(d.updatedAt || 0)
+        };
+      } catch (_) {
+        return null;
+      }
+    },
+
+    async saveCompanyProfile(profile) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const p = profile || {};
+      const payload = {
+        companyName: String(p.companyName || "").trim(),
+        department: String(p.department || "").trim(),
+        street: String(p.street || "").trim(),
+        zipCode: String(p.zipCode || "").trim(),
+        city: String(p.city || "").trim(),
+        country: String(p.country || "Deutschland").trim() || "Deutschland",
+        email: String(p.email || "").trim(),
+        phone: String(p.phone || "").trim(),
+        footerNote: String(p.footerNote || "").trim(),
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("company_profile").set(payload, { merge: true });
+      return payload;
+    },
+
+    async getTicketPdfSchedule() {
+      const def = { enabled: false, runHour: 0, scope: "alle", lastRunDate: "", lastRunAt: 0, lastRunCount: 0 };
+      if (!init()) return def;
+      try {
+        const doc = await db.collection("webtool_config").doc("ticket_pdf_schedule").get();
+        if (!doc.exists) return def;
+        const d = doc.data() || {};
+        return {
+          enabled: !!d.enabled,
+          runHour: Number.isFinite(Number(d.runHour)) ? Number(d.runHour) : 0,
+          scope: String(d.scope || "alle"),
+          lastRunDate: String(d.lastRunDate || ""),
+          lastRunAt: Number(d.lastRunAt || 0),
+          lastRunCount: Number(d.lastRunCount || 0)
+        };
+      } catch (_) {
+        return def;
+      }
+    },
+
+    async saveTicketPdfSchedule(cfg) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const c = cfg || {};
+      const payload = {
+        enabled: !!c.enabled,
+        runHour: Number.isFinite(Number(c.runHour)) ? Number(c.runHour) : 0,
+        scope: String(c.scope || "alle").trim() || "alle",
+        lastRunDate: String(c.lastRunDate || ""),
+        lastRunAt: Number(c.lastRunAt || 0),
+        lastRunCount: Number(c.lastRunCount || 0),
+        updatedAt: Date.now()
+      };
+      await db.collection("webtool_config").doc("ticket_pdf_schedule").set(payload, { merge: true });
+      return payload;
+    },
+
+    async saveTicketPdfArchiveEntry(entry, pdfBlob) {
+      if (!init()) throw new Error(lastError || "Cloud nicht verfügbar");
+      const e = entry || {};
+      const nowMs = Number(e.createdAt || Date.now());
+      const archiveId = String(e.archiveId || ("tkpdf_" + nowMs + "_" + Math.random().toString(36).slice(2, 6)));
+      let sha256Hex = "";
+      let pdfUrl = "";
+      if (pdfBlob) {
+        try {
+          if (global.crypto && global.crypto.subtle && typeof pdfBlob.arrayBuffer === "function") {
+            const buf = await pdfBlob.arrayBuffer();
+            const digest = await global.crypto.subtle.digest("SHA-256", buf);
+            sha256Hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+          }
+        } catch (_) {}
+        if (storage) {
+          try {
+            const ref = storage.ref().child("ticket_pdfs/" + archiveId + ".pdf");
+            await ref.put(pdfBlob, { contentType: "application/pdf" });
+            pdfUrl = await ref.getDownloadURL();
+          } catch (_) {
+            pdfUrl = "";
+          }
+        }
+      }
+      const d = new Date(nowMs);
+      const pad = n => String(n).padStart(2, "0");
+      const dateKey = String(e.dateKey || (d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())));
+      const payload = {
+        archiveId: archiveId,
+        type: String(e.type || "single"),
+        title: String(e.title || "Ticket-PDF"),
+        dateKey: dateKey,
+        createdAt: nowMs,
+        createdBy: String(e.createdBy || "WebTool"),
+        ticketIds: Array.isArray(e.ticketIds) ? e.ticketIds.map(String) : [],
+        ticketNumbers: Array.isArray(e.ticketNumbers) ? e.ticketNumbers.map(String) : [],
+        customerNames: Array.isArray(e.customerNames) ? e.customerNames.map(String) : [],
+        messageCount: Number(e.messageCount || 0),
+        sha256: sha256Hex,
+        pdfUrl: pdfUrl,
+        companySnapshot: e.companySnapshot || null
+      };
+      await db.collection("ticket_pdf_archives").doc(archiveId).set(payload, { merge: true });
+      return payload;
+    },
+
+    async getTicketPdfArchives(limitCount) {
+      if (!init()) return [];
+      const lim = Math.max(1, Math.min(100, Number(limitCount || 30)));
+      try {
+        let snap;
+        try {
+          snap = await db.collection("ticket_pdf_archives").orderBy("createdAt", "desc").limit(lim).get();
+        } catch (_) {
+          snap = await db.collection("ticket_pdf_archives").get();
+        }
+        const list = [];
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          list.push(Object.assign({ docId: doc.id }, d, {
+            archiveId: String(d.archiveId || doc.id),
+            createdAt: Number(d.createdAt || 0)
+          }));
+        });
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        return list.slice(0, lim);
+      } catch (_) {
+        return [];
+      }
+    },
+
+    generateTicketArchivePdfBlob,
 
     // ---- WEBTOOL SERVICE-ANFRAGEN (Collection: "service_requests") ----
     subscribeServiceRequests(onUpdate) {
@@ -1639,6 +2978,144 @@
       return s;
     },
 
+    async resolveMediaUrl(rawUrl) {
+      return await this.resolveMediaRef(rawUrl);
+    },
+
+    async fetchStudioWeatherForWidget(studioOrCoords, apiConfig) {
+      const cfg = normalizeWidgetApiConfig(apiConfig);
+      const st = studioOrCoords && typeof studioOrCoords === "object" ? studioOrCoords : {};
+      const studioName = String(st.name || st.studio || "Bergheim").trim() || "Bergheim";
+      const lat = Number(st.latitude || 0) || (
+        /koblenz/i.test(studioName) ? 50.3569 :
+        /euskirchen/i.test(studioName) ? 50.6608 :
+        /lohmar/i.test(studioName) ? 50.8386 :
+        /bendorf/i.test(studioName) ? 50.4258 :
+        /mühlheim|muehlheim/i.test(studioName) ? 50.3867 :
+        /groß-gerau|gross-gerau|grosgerau/i.test(studioName) ? 49.9219 : 50.9547
+      );
+      const lon = Number(st.longitude || 0) || (
+        /koblenz/i.test(studioName) ? 7.5890 :
+        /euskirchen/i.test(studioName) ? 6.7875 :
+        /lohmar/i.test(studioName) ? 7.2169 :
+        /bendorf/i.test(studioName) ? 7.5719 :
+        /mühlheim|muehlheim/i.test(studioName) ? 7.4956 :
+        /groß-gerau|gross-gerau|grosgerau/i.test(studioName) ? 8.4819 : 6.6394
+      );
+
+      this._weatherWidgetCache = this._weatherWidgetCache || new Map();
+      const cacheKey = `${cfg.weatherProvider}:${cfg.weatherApiKey ? "key" : "nokey"}:${lat.toFixed(3)}:${lon.toFixed(3)}`;
+      const cached = this._weatherWidgetCache.get(cacheKey);
+      if (cached && (Date.now() - cached.fetchedAt) < 10 * 60 * 1000) {
+        return Object.assign({ studio: studioName }, cached.data);
+      }
+
+      const classifyFitnessWeather = (tempC, mainCond, descText) => {
+        const low = String(mainCond || descText || "").toLowerCase();
+        const rainy = /rain|drizzle|thunder|storm|regen|gewitter|schauer|sturm|niesel/.test(low);
+        const snowy = /snow|schnee/.test(low);
+        if (rainy) return { emoji: "🌧️", fitnessHint: "Regen draußen – perfekte Zeit für dein Indoor-Training!" };
+        if (snowy) return { emoji: "❄️", fitnessHint: "Frostiges Wetter – wärm dich heute gründlich im Gym auf!" };
+        if (tempC >= 16 && tempC <= 26 && !/cloud|bewölkt/.test(low)) {
+          return { emoji: "☀️", fitnessHint: "Top Wetter fürs Warm-Up im Freien & Session im Studio!" };
+        }
+        if (tempC >= 12) return { emoji: "⛅", fitnessHint: "Angenehme Bedingungen für deinen Studiobesuch heute." };
+        return { emoji: "🏋️", fitnessHint: "Ideales Gym-Wetter: drinnen wartet dein Training!" };
+      };
+
+      const fetchWithTimeout = async (url) => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
+        try {
+          const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          return await resp.json();
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+
+      try {
+        if (cfg.weatherProvider === "openweathermap" && cfg.weatherApiKey) {
+          const units = cfg.weatherUnits === "imperial" ? "imperial" : "metric";
+          const url = `https://api.openweathermap.org/data/2.5/weather?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&appid=${encodeURIComponent(cfg.weatherApiKey)}&units=${units}&lang=de`;
+          const json = await fetchWithTimeout(url);
+          const tempRaw = Number(json && json.main && json.main.temp);
+          if (Number.isFinite(tempRaw)) {
+            const tempC = Math.round(tempRaw);
+            const mainCond = (json.weather && json.weather[0] && json.weather[0].main) || "Clear";
+            const desc = (json.weather && json.weather[0] && json.weather[0].description) || mainCond;
+            const unitLabel = units === "imperial" ? "°F" : "°C";
+            const cls = classifyFitnessWeather(tempC, mainCond, desc);
+            const resData = {
+              ok: true,
+              provider: "OpenWeatherMap",
+              temp: tempC,
+              tempLabel: tempC + unitLabel,
+              condition: capitalizeFirst(desc),
+              emoji: cls.emoji,
+              fitnessHint: cls.fitnessHint
+            };
+            this._weatherWidgetCache.set(cacheKey, { fetchedAt: Date.now(), data: resData });
+            return Object.assign({ studio: studioName }, resData);
+          }
+        }
+      } catch (e) {
+        if (!cfg.weatherFallbackToOpenMeteo && cfg.weatherProvider === "openweathermap") {
+          return {
+            ok: false,
+            studio: studioName,
+            provider: "OpenWeatherMap",
+            error: e && e.message ? e.message : "API-Abruf fehlgeschlagen"
+          };
+        }
+      }
+
+      if (cfg.weatherProvider === "open_meteo" || cfg.weatherFallbackToOpenMeteo) {
+        try {
+          const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current_weather=true&timezone=Europe%2FBerlin`;
+          const omJson = await fetchWithTimeout(omUrl);
+          const cw = omJson && omJson.current_weather;
+          if (cw && Number.isFinite(Number(cw.temperature))) {
+            const tempC = Math.round(Number(cw.temperature));
+            const code = Number(cw.weathercode || 0);
+            const codeDesc = code === 0 ? "Klar & sonnig"
+              : (code <= 3 ? "Leicht bewölkt"
+              : (code >= 51 && code <= 67 ? "Regen"
+              : (code >= 71 && code <= 77 ? "Schneefall"
+              : (code >= 80 && code <= 82 ? "Regenschauer"
+              : (code >= 95 ? "Gewitter" : "Bewölkt")))));
+            const cls = classifyFitnessWeather(tempC, codeDesc, codeDesc);
+            const resData = {
+              ok: true,
+              provider: "Open-Meteo",
+              temp: tempC,
+              tempLabel: tempC + "°C",
+              condition: codeDesc,
+              emoji: cls.emoji,
+              fitnessHint: cls.fitnessHint
+            };
+            this._weatherWidgetCache.set(cacheKey, { fetchedAt: Date.now(), data: resData });
+            return Object.assign({ studio: studioName }, resData);
+          }
+        } catch (e2) {
+          return {
+            ok: false,
+            studio: studioName,
+            provider: "Open-Meteo",
+            error: e2 && e2.message ? e2.message : "Wetterdienst nicht erreichbar"
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        studio: studioName,
+        provider: cfg.weatherProvider,
+        error: "Kein Wetter-API-Key hinterlegt"
+      };
+    },
+
     async resolveMediaRef(rawUrl) {
       const s = String(rawUrl || "").trim();
       if (!s || !s.startsWith("fkblob://")) return s;
@@ -1795,6 +3272,10 @@
             merged[k] = (await this.resolveMediaRef(merged[k])) || merged[k];
           }
         }
+        merged.bannerWidgetDesignModel = normalizeWidgetDesignModel(merged.bannerWidgetDesignModel);
+        merged.bannerWidgetAccentColor = String(merged.bannerWidgetAccentColor || "#FF0000").trim() || "#FF0000";
+        merged.widgetApiConfig = normalizeWidgetApiConfig(merged.widgetApiConfig);
+        merged.bannerWidgets = normalizeBannerWidgets(merged.bannerWidgets);
         return merged;
       } catch (_) {
         return null;
@@ -1814,6 +3295,10 @@
               d[k] = (await self.resolveMediaRef(d[k])) || d[k];
             }
           }
+          d.bannerWidgetDesignModel = normalizeWidgetDesignModel(d.bannerWidgetDesignModel);
+          d.bannerWidgetAccentColor = String(d.bannerWidgetAccentColor || "#FF0000").trim() || "#FF0000";
+          d.widgetApiConfig = normalizeWidgetApiConfig(d.widgetApiConfig);
+          d.bannerWidgets = normalizeBannerWidgets(d.bannerWidgets);
           onUpdate(d);
         },
         () => {}
@@ -1854,11 +3339,15 @@
       const startupBg = pickBg(cfg.startupBannerBgColor, cfg.startupBannerCrop, "#000000");
 
       const dashPayload = {
-        tipOfTheDayTitle: String(cfg.tipOfTheDayTitle || "🔥 Tipp des Tages"),
-        tipOfTheDayContent: String(cfg.tipOfTheDayContent || ""),
+        tipOfTheDayTitle: String(cfg.tipOfTheDayTitle || "").trim(),
+        tipOfTheDayContent: String(cfg.tipOfTheDayContent || "").trim(),
         tipOfTheDayBgColor: String(cfg.tipOfTheDayBgColor || "#2D1E05"),
         rotatorIntervalSec: Math.max(3, Math.min(60, Number(cfg.rotatorIntervalSec || 8))),
         welcomeSubtext: String(cfg.welcomeSubtext || ""),
+        bannerWidgetDesignModel: normalizeWidgetDesignModel(cfg.bannerWidgetDesignModel),
+        bannerWidgetAccentColor: String(cfg.bannerWidgetAccentColor || "#FF0000").trim() || "#FF0000",
+        widgetApiConfig: normalizeWidgetApiConfig(cfg.widgetApiConfig),
+        bannerWidgets: normalizeBannerWidgets(cfg.bannerWidgets),
         homeHeroBannerUrl: storedHero,
         homeHeroBannerCrop: cfg.homeHeroBannerCrop || null,
         homeHeroBannerFit: homeHeroFit,
@@ -2317,17 +3806,98 @@
       }
     },
 
-    subscribeCurrentUser(userOrUid, onChange) {
+    async verifyUserExistsOnServer(userOrUid) {
+      if (!init() || !userOrUid) return { exists: null, offline: true };
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      const docId = isObj ? String(userOrUid.docId || "").trim() : "";
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const saveUser = isObj ? String(userOrUid.save_username || "").trim().toLowerCase() : "";
+      try {
+        let doc = null;
+        if (docId) {
+          const d = await db.collection("users").doc(docId).get({ source: "server" });
+          if (d.exists) doc = d;
+        }
+        if (!doc && uid && uid !== docId) {
+          const d = await db.collection("users").doc(uid).get({ source: "server" });
+          if (d.exists) doc = d;
+        }
+        if (!doc && uid) {
+          const q = await db.collection("users").where("uid", "==", uid).limit(1).get({ source: "server" });
+          if (!q.empty) doc = q.docs[0];
+        }
+        if (!doc && saveUser) {
+          const q = await db.collection("users").where("save_username", "==", saveUser).limit(1).get({ source: "server" });
+          if (!q.empty) doc = q.docs[0];
+        }
+        if (doc && doc.exists) {
+          return { exists: true, user: mapFirestoreUser(doc.id, doc.data()) };
+        }
+        return { exists: false, reason: "deleted" };
+      } catch (err) {
+        return { exists: null, offline: true, error: err && err.message ? err.message : String(err) };
+      }
+    },
+
+    subscribeCurrentUser(userOrUid, onChange, onDeleted) {
       if (!init() || !userOrUid) return () => {};
-      const docId = (typeof userOrUid === "object" && userOrUid) ? (userOrUid.docId || userOrUid.uid) : String(userOrUid);
-      if (!docId) return () => {};
-      const unsub = db.collection("users").doc(String(docId)).onSnapshot(
-        doc => {
-          if (doc.exists) onChange(mapFirestoreUser(doc.id, doc.data()));
-        },
-        () => {}
-      );
-      return trackUnsub(unsub);
+      const isObj = typeof userOrUid === "object" && userOrUid !== null;
+      const uid = isObj ? String(userOrUid.uid || "").trim() : String(userOrUid).trim();
+      const docId = isObj ? String(userOrUid.docId || userOrUid.uid || "").trim() : String(userOrUid).trim();
+      if (!docId && !uid) return () => {};
+
+      let cancelled = false;
+      let innerUnsub = null;
+      let deletedNotified = false;
+      const fireDeleted = reason => {
+        if (cancelled || deletedNotified) return;
+        deletedNotified = true;
+        if (typeof onDeleted === "function") onDeleted(reason || "deleted");
+      };
+
+      resolveUserDocRef(userOrUid).then(ref => {
+        if (cancelled || !ref) return;
+        innerUnsub = ref.onSnapshot(
+          { includeMetadataChanges: true },
+          async doc => {
+            if (cancelled) return;
+            if (doc.exists) {
+              const mapped = mapFirestoreUser(doc.id, doc.data());
+              if (mapped && typeof onChange === "function") onChange(mapped);
+              return;
+            }
+            if (typeof onDeleted !== "function") return;
+            try {
+              if (!doc.metadata.fromCache) {
+                if (uid) {
+                  const q = await db.collection("users").where("uid", "==", uid).limit(1).get({ source: "server" }).catch(() => null);
+                  if (q && !q.empty) return;
+                }
+                fireDeleted("deleted");
+              } else {
+                const srv = await ref.get({ source: "server" });
+                if (!srv.exists) {
+                  if (uid) {
+                    const q = await db.collection("users").where("uid", "==", uid).limit(1).get({ source: "server" }).catch(() => null);
+                    if (q && !q.empty) return;
+                  }
+                  fireDeleted("deleted");
+                }
+              }
+            } catch (_) {
+              // Offline: keinen fälschlichen Logout auslösen
+            }
+          },
+          () => {}
+        );
+      }).catch(() => {});
+
+      return trackUnsub(() => {
+        cancelled = true;
+        if (typeof innerUnsub === "function") {
+          try { innerUnsub(); } catch (_) {}
+        }
+      });
     },
 
     subscribeAllUsers(onUpdate, onError) {
@@ -2587,11 +4157,16 @@
           const pic = String(data.profilePicUrl || "").trim();
           if (!pic || pic === "default") return;
           const ts = Number(data.photoUpdatedAt || data.updatedAt || data.createdAt || 0);
+          const backupSet = new Set(
+            Array.isArray(data.backupCategories)
+              ? data.backupCategories.map(c => String(c || "").trim().toLowerCase())
+              : []
+          );
           const cats = Array.isArray(data.categories)
             ? data.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
             : [];
           cats.forEach(cat => {
-            if (!catLabels[cat]) return;
+            if (!catLabels[cat] || backupSet.has(cat)) return;
             if (!bestByCat[cat] || ts >= bestByCat[cat].ts) {
               bestByCat[cat] = { url: pic, ts: ts || Date.now() };
             }
@@ -2677,14 +4252,20 @@
           payload.isGuest = false;
         }
         await docRef.set(payload, { merge: true });
-        // Auch alle Mitarbeiter dieser Kategorie aktualisieren (letzte Aenderung gewinnt)
+        // Auch alle Mitarbeiter dieser Kategorie aktualisieren (letzte Aenderung gewinnt), Backup-Admins auslassen
         try {
           const snap = await db.collection("webtool_admins").where("categories", "array-contains", catKey).get();
-          if (!snap.empty) {
-            const batch = db.batch();
-            snap.docs.forEach(d => batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true }));
-            await batch.commit();
-          }
+          const batch = db.batch();
+          let anyWrite = false;
+          snap.docs.forEach(d => {
+            const bList = Array.isArray((d.data() || {}).backupCategories)
+              ? (d.data() || {}).backupCategories.map(c => String(c || "").trim().toLowerCase())
+              : [];
+            if (bList.includes(catKey)) return;
+            batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
+            anyWrite = true;
+          });
+          if (anyWrite) await batch.commit();
         } catch (_) {}
         return url;
       } catch (err) {
@@ -2742,8 +4323,16 @@
           await catRef.set(catPayload, { merge: true });
           const snap = await db.collection("webtool_admins").where("categories", "array-contains", cat).get();
           const batch = db.batch();
-          snap.docs.forEach(d => batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true }));
-          await batch.commit();
+          let anyWrite = false;
+          snap.docs.forEach(d => {
+            const bList = Array.isArray((d.data() || {}).backupCategories)
+              ? (d.data() || {}).backupCategories.map(c => String(c || "").trim().toLowerCase())
+              : [];
+            if (d.id !== String(docId) && bList.includes(cat)) return;
+            batch.set(d.ref, { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
+            anyWrite = true;
+          });
+          if (anyWrite) await batch.commit();
         }
         await db.collection("webtool_admins").doc(String(docId)).set(
           { profilePicUrl: url, photoUpdatedAt: now, updatedAt: now }, { merge: true });
@@ -4016,8 +5605,148 @@
         unreadByAdmin: Number(d.unreadByAdmin || 0),
         unreadByCustomer: Number(d.unreadByCustomer || 0),
         channel: String(d.channel || "app_chat"),
+        lastActivityAt: Number(d.lastActivityAt || 0),
+        autoClosed: !!d.autoClosed,
+        closedReason: String(d.closedReason || ""),
+        dsgvoRetention: !!(d.dsgvoRetention || d.dsgvoHold || d.legalHold || d.dsgvoRequired),
+        dsgvoRetentionAt: Number(d.dsgvoRetentionAt || 0),
+        dsgvoRetentionBy: String(d.dsgvoRetentionBy || ""),
         isTicket: true
       };
+    },
+
+    TICKET_AUTO_CLOSE_MS,
+
+    getTicketActivityTimestamp(tk) {
+      if (!tk) return 0;
+      const explicit = Number(tk.lastActivityAt || 0);
+      if (explicit > 0) return explicit;
+      if (Number(tk.lastMessageTimestamp || 0) > 0 && tk.lastMessageSenderUid !== "system") {
+        return Number(tk.lastMessageTimestamp);
+      }
+      return Number(tk.createdAt || tk.updatedAt || 0);
+    },
+
+    getTicketCountdownInfo(tk, nowMs) {
+      const now = Number(nowMs || Date.now());
+      const st = tk ? this.normalizeTicketStatus(tk.status) : "offen";
+      const isOpenReal = !!(tk && tk.isTicket && tk.ticketId && st !== "erledigt");
+      const baseTs = this.getTicketActivityTimestamp(tk);
+      const expiresAt = baseTs > 0 ? baseTs + TICKET_AUTO_CLOSE_MS : 0;
+      const remainingMs = !isOpenReal
+        ? 0
+        : (expiresAt > 0 ? Math.max(0, expiresAt - now) : TICKET_AUTO_CLOSE_MS);
+      const percent = !isOpenReal
+        ? 0
+        : Math.max(0, Math.min(100, (remainingMs / TICKET_AUTO_CLOSE_MS) * 100));
+      const isExpired = isOpenReal && expiresAt > 0 && now >= expiresAt;
+      const totalSec = remainingMs <= 0 ? 0 : Math.ceil(remainingMs / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = n => String(n).padStart(2, "0");
+      const remainingLabel = `${h} Std. ${pad(m)} Min. ${pad(s)} Sek.`;
+      let expiresAtFull = "—";
+      let expiresAtCompact = "—";
+      if (expiresAt > 0) {
+        const d = new Date(expiresAt);
+        expiresAtFull = d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) +
+          " um " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " Uhr";
+        expiresAtCompact = d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) +
+          ", " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+      }
+      return {
+        isOpenReal,
+        baseTs,
+        expiresAt,
+        remainingMs,
+        percent,
+        isExpired,
+        remainingLabel,
+        expiresAtFull,
+        expiresAtCompact
+      };
+    },
+
+    async autoCloseExpiredSupportTicket(tk) {
+      if (!init() || !tk || !tk.ticketId || !tk.isTicket || autoClosingTicketIds.has(tk.ticketId)) return false;
+      autoClosingTicketIds.add(tk.ticketId);
+      try {
+        const closedResult = await db.runTransaction(async tx => {
+          const ticketRef = db.collection("support_tickets").doc(String(tk.ticketId));
+          const snap = await tx.get(ticketRef);
+          if (!snap.exists) return null;
+          const fresh = this.mapSupportTicketDoc(snap);
+          const nowMs = Date.now();
+          const info = this.getTicketCountdownInfo(fresh, nowMs);
+          if (fresh.status === "erledigt" || !info.isExpired) return null;
+          const refTs = this.getTicketActivityTimestamp(fresh);
+          const sysMsgId = "sys_autoclose_" + refTs;
+          tx.set(ticketRef, {
+            status: "erledigt",
+            closedAt: nowMs,
+            closedBy: TICKET_AUTO_CLOSE_ACTOR,
+            closedReason: TICKET_AUTO_CLOSE_REASON,
+            autoClosed: true,
+            updatedAt: nowMs,
+            lastMessageText: "🔒 Automatisch geschlossen (48 Std. Inaktivität)",
+            lastMessageSender: "Ticket-System",
+            lastMessageSenderUid: "system",
+            lastMessageTimestamp: nowMs,
+            unreadByAdmin: 0,
+            unreadByCustomer: 0
+          }, { merge: true });
+          tx.set(ticketRef.collection("messages").doc(sysMsgId), {
+            sender: "Ticket-System",
+            senderUid: "system",
+            isSystemMessage: true,
+            text: `🔒 Ticket #${fresh.ticketNumber} wurde automatisch nach 48 Stunden ohne neue Nachricht geschlossen.`,
+            timestamp: nowMs,
+            status: 1,
+            ticketId: String(fresh.ticketId),
+            ticketNumber: String(fresh.ticketNumber || "")
+          });
+          return { fresh, nowMs };
+        });
+        if (!closedResult) return false;
+        const { fresh, nowMs } = closedResult;
+        const resolvedChatId = fresh.chatId && !String(fresh.chatId).startsWith("service_")
+          ? String(fresh.chatId)
+          : (fresh.uid ? [String(fresh.uid), "kundenservice"].sort().join("_") : "");
+        if (resolvedChatId) {
+          const chatRef = db.collection("direct_chats").doc(resolvedChatId);
+          const chatSnap = await chatRef.get().catch(() => null);
+          if (chatSnap && chatSnap.exists && (chatSnap.data() || {}).activeTicketId === fresh.ticketId) {
+            await chatRef.set({
+              activeTicketId: "",
+              activeTicketStatus: "erledigt",
+              lastMessageText: `Ticket #${fresh.ticketNumber} automatisch geschlossen`,
+              lastMessageTimestamp: nowMs
+            }, { merge: true }).catch(() => {});
+          }
+        }
+        return true;
+      } catch (err) {
+        console.warn("autoCloseExpiredSupportTicket:", err);
+        return false;
+      } finally {
+        autoClosingTicketIds.delete(tk.ticketId);
+      }
+    },
+
+    async setKundenserviceOnline(online) {
+      if (!init()) return;
+      try {
+        await db.collection("users").doc("kundenservice").set({
+          uid: "kundenservice",
+          view_username: "Kundenservice",
+          save_username: "kundenservice",
+          isServiceAccount: true,
+          isOnline: !!online,
+          showStatus: true,
+          lastActive: Date.now()
+        }, { merge: true });
+      } catch (_) {}
     },
 
     subscribeKundenserviceTickets(onUpdate) {
@@ -4027,7 +5756,7 @@
       const emit = () => {
         const uidsWithTickets = new Set(ticketRows.map(t => t.uid).filter(Boolean));
         const merged = ticketRows.concat(legacyRows.filter(l => l.uid && !uidsWithTickets.has(l.uid)));
-        merged.sort((a, b) => (b.lastMessageTimestamp || b.updatedAt || 0) - (a.lastMessageTimestamp || a.updatedAt || 0));
+        merged.sort((a, b) => Math.max(b.lastMessageTimestamp || 0, b.updatedAt || 0) - Math.max(a.lastMessageTimestamp || 0, a.updatedAt || 0));
         if (typeof onUpdate === "function") onUpdate(merged);
       };
 
@@ -4094,6 +5823,7 @@
               from: isSystem ? "system" : (mine ? "me" : "other"),
               sender: d.sender || "",
               staffName: d.staffName || "",
+              staffLastName: d.staffLastName || extractStaffLastName("", d.staffName),
               text: d.text || d.message || d.content || "",
               mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls.filter(Boolean) : [],
               audioUrl: d.audioUrl || "",
@@ -4114,6 +5844,70 @@
           });
           if (typeof onUpdate === "function") onUpdate(msgs);
         }, err => console.warn("subscribeSupportTicketMessages:", err));
+    },
+
+    async fetchTicketMessagesSnapshot(tk) {
+      if (!init() || !tk) return [];
+      const mapDoc = (doc, sourceCol, ticketId) => {
+        const d = doc.data ? (doc.data() || {}) : {};
+        const isSystem = !!d.isSystemMessage || d.senderUid === "system";
+        const mine = !isSystem && (d.senderUid === "kundenservice" || d.sender === "Kundenservice");
+        return {
+          id: doc.id,
+          sourceCol,
+          ticketId: ticketId ? String(ticketId) : "",
+          isSystemMessage: isSystem,
+          from: isSystem ? "system" : (mine ? "me" : "other"),
+          sender: d.sender || "",
+          staffName: d.staffName || "",
+          staffLastName: d.staffLastName || extractStaffLastName("", d.staffName),
+          text: d.text || d.message || d.content || "",
+          mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls.filter(Boolean) : [],
+          audioUrl: d.audioUrl || "",
+          audioDurationMs: Number(d.audioDurationMs || 0),
+          mediaMime: d.mediaMime || "",
+          replyToText: d.replyToText || "",
+          time: formatTimeShort(d.timestamp),
+          timestamp: Number(d.timestamp || 0)
+        };
+      };
+      const readCol = async (colRef, sourceCol, ticketId) => {
+        try {
+          const snap = await colRef.orderBy("timestamp", "asc").get();
+          return snap.docs.map(d => mapDoc(d, sourceCol, ticketId));
+        } catch (_) {
+          try {
+            const snap = await colRef.get();
+            return snap.docs.map(d => mapDoc(d, sourceCol, ticketId));
+          } catch (__) {
+            return [];
+          }
+        }
+      };
+      try {
+        if (tk.ticketId) {
+          const list = await readCol(
+            db.collection("support_tickets").doc(String(tk.ticketId)).collection("messages"),
+            "ticket",
+            tk.ticketId
+          );
+          return list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        }
+        const resolvedChatId = tk.chatId && !String(tk.chatId).startsWith("service_")
+          ? String(tk.chatId)
+          : (tk.uid ? [String(tk.uid), "kundenservice"].sort().join("_") : "");
+        const parts = [];
+        if (resolvedChatId) {
+          parts.push(readCol(db.collection("direct_chats").doc(resolvedChatId).collection("messages"), "direct", ""));
+        }
+        if (tk.uid) {
+          parts.push(readCol(db.collection("service_requests").doc(String(tk.uid)).collection("messages"), "service", ""));
+        }
+        const lists = await Promise.all(parts);
+        return lists.flat().sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      } catch (_) {
+        return [];
+      }
     },
 
     async markSupportTicketRead(ticketId, chatId) {
@@ -4141,15 +5935,24 @@
       const actor = String(opts.actorName || "Kundenservice");
       const ticketNumber = String(opts.ticketNumber || "");
       const chatId = String(opts.chatId || "");
+      const prevSnap = await db.collection("support_tickets").doc(String(ticketId)).get().catch(() => null);
+      const prevData = (prevSnap && prevSnap.exists) ? (prevSnap.data() || {}) : {};
+      const prevNorm = prevSnap && prevSnap.exists ? this.normalizeTicketStatus(prevData.status) : "";
+      const targetCustomerUid = String(opts.customerUid || prevData.customerUid || prevData.uid || "").trim();
 
       const updates = {
         status: norm,
         updatedAt: nowMs
       };
-      if (opts.assignedTo !== undefined) updates.assignedTo = String(opts.assignedTo || "");
+      if (opts.assignedTo !== undefined) {
+        updates.assignedTo = String(opts.assignedTo || "");
+        updates.assignedLastName = extractStaffLastName(opts.assignedLastName, opts.assignedTo);
+      }
       if (norm === "erledigt") {
         updates.closedAt = nowMs;
         updates.closedBy = actor;
+        updates.closedReason = String(opts.closedReason || "manual_staff");
+        updates.autoClosed = !!opts.autoClosed;
         updates.unreadByAdmin = 0;
         updates.unreadByCustomer = 0;
         updates.lastMessageText = "🔒 Ticket geschlossen";
@@ -4157,6 +5960,11 @@
         updates.lastMessageSenderUid = "system";
         updates.lastMessageTimestamp = nowMs;
       } else {
+        if (prevSnap && prevSnap.exists && prevNorm === "erledigt") {
+          updates.lastActivityAt = nowMs;
+          updates.autoClosed = false;
+          updates.closedReason = "";
+        }
         updates.closedAt = 0;
         updates.closedBy = "";
       }
@@ -4168,7 +5976,9 @@
           ? `🔒 Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} geschlossen.`
           : norm === "bearbeitung"
             ? `🛠️ Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wird jetzt von ${actor} bearbeitet.`
-            : `🔓 Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} auf „${norm === "offen" ? "Offen" : "Beantwortet"}“ gesetzt.`;
+            : norm === "beantwortet"
+              ? `✅ Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} auf „Beantwortet“ gesetzt.`
+              : `🔓 Ticket ${ticketNumber ? "#" + ticketNumber + " " : ""}wurde von ${actor} auf „Offen“ gesetzt.`;
         await db.collection("support_tickets").doc(String(ticketId)).collection("messages").add({
           sender: "Ticket-System",
           senderUid: "system",
@@ -4194,6 +6004,21 @@
           if (ticketNumber) chatSummary.activeTicketNumber = ticketNumber;
         }
         await db.collection("direct_chats").doc(chatId).set(chatSummary, { merge: true }).catch(() => {});
+      }
+
+      if (targetCustomerUid && prevNorm !== norm && (norm === "erledigt" || norm === "beantwortet")) {
+        const tkRefLabel = ticketNumber ? ("#" + ticketNumber) : "Support";
+        this.sendUserNotification(targetCustomerUid, {
+          type: "message_kundenservice",
+          senderUid: "kundenservice",
+          senderName: actor || "Kundenservice",
+          title: norm === "erledigt" ? `Ticket ${tkRefLabel} geschlossen` : `Ticket ${tkRefLabel} beantwortet`,
+          message: norm === "erledigt"
+            ? `Dein Ticket ${tkRefLabel} wurde von ${actor} als erledigt geschlossen.`
+            : `Dein Ticket ${tkRefLabel} wurde von ${actor} auf „Beantwortet“ gesetzt.`,
+          source: "webtool",
+          extraData: { ticketId: String(ticketId), ticketNumber, chatId }
+        }).catch(() => {});
       }
     },
 
@@ -4254,6 +6079,8 @@
               sourceCol: "service",
               from: mine ? "me" : "other",
               sender: d.sender || "",
+              staffName: d.staffName || "",
+              staffLastName: d.staffLastName || extractStaffLastName("", d.staffName),
               text: d.text || d.message || d.content || "",
               mediaUrls: Array.isArray(d.mediaUrls) ? d.mediaUrls : [],
               audioUrl: d.audioUrl || "",
@@ -4282,9 +6109,12 @@
       const isAudio = !!(opts.isAudio || (opts.mediaMime && opts.mediaMime.startsWith("audio/")));
       const previewText = caption || (isAudio ? "🎤 Sprachnachricht" : (opts.mediaMime === "application/pdf" ? "📄 PDF-Anhang" : "📎 Medien"));
       const FV = global.firebase.firestore.FieldValue;
+      const staffLastName = extractStaffLastName(opts.staffLastName, staffName);
       const msg = {
         sender: "Kundenservice", senderUid: "kundenservice",
-        staffName: staffName || "Kundenservice", text: caption || "",
+        staffName: staffName || "Kundenservice",
+        staffLastName,
+        text: caption || "",
         timestamp: nowMs, status: 1,
         mediaUrls: isAudio ? [] : [url],
         audioUrl: isAudio ? url : "",
@@ -4306,7 +6136,7 @@
           lastMessageSenderUid: "kundenservice",
           lastMessageTimestamp: nowMs,
           updatedAt: nowMs,
-          status: "beantwortet",
+          lastActivityAt: nowMs,
           messageCount: FV.increment(1),
           unreadByAdmin: 0,
           unreadByCustomer: FV.increment(1)
@@ -4322,12 +6152,23 @@
           lastMessageTimestamp: nowMs,
           isKundenservice: true,
           activeTicketId: String(opts.ticketId),
-          activeTicketStatus: "beantwortet",
           ["readBy_kundenservice"]: true,
           ["unreadCount_kundenservice"]: 0,
           ["readBy_" + customerUid]: false,
           ["unreadCount_" + customerUid]: FV.increment(1)
         }, { merge: true }).catch(() => {});
+        if (customerUid && customerUid !== "kundenservice") {
+          const senderLabel = staffLastName ? ("Kundenservice (" + staffLastName + ")") : "Kundenservice";
+          this.sendUserNotification(customerUid, {
+            type: "message_kundenservice",
+            senderUid: "kundenservice",
+            senderName: senderLabel,
+            title: "Antwort vom Kundenservice",
+            message: senderLabel + ": " + previewText.slice(0, 100),
+            source: "webtool",
+            extraData: { chatId: resolvedChatId, ticketId: String(opts.ticketId || ""), ticketNumber: String(opts.ticketNumber || "") }
+          }).catch(() => {});
+        }
         return;
       }
       if (String(chatId).startsWith("service_")) {
@@ -4341,6 +6182,18 @@
           lastMessageSenderUid: "kundenservice",
           lastMessageTimestamp: nowMs
         }, { merge: true }).catch(() => {});
+      }
+      if (customerUid && customerUid !== "kundenservice") {
+        const senderLabel = staffLastName ? ("Kundenservice (" + staffLastName + ")") : "Kundenservice";
+        this.sendUserNotification(customerUid, {
+          type: "message_kundenservice",
+          senderUid: "kundenservice",
+          senderName: senderLabel,
+          title: "Antwort vom Kundenservice",
+          message: senderLabel + ": " + previewText.slice(0, 100),
+          source: "webtool",
+          extraData: { chatId: String(chatId || "") }
+        }).catch(() => {});
       }
     },
 
@@ -4393,10 +6246,12 @@
       const nowMs = Date.now();
       const opts = extra && typeof extra === "object" ? extra : {};
       const FV = global.firebase.firestore.FieldValue;
+      const staffLastName = extractStaffLastName(opts.staffLastName, staffName);
       const msg = {
         sender: "Kundenservice",
         senderUid: "kundenservice",
         staffName: staffName || "Kundenservice",
+        staffLastName,
         text,
         timestamp: nowMs,
         status: 1,
@@ -4415,7 +6270,7 @@
           lastMessageSenderUid: "kundenservice",
           lastMessageTimestamp: nowMs,
           updatedAt: nowMs,
-          status: "beantwortet",
+          lastActivityAt: nowMs,
           messageCount: FV.increment(1),
           unreadByAdmin: 0,
           unreadByCustomer: FV.increment(1)
@@ -4431,31 +6286,54 @@
           lastMessageTimestamp: nowMs,
           isKundenservice: true,
           activeTicketId: String(opts.ticketId),
-          activeTicketStatus: "beantwortet",
           ["readBy_kundenservice"]: true,
           ["unreadCount_kundenservice"]: 0,
           ["readBy_" + customerUid]: false,
           ["unreadCount_" + customerUid]: FV.increment(1)
         }, { merge: true }).catch(() => {});
+        if (customerUid && customerUid !== "kundenservice") {
+          const senderLabel = staffLastName ? ("Kundenservice (" + staffLastName + ")") : "Kundenservice";
+          this.sendUserNotification(customerUid, {
+            type: "message_kundenservice",
+            senderUid: "kundenservice",
+            senderName: senderLabel,
+            title: "Antwort vom Kundenservice",
+            message: senderLabel + ": " + String(text).trim().slice(0, 100),
+            source: "webtool",
+            extraData: { chatId: resolvedChatId, ticketId: String(opts.ticketId || ""), ticketNumber: String(opts.ticketNumber || "") }
+          }).catch(() => {});
+        }
         return;
       }
       if (!chatId) throw new Error("Chat-ID fehlt");
       if (String(chatId).startsWith("service_")) {
         await db.collection("service_requests").doc(customerUid).collection("messages").add(msg);
-        return;
+      } else {
+        await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
+        await db.collection("direct_chats").doc(chatId).set({
+          lastMessageText: text,
+          lastMessageSender: "Kundenservice",
+          lastMessageSenderUid: "kundenservice",
+          lastMessageTimestamp: nowMs,
+          isKundenservice: true,
+          ["readBy_kundenservice"]: true,
+          ["unreadCount_kundenservice"]: 0,
+          ["readBy_" + customerUid]: false,
+          ["unreadCount_" + customerUid]: FV.increment(1)
+        }, { merge: true });
       }
-      await db.collection("direct_chats").doc(chatId).collection("messages").add(msg);
-      await db.collection("direct_chats").doc(chatId).set({
-        lastMessageText: text,
-        lastMessageSender: "Kundenservice",
-        lastMessageSenderUid: "kundenservice",
-        lastMessageTimestamp: nowMs,
-        isKundenservice: true,
-        ["readBy_kundenservice"]: true,
-        ["unreadCount_kundenservice"]: 0,
-        ["readBy_" + customerUid]: false,
-        ["unreadCount_" + customerUid]: FV.increment(1)
-      }, { merge: true });
+      if (customerUid && customerUid !== "kundenservice") {
+        const senderLabel = staffLastName ? ("Kundenservice (" + staffLastName + ")") : "Kundenservice";
+        this.sendUserNotification(customerUid, {
+          type: "message_kundenservice",
+          senderUid: "kundenservice",
+          senderName: senderLabel,
+          title: "Antwort vom Kundenservice",
+          message: senderLabel + ": " + String(text).trim().slice(0, 100),
+          source: "webtool",
+          extraData: { chatId: String(chatId || "") }
+        }).catch(() => {});
+      }
     },
 
     // Admin: Freunde eines Kunden aus friendships (nur Metadaten)
@@ -4550,6 +6428,187 @@
       return trackUnsub(unsub);
     },
 
+    // ---- ZIELGERICHTETE CLOUD-MITTEILUNGEN (users/{recipientDocId}/notifications) ----
+    async _resolveExactUserTarget(recipientOrUid) {
+      if (!init() || !recipientOrUid) return null;
+      const isObj = typeof recipientOrUid === "object" && recipientOrUid !== null;
+      const docIdCand = isObj ? String(recipientOrUid.docId || "").trim() : "";
+      const uidCand = isObj ? String(recipientOrUid.uid || "").trim() : String(recipientOrUid).trim();
+      const saveUserCand = isObj ? String(recipientOrUid.save_username || "").trim().toLowerCase() : "";
+      const checkId = docIdCand || uidCand;
+      if (!checkId || checkId.startsWith("T-Uid") || uidCand.startsWith("T-Uid")) return null;
+
+      let snap = null;
+      try {
+        if (docIdCand) {
+          const d = await db.collection("users").doc(docIdCand).get();
+          if (d.exists) snap = d;
+        }
+        if (!snap && uidCand && uidCand !== docIdCand) {
+          const d = await db.collection("users").doc(uidCand).get();
+          if (d.exists) snap = d;
+        }
+        if (!snap && uidCand) {
+          const q = await db.collection("users").where("uid", "==", uidCand).limit(1).get();
+          if (!q.empty) snap = q.docs[0];
+        }
+        if (!snap && saveUserCand) {
+          const q = await db.collection("users").where("save_username", "==", saveUserCand).limit(1).get();
+          if (!q.empty) snap = q.docs[0];
+        }
+      } catch (_) {
+        snap = null;
+      }
+      if (!snap || !snap.exists) return null;
+      const d = snap.data() || {};
+      const resolvedUid = String(d.uid || snap.id).trim();
+      if (!resolvedUid || resolvedUid.startsWith("T-Uid") || d.isGuest === true || d.accountStatus === "guest") {
+        return null;
+      }
+      return {
+        docId: snap.id,
+        ref: snap.ref,
+        uid: resolvedUid,
+        username: String(d.save_username || d.view_username || resolvedUid).trim(),
+        displayName: String(d.view_username || d.save_username || resolvedUid).trim()
+      };
+    },
+
+    async sendUserNotification(recipientOrUid, payload) {
+      if (!init()) return { ok: false, reason: "offline" };
+      const p = payload && typeof payload === "object" ? payload : {};
+      const target = await this._resolveExactUserTarget(recipientOrUid);
+      if (!target || !target.uid) {
+        return { ok: false, reason: "invalid_recipient" };
+      }
+      const title = String(p.title || "Mitteilung").trim();
+      const message = String(p.message || p.body || p.text || "").trim();
+      if (!title && !message) {
+        return { ok: false, reason: "empty_content" };
+      }
+      const nowMs = Number(p.timestamp || Date.now());
+      const docData = {
+        recipientUid: target.uid,
+        recipientDocId: target.docId,
+        recipientUsername: target.username,
+        senderUid: String(p.senderUid || "").trim(),
+        senderName: String(p.senderName || "FitnessKind").trim() || "FitnessKind",
+        title: title || "Mitteilung",
+        message,
+        type: String(p.type || "INFO").trim() || "INFO",
+        timestamp: nowMs,
+        isRead: false,
+        isProtected: !!p.isProtected,
+        source: String(p.source || "webapp").trim() || "webapp",
+        extraData: p.extraData && typeof p.extraData === "object" ? p.extraData : {}
+      };
+      const addedRef = await target.ref.collection("notifications").add(docData);
+      return { ok: true, id: addedRef.id, recipientUid: target.uid, recipientUsername: target.username };
+    },
+
+    subscribeUserNotifications(user, onUpdate) {
+      if (!init() || !user || !user.uid || user.isGuest || String(user.uid).startsWith("T-Uid")) {
+        return () => {};
+      }
+      const expectedUid = String(user.uid).trim();
+      let cancelled = false;
+      let innerUnsub = null;
+
+      this._resolveExactUserTarget(user).then(target => {
+        if (cancelled || !target || !target.ref) return;
+        const mapSnap = snap => {
+          const nowMs = Date.now();
+          const expireThreshold = nowMs - 24 * 60 * 60 * 1000;
+          const items = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const docRecUid = String(d.recipientUid || "").trim();
+            // Harter Empfänger-Filter: nur Mitteilungen exakt für den eingeloggten User
+            if (!docRecUid || docRecUid !== expectedUid) return;
+            const ts = Number(d.timestamp || 0);
+            const isProt = !!d.isProtected;
+            if (!isProt && ts > 0 && ts < expireThreshold) {
+              doc.ref.delete().catch(() => {});
+              return;
+            }
+            const msg = String(d.message || d.body || d.text || "");
+            items.push({
+              id: doc.id,
+              recipientUid: docRecUid,
+              recipientUsername: String(d.recipientUsername || target.username || ""),
+              senderUid: String(d.senderUid || ""),
+              senderName: String(d.senderName || ""),
+              title: String(d.title || "Mitteilung"),
+              text: msg,
+              message: msg,
+              type: String(d.type || "INFO"),
+              timestamp: ts,
+              time: formatTimeShort(ts),
+              isRead: !!d.isRead,
+              protected: isProt,
+              isProtected: isProt,
+              source: String(d.source || "cloud"),
+              extraData: (d.extraData && typeof d.extraData === "object") ? d.extraData : {}
+            });
+          });
+          items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          if (!cancelled && typeof onUpdate === "function") onUpdate(items);
+        };
+
+        innerUnsub = target.ref.collection("notifications")
+          .orderBy("timestamp", "desc")
+          .limit(100)
+          .onSnapshot(
+            snap => mapSnap(snap),
+            () => {
+              if (cancelled) return;
+              innerUnsub = target.ref.collection("notifications")
+                .limit(100)
+                .onSnapshot(snap => mapSnap(snap), () => {});
+            }
+          );
+      }).catch(() => {});
+
+      return trackUnsub(() => {
+        cancelled = true;
+        if (typeof innerUnsub === "function") {
+          try { innerUnsub(); } catch (_) {}
+        }
+      });
+    },
+
+    async markUserNotificationsRead(user) {
+      if (!init() || !user || !user.uid || user.isGuest) return;
+      const target = await this._resolveExactUserTarget(user);
+      if (!target) return;
+      const snap = await target.ref.collection("notifications").where("isRead", "==", false).get().catch(() => null);
+      if (!snap || snap.empty) return;
+      const batch = db.batch();
+      let count = 0;
+      snap.forEach(doc => {
+        const d = doc.data() || {};
+        if (String(d.recipientUid || "") === target.uid) {
+          batch.update(doc.ref, { isRead: true });
+          count++;
+        }
+      });
+      if (count > 0) await batch.commit().catch(() => {});
+    },
+
+    async setUserNotificationProtected(user, notifId, isProtected) {
+      if (!init() || !user || !user.uid || user.isGuest || !notifId) return;
+      const target = await this._resolveExactUserTarget(user);
+      if (!target) return;
+      await target.ref.collection("notifications").doc(String(notifId)).set({ isProtected: !!isProtected }, { merge: true });
+    },
+
+    async deleteUserNotification(user, notifId) {
+      if (!init() || !user || !user.uid || user.isGuest || !notifId) return;
+      const target = await this._resolveExactUserTarget(user);
+      if (!target) return;
+      await target.ref.collection("notifications").doc(String(notifId)).delete();
+    },
+
     async sendFriendRequest(myUser, targetUser) {
       if (!init() || !myUser || !targetUser) throw new Error("Cloud nicht verbunden");
       const sorted = [String(myUser.uid), String(targetUser.uid)].sort();
@@ -4570,9 +6629,20 @@
         await db.collection("users").doc(myUser.uid).update({ friendRequestsPendingCount: FV.increment(1) });
         await db.collection("users").doc(targetUser.uid).update({ friendRequestsReceivedCount: FV.increment(1) });
       } catch (_) {}
+      const senderLabel = String(myUser.view_username || myUser.save_username || "Jemand").trim();
+      const senderHandle = String(myUser.save_username || senderLabel).trim();
+      this.sendUserNotification(targetUser, {
+        type: "friend_request",
+        senderUid: myUser.uid,
+        senderName: senderLabel,
+        title: "Freundschaftsanfrage",
+        message: "@" + senderHandle + " möchte sich mit dir vernetzen.",
+        source: "webapp",
+        extraData: { senderUsername: senderHandle, friendshipDocId: docId }
+      }).catch(() => {});
     },
 
-    async respondFriendRequest(docId, fromUid, toUid, accept) {
+    async respondFriendRequest(docId, fromUid, toUid, accept, actorName) {
       if (!init()) throw new Error("Cloud nicht verbunden");
       const FV = global.firebase.firestore.FieldValue;
       if (accept) {
@@ -4591,6 +6661,25 @@
             });
           });
         } catch (_) {}
+        let resolvedName = String(actorName || "").trim();
+        let resolvedHandle = "";
+        if (!resolvedName && toUid) {
+          const meProf = await this.fetchUserProfile(toUid).catch(() => null);
+          if (meProf) {
+            resolvedName = String(meProf.view_username || meProf.save_username || "").trim();
+            resolvedHandle = String(meProf.save_username || "").trim();
+          }
+        }
+        const label = resolvedName || "Ein Mitglied";
+        this.sendUserNotification(fromUid, {
+          type: "friend_accepted",
+          senderUid: String(toUid || ""),
+          senderName: label,
+          title: "Freundschaft angenommen",
+          message: "@" + (resolvedHandle || label) + " hat deine Freundschaftsanfrage angenommen!",
+          source: "webapp",
+          extraData: { senderUsername: resolvedHandle || label, friendshipDocId: docId }
+        }).catch(() => {});
       } else {
         await db.collection("friendships").doc(docId).delete();
         try {
@@ -4798,6 +6887,167 @@
       await db.collection("direct_chats").doc(String(chatId)).delete();
     },
 
+    isDsgvoRetentionMessageText,
+
+    async checkTicketDsgvoRetention(tk) {
+      if (!init() || !tk) return { locked: false, reasonText: "" };
+      if (tk.dsgvoRetention || tk.dsgvoHold || tk.legalHold || tk.dsgvoRequired) {
+        return { locked: true, reasonText: "DSGVO-Aufbewahrungspflicht aktiviert" };
+      }
+      if (isDsgvoRetentionMessageText(tk.lastMessageText) || isDsgvoRetentionMessageText(tk.subject)) {
+        return { locked: true, reasonText: "Hinweis zur Datenschutzgrundverordnung im Verlauf" };
+      }
+      try {
+        if (tk.ticketId) {
+          const snap = await db.collection("support_tickets").doc(String(tk.ticketId)).collection("messages").get();
+          let matched = false;
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            if (isDsgvoRetentionMessageText(d.text || d.message || d.content || "")) matched = true;
+          });
+          if (matched) return { locked: true, reasonText: "Meldung zur Datenschutzgrundverordnung im Ticket-Verlauf" };
+          const tkSnap = await db.collection("support_tickets").doc(String(tk.ticketId)).get();
+          const td = tkSnap.exists ? (tkSnap.data() || {}) : {};
+          if (td.dsgvoRetention || td.dsgvoHold || td.legalHold || td.dsgvoRequired) {
+            return { locked: true, reasonText: "DSGVO-Aufbewahrungspflicht aktiviert" };
+          }
+        } else {
+          const resolvedChatId = tk.chatId || (tk.uid ? [String(tk.uid), "kundenservice"].sort().join("_") : "");
+          if (resolvedChatId && !String(resolvedChatId).startsWith("service_")) {
+            const dSnap = await db.collection("direct_chats").doc(String(resolvedChatId)).get();
+            const dd = dSnap.exists ? (dSnap.data() || {}) : {};
+            if (dd.dsgvoRetention || dd.dsgvoHold || dd.legalHold) {
+              return { locked: true, reasonText: "DSGVO-Aufbewahrungspflicht aktiviert" };
+            }
+            const mSnap = await db.collection("direct_chats").doc(String(resolvedChatId)).collection("messages").get();
+            let matched = false;
+            mSnap.forEach(doc => {
+              const d = doc.data() || {};
+              if (isDsgvoRetentionMessageText(d.text || d.message || d.content || "")) matched = true;
+            });
+            if (matched) return { locked: true, reasonText: "Meldung zur Datenschutzgrundverordnung im Chat-Verlauf" };
+          }
+          if (tk.uid) {
+            const sSnap = await db.collection("service_requests").doc(String(tk.uid)).collection("messages").get();
+            let matched = false;
+            sSnap.forEach(doc => {
+              const d = doc.data() || {};
+              if (isDsgvoRetentionMessageText(d.text || d.message || d.content || "")) matched = true;
+            });
+            if (matched) return { locked: true, reasonText: "Meldung zur Datenschutzgrundverordnung im Verlauf" };
+          }
+        }
+      } catch (err) {
+        console.warn("checkTicketDsgvoRetention:", err);
+      }
+      return { locked: false, reasonText: "" };
+    },
+
+    async setTicketDsgvoRetentionNotice(tk, actorName) {
+      if (!init() || !tk) throw new Error("Cloud nicht verbunden");
+      const nowMs = Date.now();
+      const actor = String(actorName || "Mitarbeiter");
+      const ticketLabel = tk.ticketNumber ? `#${tk.ticketNumber} ` : "";
+      const noticeText = `🔒 Aufbewahrungspflicht: Ticket-/Chat-Verlauf ${ticketLabel}muss aufgrund der Datenschutzgrundverordnung (DSGVO) gespeichert werden und kann nicht gelöscht werden.`;
+      const metaUpdate = {
+        dsgvoRetention: true,
+        dsgvoRetentionAt: nowMs,
+        dsgvoRetentionBy: actor,
+        updatedAt: nowMs
+      };
+      if (tk.ticketId) {
+        const ref = db.collection("support_tickets").doc(String(tk.ticketId));
+        await ref.set(metaUpdate, { merge: true });
+        await ref.collection("messages").add({
+          sender: "Ticket-System",
+          senderUid: "system",
+          isSystemMessage: true,
+          dsgvoRetention: true,
+          text: noticeText,
+          timestamp: nowMs,
+          status: 1,
+          ticketId: String(tk.ticketId),
+          ticketNumber: String(tk.ticketNumber || "")
+        });
+      } else {
+        const resolvedChatId = tk.chatId || (tk.uid ? [String(tk.uid), "kundenservice"].sort().join("_") : "");
+        if (resolvedChatId && !String(resolvedChatId).startsWith("service_")) {
+          const cRef = db.collection("direct_chats").doc(String(resolvedChatId));
+          await cRef.set(metaUpdate, { merge: true });
+          await cRef.collection("messages").add({
+            sender: "Ticket-System",
+            senderUid: "system",
+            isSystemMessage: true,
+            dsgvoRetention: true,
+            text: noticeText,
+            timestamp: nowMs,
+            status: 1
+          });
+        } else if (tk.uid) {
+          await db.collection("service_requests").doc(String(tk.uid)).collection("messages").add({
+            sender: "Ticket-System",
+            senderUid: "system",
+            isSystemMessage: true,
+            dsgvoRetention: true,
+            text: noticeText,
+            timestamp: nowMs,
+            status: 1
+          });
+        }
+      }
+      return { ok: true, noticeText, timestamp: nowMs };
+    },
+
+    async deleteSupportTicketChat(tk, opts) {
+      if (!init() || !tk) throw new Error("Cloud nicht verbunden");
+      const forceAdmin = !!(opts && opts.forceAdminOverride);
+      if (!forceAdmin) {
+        const guard = await this.checkTicketDsgvoRetention(tk);
+        if (guard.locked) {
+          return { ok: false, reason: "dsgvo_protected", message: guard.reasonText };
+        }
+      }
+      const deleteCollectionDocs = async colRef => {
+        const snap = await colRef.get();
+        if (snap.empty) return;
+        const docs = snap.docs || [];
+        for (let i = 0; i < docs.length; i += 400) {
+          const batch = db.batch();
+          docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+      };
+      if (tk.ticketId) {
+        const tkRef = db.collection("support_tickets").doc(String(tk.ticketId));
+        await deleteCollectionDocs(tkRef.collection("messages"));
+        await tkRef.delete();
+        const resolvedChatId = tk.chatId && !String(tk.chatId).startsWith("service_")
+          ? String(tk.chatId)
+          : (tk.uid ? [String(tk.uid), "kundenservice"].sort().join("_") : "");
+        if (resolvedChatId) {
+          const chatRef = db.collection("direct_chats").doc(resolvedChatId);
+          const chatSnap = await chatRef.get().catch(() => null);
+          if (chatSnap && chatSnap.exists && (chatSnap.data() || {}).activeTicketId === String(tk.ticketId)) {
+            await chatRef.set({
+              activeTicketId: "",
+              activeTicketStatus: ""
+            }, { merge: true }).catch(() => {});
+          }
+        }
+        return { ok: true };
+      }
+      const resolvedChatId = tk.chatId || (tk.uid ? [String(tk.uid), "kundenservice"].sort().join("_") : "");
+      if (resolvedChatId && !String(resolvedChatId).startsWith("service_")) {
+        const chatRef = db.collection("direct_chats").doc(String(resolvedChatId));
+        await deleteCollectionDocs(chatRef.collection("messages"));
+        await chatRef.delete().catch(() => {});
+      }
+      if (tk.uid) {
+        await deleteCollectionDocs(db.collection("service_requests").doc(String(tk.uid)).collection("messages")).catch(() => {});
+      }
+      return { ok: true };
+    },
+
     async leaveGroupChat(groupId, myUid, mySaveUsername) {
       if (!init() || !groupId || !myUid) return;
       const FV = global.firebase.firestore.FieldValue;
@@ -4823,6 +7073,8 @@
                 sourceCol: type === "group" ? "group" : "direct",
                 from: isMe ? "me" : "other",
                 sender: d.sender || "",
+                staffName: d.staffName || "",
+                staffLastName: d.staffLastName || extractStaffLastName("", d.staffName),
                 text: d.text || d.message || d.content || d.body || "",
                 mediaUrls: mediaUrls,
                 audioUrl: d.audioUrl || "",
@@ -4899,6 +7151,18 @@
       };
 
       await db.collection("direct_chats").doc(chatId).set(summary, { merge: true });
+      if (targetUser.uid && targetUser.uid !== "kundenservice" && targetUser.uid !== myUser.uid) {
+        const senderLabel = String(myUser.view_username || myUser.save_username || "Nachricht").trim();
+        this.sendUserNotification(targetUser, {
+          type: "message_friend",
+          senderUid: myUser.uid,
+          senderName: senderLabel,
+          title: "Neue Nachricht",
+          message: senderLabel + ": " + previewText.slice(0, 90),
+          source: "webapp",
+          extraData: { chatId, senderUsername: String(myUser.save_username || "") }
+        }).catch(() => {});
+      }
       return chatId;
     },
 
@@ -4919,7 +7183,9 @@
       });
 
       const doc = await db.collection("groups").doc(groupId).get();
-      const members = (doc.exists && Array.isArray(doc.data().memberUids)) ? doc.data().memberUids : [];
+      const groupData = doc.exists ? (doc.data() || {}) : {};
+      const groupName = String(groupData.name || "").trim();
+      const members = Array.isArray(groupData.memberUids) ? groupData.memberUids : [];
       const summary = {
         lastUpdate: FV.serverTimestamp(),
         lastMessageText: previewText,
@@ -4936,6 +7202,20 @@
         }
       });
       await db.collection("groups").doc(groupId).set(summary, { merge: true });
+      const senderLabel = String(myUser.view_username || myUser.save_username || "Mitglied").trim();
+      members.forEach(mUid => {
+        if (mUid && mUid !== myUser.uid) {
+          this.sendUserNotification(String(mUid), {
+            type: "message_group",
+            senderUid: myUser.uid,
+            senderName: senderLabel,
+            title: groupName ? ("Gruppe: " + groupName) : "Neue Gruppennachricht",
+            message: senderLabel + ": " + previewText.slice(0, 80),
+            source: "webapp",
+            extraData: { groupId: String(groupId), groupName }
+          }).catch(() => {});
+        }
+      });
     },
 
     async createGroupChat(myUser, selectedFriends, customName) {

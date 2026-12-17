@@ -14,29 +14,30 @@
     { key: "webseite", short: "Webseite", label: "Webseite & Baukasten",       desc: "Öffentliche Webseite, Baukasten & Zeitplaner" },
     { key: "kunden",   short: "Kunden",   label: "Nutzer: Kunden verwalten",   desc: "Mitglieder, Interessenten & Gäste bearbeiten" },
     { key: "intern",   short: "Intern",   label: "Nutzer: Intern & Admins",    desc: "Mitarbeiter & Admin-Zugänge verwalten" },
+    { key: "chat",     short: "Chat",     label: "Nutzer: Chat-Management",    desc: "Kundenservice-Tickets & Kunden-Chats einsehen und bearbeiten" },
     { key: "finanzen", short: "Finanzen", label: "Verträge & Bankverbindung",  desc: "Tarife, Preise & SEPA-Bankdaten pflegen" }
   ];
 
   const STAFF_PRESETS = [
     {
       label: "Studioleitung",
-      perms: { webapp: true, inhalte: true, webseite: true, kunden: true, intern: false, finanzen: true }
+      perms: { webapp: true, inhalte: true, webseite: true, kunden: true, intern: false, chat: false, finanzen: true }
     },
     {
       label: "Trainer",
-      perms: { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false }
+      perms: { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, chat: false, finanzen: false }
     },
     {
       label: "Redakteur / Marketing",
-      perms: { webapp: false, inhalte: true, webseite: true, kunden: false, intern: false, finanzen: false }
+      perms: { webapp: false, inhalte: true, webseite: true, kunden: false, intern: false, chat: false, finanzen: false }
     },
     {
       label: "Kundenservice",
-      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, finanzen: false }
+      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, chat: true, finanzen: false }
     },
     {
       label: "Empfang & Service",
-      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, finanzen: false }
+      perms: { webapp: true, inhalte: false, webseite: false, kunden: true, intern: false, chat: false, finanzen: false }
     }
   ];
 
@@ -47,6 +48,350 @@
     { key: "kundenservice", label: "Kundenservice" },
     { key: "empfang", label: "Empfang & Service" }
   ];
+  const INTERNAL_CATEGORIES_MODAL = STAFF_CATEGORIES.concat([
+    { key: "admin", label: "Admin" },
+    { key: "keine", label: "Keine" }
+  ]);
+  const LATIN_NAME_REGEX = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]+$/;
+
+  function getCategoryDisplayLabel(key) {
+    const k = String(key || "").trim().toLowerCase();
+    const found = INTERNAL_CATEGORIES_MODAL.find(c => c.key === k);
+    return found ? found.label : "";
+  }
+
+  function stripNonLatinLetters(val) {
+    return String(val == null ? "" : val).replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]/g, "");
+  }
+
+  function isLatinNameOnly(val) {
+    return LATIN_NAME_REGEX.test(String(val == null ? "" : val).trim());
+  }
+
+  function bindLatinNameInput(inputId, hintId, onChangeCb) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    el.addEventListener("input", () => {
+      const cleaned = stripNonLatinLetters(el.value);
+      if (cleaned !== el.value) {
+        const pos = Math.max(0, (el.selectionStart || cleaned.length) - (el.value.length - cleaned.length));
+        el.value = cleaned;
+        try { el.setSelectionRange(pos, pos); } catch (_) {}
+        const hintEl = hintId ? document.getElementById(hintId) : null;
+        if (hintEl) {
+          hintEl.textContent = "Nur Buchstaben des lateinischen Alphabets erlaubt (keine Zahlen, Leer- oder Sonderzeichen).";
+          hintEl.style.color = "#dc2626";
+        }
+      }
+      if (typeof onChangeCb === "function") onChangeCb();
+    });
+  }
+
+  function normalizePersonnelNumber(raw) {
+    return String(raw == null ? "" : raw).trim().toLowerCase();
+  }
+
+  function formatPersonnelNumber(num) {
+    const n = Math.max(1, Math.floor(Number(num) || 1));
+    return String(n).padStart(4, "0");
+  }
+
+  function parsePersonnelNumeric(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!/^\d+$/.test(s)) return 0;
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function assignLocalPersonnelPlan(list) {
+    const arr = Array.isArray(list) ? list.filter(Boolean) : [];
+    const sorted = arr.slice().sort((x, y) => {
+      const tx = Number(x.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+      const ty = Number(y.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+      if (tx !== ty) return tx - ty;
+      const rx = x.role === "staff" ? 1 : 0;
+      const ry = y.role === "staff" ? 1 : 0;
+      if (rx !== ry) return rx - ry;
+      return String(x.docId || x.uid || "").localeCompare(String(y.docId || y.uid || ""));
+    });
+    const used = new Set();
+    const assigned = new Map();
+    const needs = [];
+    const firstAdmin = sorted.find(x => x.role !== "staff") || null;
+    const firstAdminHasNoPnr = !!(firstAdmin && !normalizePersonnelNumber(firstAdmin.personnelNumber));
+    const norm0001 = normalizePersonnelNumber("0001");
+    const nonAdminHolds0001 = firstAdminHasNoPnr && sorted.some(x =>
+      x !== firstAdmin && normalizePersonnelNumber(x.personnelNumber) === norm0001
+    );
+    if (nonAdminHolds0001 && firstAdmin) {
+      used.add(norm0001);
+      assigned.set(firstAdmin, "0001");
+    }
+    sorted.forEach(item => {
+      if (assigned.has(item)) return;
+      const raw = String(item.personnelNumber || "").trim();
+      const norm = normalizePersonnelNumber(raw);
+      if (!norm || used.has(norm) || (nonAdminHolds0001 && norm === norm0001)) {
+        needs.push(item);
+      } else {
+        used.add(norm);
+        assigned.set(item, raw);
+      }
+    });
+    let nextCand = 1;
+    needs.forEach(item => {
+      while (used.has(normalizePersonnelNumber(formatPersonnelNumber(nextCand)))) nextCand++;
+      const pnr = formatPersonnelNumber(nextCand);
+      used.add(normalizePersonnelNumber(pnr));
+      assigned.set(item, pnr);
+      nextCand++;
+    });
+    return { used, assigned };
+  }
+
+  function computeNextLocalPersonnelNumber(list, targetDocId) {
+    const plan = assignLocalPersonnelPlan(list);
+    if (targetDocId) {
+      const targetId = String(targetDocId);
+      const hit = (Array.isArray(list) ? list : []).find(x => x && String(x.docId || x.uid || "") === targetId);
+      if (hit && plan.assigned.has(hit)) {
+        return plan.assigned.get(hit);
+      }
+    }
+    let maxNum = 0;
+    plan.assigned.forEach(raw => {
+      const n = parsePersonnelNumeric(raw);
+      if (n > maxNum) maxNum = n;
+    });
+    let cand = maxNum + 1;
+    while (plan.used.has(normalizePersonnelNumber(formatPersonnelNumber(cand)))) cand++;
+    return formatPersonnelNumber(cand);
+  }
+
+  function applyLocalMissingPersonnelNumbers(list) {
+    if (!Array.isArray(list) || !list.length) return list;
+    const plan = assignLocalPersonnelPlan(list);
+    plan.assigned.forEach((pnr, item) => {
+      if (!String(item.personnelNumber || "").trim() || item.personnelNumber !== pnr) {
+        item.personnelNumber = pnr;
+      }
+    });
+    return list;
+  }
+
+  function findPersonnelNumberConflict(list, pnr, excludeId) {
+    const norm = normalizePersonnelNumber(pnr);
+    if (!norm) return null;
+    const excl = String(excludeId || "");
+    return (Array.isArray(list) ? list : []).find(x => {
+      const id = String((x && (x.docId || x.uid)) || "");
+      if (excl && id === excl) return false;
+      return normalizePersonnelNumber(x && x.personnelNumber) === norm;
+    }) || null;
+  }
+
+  function capitalizeFirst(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    return s ? (s.charAt(0).toUpperCase() + s.slice(1)) : "";
+  }
+
+  function slugifyLoginPart(raw) {
+    return String(raw == null ? "" : raw)
+      .trim()
+      .toLowerCase()
+      .replace(/ä/g, "ae")
+      .replace(/ö/g, "oe")
+      .replace(/ü/g, "ue")
+      .replace(/ß/g, "ss")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function generateUniqueLoginId(firstName, lastName, primaryCatKey, list, excludeId) {
+    const fSlug = slugifyLoginPart(firstName);
+    const lSlug = slugifyLoginPart(lastName);
+    const cSlug = slugifyLoginPart(primaryCatKey);
+    if (!fSlug || !lSlug || !cSlug || cSlug === "keine") return "";
+    const fCap = capitalizeFirst(fSlug);
+    const lCap = capitalizeFirst(lSlug);
+    const cCap = capitalizeFirst(cSlug);
+    const excl = String(excludeId || "");
+    const used = new Set(
+      (Array.isArray(list) ? list : [])
+        .filter(x => !excl || String((x && (x.docId || x.uid)) || "") !== excl)
+        .flatMap(x => [
+          String((x && x.save_username) || "").trim().toLowerCase(),
+          String((x && x.loginId) || "").trim().toLowerCase()
+        ])
+        .filter(Boolean)
+    );
+    const base = `${fCap}.${cCap}`;
+    if (!used.has(base.toLowerCase())) return base;
+    const alt = `${fCap}.${lCap}.${cCap}`;
+    if (!used.has(alt.toLowerCase())) return alt;
+    let suffix = 2;
+    while (used.has(`${base}${suffix}`.toLowerCase())) suffix++;
+    return `${base}${suffix}`;
+  }
+
+  function applyLocalCategoryAdminBackups(list) {
+    if (!Array.isArray(list) || !list.length) return list;
+    const adminsOnly = list
+      .filter(x => x && x.role !== "staff")
+      .slice()
+      .sort((x, y) => {
+        const tx = Number(x.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+        const ty = Number(y.createdAt || 0) || Number.MAX_SAFE_INTEGER;
+        return (tx - ty) || String(x.docId || x.uid || "").localeCompare(String(y.docId || y.uid || ""));
+      });
+    const backupAdmin = adminsOnly.find(x => !x.isBlocked) || adminsOnly[0] || null;
+    const explicitByRef = new Map();
+    const coveredActive = new Set();
+
+    list.forEach(item => {
+      if (!item) return;
+      const rawCats = Array.isArray(item.categories)
+        ? item.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+        : [];
+      const prevBackupSet = new Set(
+        Array.isArray(item.backupCategories)
+          ? item.backupCategories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+          : []
+      );
+      const explicitCats = rawCats.filter(c => c !== "keine" && !prevBackupSet.has(c));
+      explicitByRef.set(item, explicitCats);
+      if (!item.isBlocked) {
+        explicitCats.forEach(c => coveredActive.add(c));
+      }
+    });
+
+    const neededBackups = STAFF_CATEGORIES.map(c => c.key).filter(k => !coveredActive.has(k));
+    list.forEach(item => {
+      if (!item) return;
+      const rawCats = Array.isArray(item.categories)
+        ? item.categories.map(c => String(c || "").trim().toLowerCase()).filter(Boolean)
+        : [];
+      const explicitCats = explicitByRef.get(item) || [];
+      if (backupAdmin && item === backupAdmin) {
+        const explicitSet = new Set(explicitCats);
+        const nextBackupCats = neededBackups.filter(k => !explicitSet.has(k));
+        const nextCats = explicitCats.slice();
+        if (!nextCats.includes("admin") && item.role !== "staff") nextCats.unshift("admin");
+        nextBackupCats.forEach(k => { if (!nextCats.includes(k)) nextCats.push(k); });
+        item.categories = nextCats;
+        item.backupCategories = nextBackupCats;
+      } else {
+        item.backupCategories = [];
+        if (Array.isArray(item.categories) && item.categories.length !== explicitCats.length && !rawCats.includes("keine")) {
+          item.categories = explicitCats.length ? explicitCats : (item.role !== "staff" ? ["admin"] : []);
+        }
+      }
+    });
+    return list;
+  }
+
+  const TABLE_GRID_CSS = "<style>.um-table-grid th,.um-table-grid td{border-right:1px solid #d1d5db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.um-table-grid td .um-user-sub,.um-table-grid td .um-cell-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.um-table-grid th:last-child,.um-table-grid td:last-child{border-right:none;}.um-table-grid thead th{border-bottom:2px solid #9ca3af;}</style>";
+
+  function resizeHandleHtml(attrName, key) {
+    return `<span ${attrName}="${esc(key)}" title="Spalte ziehen" style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;background:linear-gradient(to right,transparent 3px,#9ca3af 3px,#9ca3af 5px,transparent 5px);"></span>`;
+  }
+
+  function bindDualTableScroll(topScrollId, tableWrapId, tableId) {
+    const top = document.getElementById(topScrollId);
+    const wrap = document.getElementById(tableWrapId);
+    const tbl = document.getElementById(tableId);
+    if (!top || !wrap) return () => {};
+    const inner = top.firstElementChild;
+    const syncDims = () => {
+      if (!top.isConnected || !wrap.isConnected) return;
+      const overflow = wrap.scrollWidth > wrap.clientWidth + 1;
+      top.style.display = overflow ? "block" : "none";
+      if (inner) inner.style.width = wrap.scrollWidth + "px";
+      if (Math.abs(top.scrollLeft - wrap.scrollLeft) > 1) {
+        top.scrollLeft = wrap.scrollLeft;
+      }
+    };
+    let syncing = false;
+    top.addEventListener("scroll", () => {
+      if (syncing) return;
+      syncing = true;
+      wrap.scrollLeft = top.scrollLeft;
+      syncing = false;
+    });
+    wrap.addEventListener("scroll", () => {
+      if (syncing) return;
+      syncing = true;
+      top.scrollLeft = wrap.scrollLeft;
+      syncing = false;
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(syncDims);
+      ro.observe(wrap);
+      if (tbl) ro.observe(tbl);
+    }
+    const onWinResize = () => {
+      if (!top.isConnected) {
+        window.removeEventListener("resize", onWinResize);
+        return;
+      }
+      syncDims();
+    };
+    window.addEventListener("resize", onWinResize);
+    syncDims();
+    requestAnimationFrame(syncDims);
+    return syncDims;
+  }
+
+  function bindTableResizeAndDualScroll(opts) {
+    const syncScroll = bindDualTableScroll(opts.topScrollId, opts.wrapId, opts.tableId);
+    const table = document.getElementById(opts.tableId);
+    if (!table) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(opts.storageKey) || "{}");
+      table.querySelectorAll(`col[${opts.colAttr}]`).forEach(col => {
+        const w = saved[col.getAttribute(opts.colAttr)];
+        if (w) col.style.width = w + "px";
+      });
+    } catch (_) {}
+    syncScroll();
+    table.querySelectorAll(`[${opts.resizeAttr}]`).forEach(handle => {
+      handle.addEventListener("mousedown", ev => {
+        ev.preventDefault();
+        const key = handle.getAttribute(opts.resizeAttr);
+        const col = table.querySelector(`col[${opts.colAttr}="${key}"]`);
+        if (!col) return;
+        const startX = ev.clientX;
+        const startW = col.getBoundingClientRect().width;
+        const move = e2 => {
+          col.style.width = Math.max((opts.minWidths && opts.minWidths[key]) || 90, startW + (e2.clientX - startX)) + "px";
+          syncScroll();
+        };
+        const up = () => {
+          document.removeEventListener("mousemove", move);
+          document.removeEventListener("mouseup", up);
+          try {
+            const saved = JSON.parse(localStorage.getItem(opts.storageKey) || "{}");
+            saved[key] = Math.round(col.getBoundingClientRect().width);
+            localStorage.setItem(opts.storageKey, JSON.stringify(saved));
+          } catch (_) {}
+          syncScroll();
+        };
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+      });
+    });
+  }
+
+  function isLocalDsgvoText(rawText) {
+    if (global.FKCloud && typeof global.FKCloud.isDsgvoRetentionMessageText === "function") {
+      return global.FKCloud.isDsgvoRetentionMessageText(rawText);
+    }
+    const s = String(rawText || "");
+    if (!s) return false;
+    if (/datenschutzgrundverordnung/i.test(s)) return true;
+    return /dsgvo/i.test(s) && /(gespeichert|speichern|aufbewahr|pflicht|nicht\s+l[oö]sch|gesetzlich)/i.test(s);
+  }
   const state = {
     customers: [],
     internals: [],
@@ -64,6 +409,7 @@
     activeContainer: null,
     activeCtx: null,
     toastTimer: null,
+    ticketCountdownTimer: null,
     live: { status: "off", error: "", lastEventAt: 0 },
     migration: {
       running: false,
@@ -247,9 +593,11 @@
         docId: cu.docId || cu.uid || "local_admin_1",
         uid: cu.uid || "WT-ADMIN-LOCAL",
         view_username: cu.view_username || "Admin",
+        loginId: cu.loginId || "",
         save_username: (cu.save_username || cu.view_username || "admin").toLowerCase(),
         firstName: cu.firstName || "",
         lastName: cu.lastName || "",
+        personnelNumber: cu.personnelNumber || "",
         email: cu.email || "",
         phone: cu.phone || "",
         role: cu.role === "staff" ? "staff" : "studio_admin",
@@ -259,7 +607,9 @@
         isWebToolAdmin: true,
         verified: cu.verified !== false,
         isBlocked: false,
-        permissions: cu.permissions || { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true },
+        permissions: cu.permissions || { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, chat: true, finanzen: true },
+        categories: Array.isArray(cu.categories) && cu.categories.length ? cu.categories : ["admin"],
+        backupCategories: Array.isArray(cu.backupCategories) ? cu.backupCategories : [],
         notes: cu.notes || "",
         createdAt: cu.createdAt || Date.now(),
         lastLoginAt: Date.now()
@@ -342,6 +692,24 @@
           state.internals = admins;
           ensureCurrentAdminSeeded(ctx);
         }
+        let needAdminReload = false;
+        if (!state._pnrEnsured && typeof cloud.ensurePersonnelNumbersAssigned === "function") {
+          state._pnrEnsured = true;
+          const pnrRes = await cloud.ensurePersonnelNumbersAssigned().catch(() => null);
+          if (pnrRes && pnrRes.changed) needAdminReload = true;
+        }
+        if (!state._adminBackupsEnsured && typeof cloud.ensureCategoryAdminBackups === "function") {
+          state._adminBackupsEnsured = true;
+          const backupRes = await cloud.ensureCategoryAdminBackups().catch(() => null);
+          if (backupRes && backupRes.changed) needAdminReload = true;
+        }
+        if (needAdminReload && typeof cloud.getAllWebToolAdmins === "function") {
+          const syncedAdmins = await cloud.getAllWebToolAdmins().catch(() => null);
+          if (Array.isArray(syncedAdmins) && syncedAdmins.length > 0) {
+            state.internals = syncedAdmins;
+            ensureCurrentAdminSeeded(ctx);
+          }
+        }
         if (!state._catPhotoSynced && typeof cloud.syncCategoryPhotosFromStaff === "function") {
           state._catPhotoSynced = true;
           cloud.syncCategoryPhotosFromStaff().catch(() => {});
@@ -354,8 +722,10 @@
       } catch (err) {
         if (!silent) showToast("Cloud-Abruf fehlgeschlagen: " + (err.message || err), true);
       }
-    } else if (!silent) {
-      showToast("Offline-Modus: Lokaler Cache wird angezeigt.");
+    } else {
+      applyLocalMissingPersonnelNumbers(state.internals);
+      applyLocalCategoryAdminBackups(state.internals);
+      if (!silent) showToast("Offline-Modus: Lokaler Cache wird angezeigt.");
     }
     state.loading = false;
     rerenderCurrent();
@@ -363,6 +733,7 @@
 
   function rerenderCurrent() {
     if (!state.activeContainer || !state.activeContainer.isConnected) return;
+    if (state.activeView === "ticket") return;
     if (state.activeView === "warnungen") {
       renderWarnings(state.activeContainer, state.activeCtx);
     } else if (state.activeView === "kunden") {
@@ -731,9 +1102,11 @@
           </div>
         </div>
 
-        <div class="um-table-wrap">
+        <div id="umCustTopScroll" class="um-top-scroll" style="display:none;overflow-x:auto;overflow-y:hidden;margin-bottom:6px;"><div style="height:1px;"></div></div>
+
+        <div class="um-table-wrap" id="umCustTableWrap">
           ${filtered.length ? `
-            <table class="um-table" id="umCustomerTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umCustomerTable th,#umCustomerTable td{border-right:1px solid #d1d5db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umCustomerTable td .um-user-sub,#umCustomerTable td .um-cell-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umCustomerTable th:last-child,#umCustomerTable td:last-child{border-right:none;}#umCustomerTable thead th{border-bottom:2px solid #9ca3af;}</style>
+            <table class="um-table um-table-grid" id="umCustomerTable" style="table-layout:fixed;width:100%;border-collapse:collapse;">${TABLE_GRID_CSS}
               <colgroup>
                 <col data-um-col="fotos" style="width:120px;">
                 <col data-um-col="name" style="width:280px;">
@@ -762,7 +1135,7 @@
                   const isConf = !!(c.accountStatusConflict || st === "unmigrated");
                   return `
                     <tr class="${c.isBlocked ? "is-blocked-row" : ""}${isConf ? " is-conflict-row" : ""}">
-                      <td>${dualPhotoHtml(c)}</td>
+                      <td><span data-um-cedit="${esc(id)}" title="Nutzerverwaltung öffnen" style="cursor:pointer;display:inline-block;">${dualPhotoHtml(c)}</span></td>
                       <td>
                         <div class="um-user-name">${esc(getFullName(c))}</div>
                         <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || c.view_username)}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
@@ -807,41 +1180,16 @@
       </div>
     `;
 
-    // Spaltenbreiten: ziehen + merken
-    (() => {
-      const table = document.getElementById("umCustomerTable");
-      if (!table) return;
-      try {
-        const saved = JSON.parse(localStorage.getItem("fk_um_col_widths") || "{}");
-        table.querySelectorAll("col[data-um-col]").forEach(col => {
-          const w = saved[col.getAttribute("data-um-col")];
-          if (w) col.style.width = w + "px";
-        });
-      } catch (_) {}
-      table.querySelectorAll("[data-um-resize]").forEach(handle => {
-        handle.addEventListener("mousedown", ev => {
-          ev.preventDefault();
-          const key = handle.getAttribute("data-um-resize");
-          const col = table.querySelector(`col[data-um-col="${key}"]`);
-          if (!col) return;
-          const startX = ev.clientX;
-          const startW = col.getBoundingClientRect().width;
-          const MIN_W = { fotos: 112, name: 170, status: 130, studio: 140, kontakt: 160, seit: 95, verwalten: 190 };
-          const move = e2 => { col.style.width = Math.max(MIN_W[key] || 90, startW + (e2.clientX - startX)) + "px"; };
-          const up = () => {
-            document.removeEventListener("mousemove", move);
-            document.removeEventListener("mouseup", up);
-            try {
-              const saved = JSON.parse(localStorage.getItem("fk_um_col_widths") || "{}");
-              saved[key] = Math.round(col.getBoundingClientRect().width);
-              localStorage.setItem("fk_um_col_widths", JSON.stringify(saved));
-            } catch (_) {}
-          };
-          document.addEventListener("mousemove", move);
-          document.addEventListener("mouseup", up);
-        });
-      });
-    })();
+    // Spaltenbreiten: ziehen + merken & synchronisierte obere/untere Scrollleiste
+    bindTableResizeAndDualScroll({
+      tableId: "umCustomerTable",
+      wrapId: "umCustTableWrap",
+      topScrollId: "umCustTopScroll",
+      colAttr: "data-um-col",
+      resizeAttr: "data-um-resize",
+      storageKey: "fk_um_col_widths",
+      minWidths: { fotos: 112, name: 170, status: 130, studio: 140, kontakt: 160, seit: 95, verwalten: 190 }
+    });
     document.getElementById("umCustRefreshBtn")?.addEventListener("click", async () => {
       await refreshFromCloud(ctx, false);
       await runAccountStatusMigration(ctx, true);
@@ -959,6 +1307,8 @@
         }
       });
     });
+
+    resolveAvatarImages(container);
   }
 
   // =========================================================================
@@ -979,7 +1329,7 @@
       if (state.intFilter.startsWith("cat:") && !(Array.isArray(a.categories) && a.categories.includes(state.intFilter.slice(4)))) return false;
       if (q) {
         const hay = [
-          a.view_username, a.save_username, a.firstName, a.lastName,
+          a.view_username, a.loginId, a.save_username, a.firstName, a.lastName, a.personnelNumber,
           a.email, a.phone, a.staffTitle, a.studio, a.uid
         ].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1018,6 +1368,9 @@
           ${STAFF_CATEGORIES.map(cat => `<button type="button" class="bs-chip-btn" data-um-new-cat="${cat.key}">+ ${esc(cat.label)}</button>`).join("")}
           <button type="button" class="bs-chip-btn" data-um-new-cat="admin">+ Admin</button>
         </div>
+        <div style="margin:0 0 12px;padding:10px 14px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;border-radius:10px;font-size:12.5px;line-height:1.45;">
+          <strong>ℹ Kategorie-Wechsel &amp; Admin-Backup:</strong> Um einem bestehenden Mitarbeiter eine neue Hauptkategorie zuzuweisen, zuerst <strong>„Keine“</strong> wählen → <strong>„Änderungen speichern“</strong> → Konto erneut öffnen → neue Kategorie auswählen. Solange in einer Kategorie (z. B. Kundenservice, Trainer, Studioleitung) kein aktiver Mitarbeiter eingetragen ist, wird automatisch der <strong>Admin als Backup</strong> hinterlegt, um Synchronisierungsfehler in der App zu vermeiden.
+        </div>
         <div class="um-toolbar">
           <div class="um-filter-pills" role="tablist" aria-label="Intern-Filter">
             <button type="button" class="um-filter-pill${state.intFilter === "all" ? " active" : ""}" data-um-ifilter="all">Alle Intern (${s.internalsTotal})</button>
@@ -1026,15 +1379,18 @@
             <button type="button" class="um-filter-pill${state.intFilter === "verified" ? " active" : ""}" data-um-ifilter="verified">Verifiziert (${s.verified})</button>
             <button type="button" class="um-filter-pill${state.intFilter === "blocked" ? " active" : ""}" data-um-ifilter="blocked">Gesperrt (${s.intBlocked})</button>
             ${STAFF_CATEGORIES.map(cat => `<button type="button" class="um-filter-pill${state.intFilter === "cat:" + cat.key ? " active" : ""}" data-um-ifilter="cat:${cat.key}">${esc(cat.label)} (${state.internals.filter(x => Array.isArray(x.categories) && x.categories.includes(cat.key)).length})</button>`).join("")}
+            <button type="button" class="um-filter-pill${state.intFilter === "cat:keine" ? " active" : ""}" data-um-ifilter="cat:keine">Keine (${state.internals.filter(x => Array.isArray(x.categories) && x.categories.includes("keine")).length})</button>
           </div>
           <div class="um-search-group">
-            <input type="search" id="umIntSearchInput" class="um-search-input" placeholder="Suchen: Name, @User, Position, E-Mail, Studio…" value="${esc(state.intSearch)}">
+            <input type="search" id="umIntSearchInput" class="um-search-input" placeholder="Suchen: Name, PNr., @User, Position, E-Mail, Studio…" value="${esc(state.intSearch)}">
           </div>
         </div>
 
-        <div class="um-table-wrap">
+        <div id="umIntTopScroll" class="um-top-scroll" style="display:none;overflow-x:auto;overflow-y:hidden;margin-bottom:6px;"><div style="height:1px;"></div></div>
+
+        <div class="um-table-wrap" id="umIntTableWrap">
           ${filtered.length ? `
-            <table class="um-table" id="umInternalTable" style="table-layout:fixed;width:100%;border-collapse:collapse;"><style>#umInternalTable th,#umInternalTable td{border-right:1px solid #d1d5db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}#umInternalTable th:last-child,#umInternalTable td:last-child{border-right:none;}#umInternalTable thead th{border-bottom:2px solid #9ca3af;}</style>
+            <table class="um-table um-table-grid" id="umInternalTable" style="table-layout:fixed;width:100%;border-collapse:collapse;">${TABLE_GRID_CSS}
               <colgroup>
                 <col data-um-icol="name" style="width:300px;">
                 <col data-um-icol="rolle" style="width:160px;">
@@ -1065,10 +1421,10 @@
                     <tr class="${a.isBlocked ? "is-blocked-row" : ""}">
                       <td>
                         <div class="um-user-cell">
-                          <span class="um-avatar is-int">${esc(getInitials(a))}</span>
+                          <span data-um-iedit="${esc(id)}" title="Nutzerverwaltung öffnen" style="cursor:pointer;display:inline-flex;align-items:center;">${a.profilePicUrl && a.profilePicUrl !== "default" ? avatarHtml(a, 40) : `<span class="um-avatar is-int">${esc(getInitials(a))}</span>`}</span>
                           <div>
-                            <div class="um-user-name">${esc(getFullName(a))}${isSelf ? ` <span class="um-self-pill">Du</span>` : ""}</div>
-                            <div class="um-user-sub">${esc(a.profileName || a.view_username)} · Login-ID: <code>${esc(a.save_username || a.view_username)}</code> · ${esc(a.staffTitle || (isAdm ? "Administrator" : "Mitarbeiter"))}</div>
+                            <div class="um-user-name">${esc(getFullName(a))}${a.personnelNumber ? ` <span style="display:inline-block;background:#f3f4f6;color:#111827;border:1px solid #d1d5db;border-radius:99px;padding:0 7px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle;">PNr. ${esc(a.personnelNumber)}</span>` : ""}${isSelf ? ` <span class="um-self-pill">Du</span>` : ""}</div>
+                            <div class="um-user-sub">${esc(a.profileName || a.view_username)} · Login-ID: <code>${esc(a.loginId || a.save_username || "—")}</code> · ${esc(a.staffTitle || (isAdm ? "Administrator" : "Mitarbeiter"))}</div>
                           </div>
                         </div>
                       </td>
@@ -1076,6 +1432,7 @@
                         <div class="um-badge-stack">
                           <span class="um-status-pill ${isAdm ? "is-admin" : "is-staff"}">${isAdm ? "Admin" : "Mitarbeiter"}</span>
                           <span class="um-status-pill ${a.verified ? "is-member" : "is-guest"}">${a.verified ? "Verifiziert ✓" : "Prüfung offen"}</span>
+                          ${Array.isArray(a.backupCategories) && a.backupCategories.length ? `<span class="um-status-pill" style="background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;" title="Automatisch als Backup aktiv für: ${esc(a.backupCategories.map(k => getCategoryDisplayLabel(k) || k).join(", "))}">🛡 Backup (${a.backupCategories.length})</span>` : ""}
                           ${a.isBlocked ? `<span class="um-status-pill is-blocked">Gesperrt</span>` : ""}
                         </div>
                       </td>
@@ -1119,40 +1476,15 @@
     `;
 
     document.getElementById("umIntRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
-    (() => {
-      const table = document.getElementById("umInternalTable");
-      if (!table) return;
-      try {
-        const saved = JSON.parse(localStorage.getItem("fk_um_icol_widths") || "{}");
-        table.querySelectorAll("col[data-um-icol]").forEach(col => {
-          const w = saved[col.getAttribute("data-um-icol")];
-          if (w) col.style.width = w + "px";
-        });
-      } catch (_) {}
-      const MIN_W = { name: 200, rolle: 130, rechte: 170, kontakt: 160, login: 110, verwalten: 190 };
-      table.querySelectorAll("[data-um-iresize]").forEach(handle => {
-        handle.addEventListener("mousedown", ev => {
-          ev.preventDefault();
-          const key = handle.getAttribute("data-um-iresize");
-          const col = table.querySelector(`col[data-um-icol="${key}"]`);
-          if (!col) return;
-          const startX = ev.clientX;
-          const startW = col.getBoundingClientRect().width;
-          const move = e2 => { col.style.width = Math.max(MIN_W[key] || 90, startW + (e2.clientX - startX)) + "px"; };
-          const up = () => {
-            document.removeEventListener("mousemove", move);
-            document.removeEventListener("mouseup", up);
-            try {
-              const saved = JSON.parse(localStorage.getItem("fk_um_icol_widths") || "{}");
-              saved[key] = Math.round(col.getBoundingClientRect().width);
-              localStorage.setItem("fk_um_icol_widths", JSON.stringify(saved));
-            } catch (_) {}
-          };
-          document.addEventListener("mousemove", move);
-          document.addEventListener("mouseup", up);
-        });
-      });
-    })();
+    bindTableResizeAndDualScroll({
+      tableId: "umInternalTable",
+      wrapId: "umIntTableWrap",
+      topScrollId: "umIntTopScroll",
+      colAttr: "data-um-icol",
+      resizeAttr: "data-um-iresize",
+      storageKey: "fk_um_icol_widths",
+      minWidths: { name: 200, rolle: 130, rechte: 170, kontakt: 160, login: 110, verwalten: 190 }
+    });
     const showSectionPopup = (sectionId, title) => {
       const section = document.getElementById(sectionId);
       if (!section) return;
@@ -1182,10 +1514,17 @@
     document.getElementById("umCentralBtn")?.addEventListener("click", () => showSectionPopup("umCentralSection", "Zentrale Steckbriefe bearbeiten"));
     container.querySelectorAll("[data-um-central]").forEach(btn => {
       btn.addEventListener("click", async () => {
-        // Ausgewaehlte Kategorie rot umrahmen, andere nicht
-        container.querySelectorAll("[data-um-central]").forEach(b => {
-          b.style.outline = b === btn ? "2px solid #dc2626" : "";
-          b.style.outlineOffset = b === btn ? "2px" : "";
+        const centralRoot = document.getElementById("umCentralSection") || container;
+        // Ausgewählten Reiter farblich deutlich rot einrahmen
+        centralRoot.querySelectorAll("[data-um-central]").forEach(b => {
+          const active = b === btn;
+          b.classList.toggle("is-central-active", active);
+          b.style.border = active ? "2px solid #dc2626" : "";
+          b.style.outline = active ? "2px solid #dc2626" : "";
+          b.style.outlineOffset = active ? "2px" : "";
+          b.style.background = active ? "#fee2e2" : "";
+          b.style.color = active ? "#991b1b" : "";
+          b.style.fontWeight = active ? "700" : "";
         });
         // Nicht gespeicherte Eingaben werden verworfen + Warnung
         const prevName = document.getElementById("umCentralName");
@@ -1200,7 +1539,7 @@
         const cat = STAFF_CATEGORIES.find(c => c.key === key) || (key === "admin" ? { key: "admin", label: "Admin" } : null);
         // Kategorie ohne Nutzer: erst anlegen
         const hasUser = key === "admin"
-          ? state.internals.some(x => x.role !== "staff")
+          ? state.internals.some(x => x.role !== "staff" || (Array.isArray(x.categories) && x.categories.includes("admin")))
           : state.internals.some(x => Array.isArray(x.categories) && x.categories.includes(key));
         if (!hasUser) {
           const box0 = document.getElementById("umCentralEditor");
@@ -1209,9 +1548,30 @@
         }
         const box = document.getElementById("umCentralEditor");
         if (!box || !cat) return;
-        const prof = (global.FKCloud && global.FKCloud.getCentralProfile) ? await global.FKCloud.getCentralProfile(key) : null;
+        const [prof, cloudStudios] = await Promise.all([
+          (global.FKCloud && global.FKCloud.getCentralProfile) ? global.FKCloud.getCentralProfile(key) : Promise.resolve(null),
+          (global.FKCloud && global.FKCloud.getAllStudiosAdmin) ? global.FKCloud.getAllStudiosAdmin().catch(() => []) : Promise.resolve([])
+        ]);
+        const studioSet = new Set();
+        const addStudio = s => {
+          const clean = String(s || "").trim();
+          if (!clean || clean.toLowerCase() === "alle studios") return;
+          studioSet.add(clean);
+        };
+        getKnownStudios(ctx).forEach(addStudio);
+        (Array.isArray(cloudStudios) ? cloudStudios : []).forEach(st => addStudio(st && st.name));
+        (Array.isArray(prof && prof.studios) ? prof.studios : []).forEach(addStudio);
+        if (prof && prof.favoriteStudio) addStudio(prof.favoriteStudio);
+        const allStudioNames = Array.from(studioSet).sort((x, y) => x.localeCompare(y, "de"));
+        const savedStudios = (Array.isArray(prof && prof.studios) ? prof.studios : [])
+          .map(s => String(s || "").trim())
+          .filter(Boolean);
+        const allSelectedInit = !!(prof && prof.allStudios) ||
+          (allStudioNames.length > 0 && allStudioNames.every(st => savedStudios.includes(st)));
+        const selectedStudioSet = new Set(allSelectedInit ? allStudioNames : savedStudios);
+
         box.innerHTML = `
-          <div style="max-width:420px;margin:0 auto;border:1px solid #d1d5db;border-radius:16px;padding:20px;text-align:center;">
+          <div style="max-width:480px;margin:0 auto;border:1px solid #d1d5db;border-radius:16px;padding:20px;text-align:center;">
             <span style="text-align:center;display:inline-block;">
               <span id="umCentralAvatarSlot">${avatarHtml({ view_username: cat.label, profilePicUrl: (prof && prof.profilePicUrl) || "default", photoUpdatedAt: (prof && (prof.photoUpdatedAt || prof.updatedAt)) || 0 }, 110)}</span>
               <div style="font-size:9px;font-weight:700;background:#2563eb;color:#fff;border-radius:3px;padding:1px 4px;margin-top:2px;">COMMUNITY</div>
@@ -1225,7 +1585,24 @@
               <input type="text" id="umCentralInsta" value="${esc(((prof && prof.instagram) || "").replace(/^@/, ""))}" placeholder="Instagram" style="width:100%;">
               <input type="text" id="umCentralTiktok" value="${esc(((prof && prof.tiktok) || "").replace(/^@/, ""))}" placeholder="TikTok" style="width:100%;margin-top:8px;">
               <input type="text" id="umCentralX" value="${esc(((prof && prof.xPlatform) || "").replace(/^@/, ""))}" placeholder="X" style="width:100%;margin-top:8px;">
-              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <div style="margin-top:12px;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                  <strong>Studios (Steckbrief)</strong>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;font-size:12px;padding:3px 9px;border-radius:999px;background:#fef2f2;border:1px solid #dc2626;color:#991b1b;">
+                    <input type="checkbox" id="umCentralAllStudios" ${allSelectedInit ? "checked" : ""}> Alle Studios (alphabetisch)
+                  </label>
+                </div>
+                <div id="umCentralStudiosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;">
+                  ${allStudioNames.map(st => `
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                      <input type="checkbox" data-um-central-studio="${esc(st)}" ${selectedStudioSet.has(st) ? "checked" : ""}>
+                      <span>${esc(st)}</span>
+                    </label>
+                  `).join("")}
+                </div>
+                <div id="umCentralStudioPreview" style="margin-top:8px;font-size:11px;opacity:.8;"></div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
                 <button type="button" class="bs-chip-btn" id="umCentralPhotoBtn">Community-Foto hochladen</button>
                 <input type="file" id="umCentralPhotoFile" accept="image/*" style="display:none;">
                 <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umCentralSaveBtn">Profil speichern</button>
@@ -1234,11 +1611,45 @@
             </div>
           </div>`;
         resolveAvatarImages(box);
-        ["umCentralName", "umCentralBio", "umCentralInsta", "umCentralTiktok", "umCentralX"].forEach(id => {
-          document.getElementById(id)?.addEventListener("input", () => {
-            const n = document.getElementById("umCentralName");
-            if (n) n.dataset.dirty = "1";
+        const allStudiosCb = document.getElementById("umCentralAllStudios");
+        const studioCbs = Array.from(box.querySelectorAll("[data-um-central-studio]"));
+        const previewEl = document.getElementById("umCentralStudioPreview");
+        const getSortedCheckedStudios = () => studioCbs
+          .filter(cb => cb.checked)
+          .map(cb => cb.getAttribute("data-um-central-studio"))
+          .filter(Boolean)
+          .sort((x, y) => x.localeCompare(y, "de"));
+        const refreshCentralStudiosPreview = () => {
+          const list = (allStudiosCb && allStudiosCb.checked)
+            ? allStudioNames.slice()
+            : getSortedCheckedStudios();
+          if (previewEl) {
+            previewEl.textContent = list.length
+              ? `Steckbrief-Reihenfolge (A–Z): ${list.join(" · ")}`
+              : "Keine Studios für diesen Steckbrief ausgewählt.";
+          }
+        };
+        refreshCentralStudiosPreview();
+        const markCentralDirty = () => {
+          const n = document.getElementById("umCentralName");
+          if (n) n.dataset.dirty = "1";
+        };
+        allStudiosCb?.addEventListener("change", () => {
+          studioCbs.forEach(cb => { cb.checked = !!allStudiosCb.checked; });
+          refreshCentralStudiosPreview();
+          markCentralDirty();
+        });
+        studioCbs.forEach(cb => {
+          cb.addEventListener("change", () => {
+            if (allStudiosCb) {
+              allStudiosCb.checked = studioCbs.length > 0 && studioCbs.every(item => item.checked);
+            }
+            refreshCentralStudiosPreview();
+            markCentralDirty();
           });
+        });
+        ["umCentralName", "umCentralBio", "umCentralInsta", "umCentralTiktok", "umCentralX"].forEach(id => {
+          document.getElementById(id)?.addEventListener("input", markCentralDirty);
         });
         const fileInp = document.getElementById("umCentralPhotoFile");
         document.getElementById("umCentralPhotoBtn")?.addEventListener("click", () => fileInp && fileInp.click());
@@ -1269,18 +1680,35 @@
                 item.photoUpdatedAt = now;
               }
             });
+            const cu = ctx && ctx.currentUser;
+            if (cu) {
+              const cuCats = Array.isArray(cu.categories) ? cu.categories.map(c => String(c || "").trim().toLowerCase()) : [];
+              if (cuCats.includes(key) || (cu.isAdmin && key === "admin")) {
+                cu.profilePicUrl = url;
+                cu.photoUpdatedAt = now;
+                if (typeof global.updateCurrentUserProfileVisuals === "function") {
+                  global.updateCurrentUserProfileVisuals(cu);
+                }
+              }
+            }
           }
         });
         document.getElementById("umCentralSaveBtn")?.addEventListener("click", async () => {
           if (!global.FKCloud) return;
           const name = document.getElementById("umCentralName").value.trim() || cat.label;
+          const isAll = !!(allStudiosCb && allStudiosCb.checked);
+          const chosenStudios = (isAll ? allStudioNames.slice() : getSortedCheckedStudios())
+            .sort((x, y) => x.localeCompare(y, "de"));
           await global.FKCloud.saveCentralProfile(key, {
             uid: key, view_username: name, profileName: name,
             save_username: key, firstName: name, lastName: "",
             bio: document.getElementById("umCentralBio").value.trim(),
             instagram: document.getElementById("umCentralInsta").value.trim().replace(/^@/, ""),
             tiktok: document.getElementById("umCentralTiktok").value.trim().replace(/^@/, ""),
-            xPlatform: document.getElementById("umCentralX").value.trim().replace(/^@/, "")
+            xPlatform: document.getElementById("umCentralX").value.trim().replace(/^@/, ""),
+            studios: chosenStudios,
+            allStudios: isAll,
+            favoriteStudio: chosenStudios[0] || ""
           });
           const msg = document.getElementById("umCentralMsg");
           if (msg) msg.textContent = "✓ Gespeichert";
@@ -1289,6 +1717,7 @@
         });
       });
     });
+    resolveAvatarImages(container);
     container.querySelectorAll("[data-um-new-cat]").forEach(btn => {
       btn.addEventListener("click", () => openInternalModal(null, ctx, btn.getAttribute("data-um-new-cat")));
     });
@@ -1329,8 +1758,14 @@
         try {
           if (isCloudReady() && typeof global.FKCloud.setWebToolAdminBlocked === "function" && found.docId) {
             await global.FKCloud.setWebToolAdminBlocked(found.docId, nextBlocked);
+            if (typeof global.FKCloud.getAllWebToolAdmins === "function") {
+              const synced = await global.FKCloud.getAllWebToolAdmins().catch(() => null);
+              if (Array.isArray(synced) && synced.length) state.internals = synced;
+            }
+          } else {
+            found.isBlocked = nextBlocked;
+            applyLocalCategoryAdminBackups(state.internals);
           }
-          found.isBlocked = nextBlocked;
           saveLocalCache();
           drawInternal(container, ctx);
           showToast(nextBlocked ? `🔒 Zugang „${found.view_username}“ gesperrt.` : `🔓 Zugang „${found.view_username}“ entsperrt.`);
@@ -1350,8 +1785,17 @@
         try {
           if (isCloudReady() && typeof global.FKCloud.deleteWebToolAdmin === "function" && found.docId) {
             await global.FKCloud.deleteWebToolAdmin(found.docId);
+            if (typeof global.FKCloud.getAllWebToolAdmins === "function") {
+              const synced = await global.FKCloud.getAllWebToolAdmins().catch(() => null);
+              if (Array.isArray(synced) && synced.length) state.internals = synced;
+              else state.internals = state.internals.filter(x => (x.docId || x.uid) !== id);
+            } else {
+              state.internals = state.internals.filter(x => (x.docId || x.uid) !== id);
+            }
+          } else {
+            state.internals = state.internals.filter(x => (x.docId || x.uid) !== id);
+            applyLocalCategoryAdminBackups(state.internals);
           }
-          state.internals = state.internals.filter(x => (x.docId || x.uid) !== id);
           saveLocalCache();
           drawInternal(container, ctx);
           showToast(`✓ Internes Konto „${found.view_username}“ gelöscht.`);
@@ -1537,6 +1981,7 @@
             <div class="wb-field"><label>Vorname</label><input type="text" id="umCustFirst" value="${esc(c.firstName || "")}"></div>
             <div class="wb-field"><label>Nachname</label><input type="text" id="umCustLast" value="${esc(c.lastName || "")}"></div>
           </div>
+          <small id="umCustNameHint" style="display:block;opacity:.7;margin:-4px 0 8px;">Nur Buchstaben des lateinischen Alphabets (keine Zahlen, Leer- oder Sonderzeichen).</small>
           <div class="um-grid-3">
             <div class="wb-field"><label>E-Mail</label><input type="email" id="umCustEmail" value="${esc(c.email || "")}"></div>
             <div class="wb-field"><label>Mobiltelefon</label><input type="text" id="umCustMobile" value="${esc(c.phoneMobile || "")}"></div>
@@ -1601,6 +2046,32 @@
             <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="umCustSaveBtn">☁ ${isEdit ? "Änderungen speichern" : "Kunden anlegen"}</button>
           </div>
         </form>
+        ${isEdit ? `
+        <div class="um-direct-notif-box" style="margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid #d1d5db;background:#f9fafb;">
+          <div class="um-form-section" style="margin-top:0;">🔔 Direkte Cloud-Mitteilung senden</div>
+          <div style="font-size:12px;margin-bottom:8px;opacity:.85;">
+            Empfänger: <strong>${esc(getFullName(c))}</strong> (@${esc(c.save_username || c.view_username || "—")} · UID: <code>${esc(c.uid || "—")}</code>)
+          </div>
+          ${curStatus === "guest" ? `
+            <div style="font-size:12px;color:#b45309;">Gäste besitzen kein Cloud-Postfach und können keine gezielten Cloud-Mitteilungen empfangen.</div>
+          ` : `
+            <div class="um-grid-2">
+              <div class="wb-field"><label>Mitteilungstitel</label><input type="text" id="umDirectNotifTitle" placeholder="z. B. Wichtige Info vom Studio"></div>
+              <div class="wb-field"><label>Typ</label>
+                <select id="umDirectNotifType">
+                  <option value="message_admin">Admin-Mitteilung</option>
+                  <option value="INFO">Studio-Info</option>
+                  <option value="training_reminder">Trainings-Hinweis</option>
+                </select>
+              </div>
+            </div>
+            <div class="wb-field"><label>Nachricht an ${esc(getFullName(c))}</label><textarea id="umDirectNotifMsg" rows="2" placeholder="Persönliche Nachricht ausschließlich für diesen Nutzer…"></textarea></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;">
+              <small id="umDirectNotifStatus" style="opacity:.8;"></small>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="umDirectNotifSendBtn">☁ An diesen Nutzer senden</button>
+            </div>
+          `}
+        </div>` : ""}
         </div>
         ${isEdit ? `
         <div data-um-panel="community" style="display:none;padding:6px 2px;">
@@ -1712,6 +2183,8 @@
       openCustomerModal(fresh, ctx, "forward");
     });
     bindModalEyeButtons(backdrop);
+    bindLatinNameInput("umCustFirst", "umCustNameHint");
+    bindLatinNameInput("umCustLast", "umCustNameHint");
 
     backdrop.querySelectorAll("[data-um-tab]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1773,6 +2246,50 @@
       });
     }
 
+    document.getElementById("umDirectNotifSendBtn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("umDirectNotifSendBtn");
+      const statusEl = document.getElementById("umDirectNotifStatus");
+      const title = (document.getElementById("umDirectNotifTitle")?.value || "").trim() || "Mitteilung vom Studio";
+      const message = (document.getElementById("umDirectNotifMsg")?.value || "").trim();
+      const type = document.getElementById("umDirectNotifType")?.value || "message_admin";
+      if (!message) {
+        if (statusEl) statusEl.textContent = "Bitte eine Nachricht eingeben.";
+        return;
+      }
+      if (!global.FKCloud || typeof global.FKCloud.sendUserNotification !== "function") {
+        if (statusEl) statusEl.textContent = "Cloud-Funktion nicht verfügbar.";
+        return;
+      }
+      const adminUser = (ctx && ctx.currentUser) || {};
+      const senderName = [adminUser.firstName, adminUser.lastName].filter(Boolean).join(" ").trim()
+        || adminUser.view_username || "FitnessKind Team";
+      if (btn) { btn.disabled = true; btn.textContent = "Sendet…"; }
+      try {
+        const res = await global.FKCloud.sendUserNotification(c, {
+          type,
+          senderUid: String(adminUser.uid || "webtool_admin"),
+          senderName,
+          title,
+          message,
+          source: "webtool"
+        });
+        if (res && res.ok) {
+          const msgInp = document.getElementById("umDirectNotifMsg");
+          const tiInp = document.getElementById("umDirectNotifTitle");
+          if (msgInp) msgInp.value = "";
+          if (tiInp) tiInp.value = "";
+          if (statusEl) statusEl.textContent = `✓ Zugestellt an @${res.recipientUsername || c.save_username || c.uid}`;
+          showToast(`✓ Cloud-Mitteilung gezielt an ${getFullName(c)} gesendet.`);
+        } else {
+          if (statusEl) statusEl.textContent = "Empfänger konnte nicht eindeutig aufgelöst werden.";
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = "Fehler: " + (err && err.message ? err.message : err);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "☁ An diesen Nutzer senden"; }
+      }
+    });
+
     // Tarif-Auswahl übernimmt Standardpreis automatisch
     document.getElementById("umCustTier")?.addEventListener("change", e => {
       const m = contracts.find(ct => ct.name === e.target.value);
@@ -1827,6 +2344,10 @@
       };
 
       if (!payload.loginId) { showErr("Bitte einen Nutzernamen (Login-ID) eingeben."); return; }
+      if ((payload.firstName && !isLatinNameOnly(payload.firstName)) || (payload.lastName && !isLatinNameOnly(payload.lastName))) {
+        showErr("Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten (keine Zahlen, Leer- oder Sonderzeichen).");
+        return;
+      }
       const custPw = isEdit ? payload.newPassword : payload.password;
       const custPw2 = document.getElementById("umCustPassword2")?.value || "";
       if (!isEdit || custPw) {
@@ -1954,20 +2475,66 @@
   function openInternalModal(existing, ctx, presetCategory) {
     document.getElementById("umModalBackdrop")?.remove();
     const isEdit = !!existing;
-    const a = existing || {};
+    const a = existing ? Object.assign({}, existing) : {};
     const curRole = isEdit ? (a.role === "staff" ? "staff" : "studio_admin") : (presetCategory === "admin" ? "studio_admin" : "staff");
-    if (!isEdit && presetCategory && presetCategory !== "admin") {
-      const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
-      const pr = STAFF_PRESETS.find(x => x.label === labelByKey[presetCategory]);
-      a.categories = [presetCategory];
-      if (pr) { a.permissions = Object.assign({}, pr.perms); a.staffTitle = pr.label; }
+    if (!isEdit && presetCategory) {
+      if (presetCategory === "admin") {
+        a.categories = ["admin"];
+        a.staffTitle = "Administrator";
+      } else {
+        const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
+        const pr = STAFF_PRESETS.find(x => x.label === labelByKey[presetCategory]);
+        a.categories = [presetCategory];
+        if (pr) { a.permissions = Object.assign({}, pr.perms); a.staffTitle = pr.label; }
+      }
     }
+    const isViewerStaff = !!(ctx && ctx.currentUser && ctx.currentUser.role === "staff");
+    const validCatKeys = new Set(INTERNAL_CATEGORIES_MODAL.map(c => c.key));
+    let categoryOrder = Array.isArray(a.categories)
+      ? a.categories.map(c => String(c || "").trim().toLowerCase()).filter(c => validCatKeys.has(c))
+      : [];
+    if (categoryOrder.some(c => c !== "keine")) {
+      categoryOrder = categoryOrder.filter(c => c !== "keine");
+    }
+    const isInitialKeine = isEdit && categoryOrder.length > 0 && categoryOrder.every(c => c === "keine");
+    const initialRealCats = isEdit ? categoryOrder.filter(c => c !== "keine") : [];
+    const hadRealCatsBefore = initialRealCats.length > 0;
+    const initialPrimaryRealCat = hadRealCatsBefore ? initialRealCats[0] : "";
+    const initialProfileName = isEdit ? String(a.profileName || a.view_username || "").trim() : "";
+    const currentBackupSet = new Set(
+      isEdit && Array.isArray(a.backupCategories)
+        ? a.backupCategories.map(c => String(c || "").trim().toLowerCase())
+        : []
+    );
+    const excludeId = isEdit ? (a.docId || a.uid || "") : "";
+    let initialLoginId = "";
+    if (isEdit && !isInitialKeine) {
+      if (a.loginId) {
+        initialLoginId = String(a.loginId).trim();
+      } else {
+        const rawSu = String(a.save_username || "").trim();
+        const legacyFirst = slugifyLoginPart(a.firstName || "");
+        const legacyCat = slugifyLoginPart(initialPrimaryRealCat);
+        const legacyLast = slugifyLoginPart(a.lastName || "");
+        if (rawSu && legacyFirst && legacyCat && rawSu.toLowerCase() === `${legacyFirst}.${legacyCat}`) {
+          initialLoginId = `${capitalizeFirst(legacyFirst)}.${capitalizeFirst(legacyCat)}`;
+        } else if (rawSu && legacyFirst && legacyLast && legacyCat && rawSu.toLowerCase() === `${legacyFirst}.${legacyLast}.${legacyCat}`) {
+          initialLoginId = `${capitalizeFirst(legacyFirst)}.${capitalizeFirst(legacyLast)}.${capitalizeFirst(legacyCat)}`;
+        } else {
+          initialLoginId = rawSu || String(a.view_username || "").trim();
+        }
+      }
+    }
+    const existingPnr = isEdit ? String(a.personnelNumber || "").trim() : "";
+    let previewNextPnr = existingPnr || computeNextLocalPersonnelNumber(state.internals, excludeId);
+    let categoriesTouchedOnEdit = false;
+
     const studios = ["Alle Studios"].concat(getKnownStudios(ctx));
     const curStudio = a.studio || "Alle Studios";
     const defaultPerms = curRole === "studio_admin"
-      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, finanzen: true }
-      : (isEdit ? { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, finanzen: false }
-                : { webapp: false, inhalte: false, webseite: false, kunden: false, intern: false, finanzen: false });
+      ? { webapp: true, inhalte: true, webseite: true, kunden: true, intern: true, chat: true, finanzen: true }
+      : (isEdit ? { webapp: true, inhalte: true, webseite: false, kunden: true, intern: false, chat: initialRealCats.includes("kundenservice"), finanzen: false }
+                : { webapp: false, inhalte: false, webseite: false, kunden: false, intern: false, chat: false, finanzen: false });
     const perms = Object.assign({}, defaultPerms, a.permissions || {});
 
     const backdrop = document.createElement("div");
@@ -1977,7 +2544,10 @@
       <div class="um-modal-sheet" role="dialog" aria-modal="true" aria-label="${isEdit ? "Internen Nutzer bearbeiten" : "Internen Nutzer anlegen"}">
         <div class="um-modal-head">
           <div>
-            <h3>${isEdit ? `Internes Konto bearbeiten · ${esc(getFullName(a))}` : (presetCategory && presetCategory !== "admin" ? `Neuen internen Nutzer zu ${esc(({ studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" })[presetCategory] || "")} hinzufügen` : presetCategory === "admin" ? "Neuen Admin hinzufügen" : "Neuen internen Nutzer anlegen")}</h3>
+            <h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>${isEdit ? `Internes Konto bearbeiten · ${esc(getFullName(a))}` : (presetCategory && presetCategory !== "admin" ? `Neuen internen Nutzer zu ${esc(({ studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" })[presetCategory] || "")} hinzufügen` : presetCategory === "admin" ? "Neuen Admin hinzufügen" : "Neuen internen Nutzer anlegen")}</span>
+              <span id="umIntHeaderPnrBadge" title="Personalnummer (fortlaufend automatisch vergeben, im Nachhinein nicht änderbar)" style="display:inline-flex;align-items:center;gap:4px;background:#111827;color:#fff;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.04em;">🔒 PNr. ${esc(previewNextPnr)}${existingPnr ? "" : " (auto)"}</span>
+            </h3>
             <small>WebTool-Zugang (Firestore: webtool_admins) · getrennt von Kundenkonten</small>
           </div>
           <button type="button" class="um-modal-close" id="umModalCloseBtn" aria-label="Schließen">✕</button>
@@ -2022,11 +2592,15 @@
 
           <div class="um-form-section">Kategorien (mehrere möglich, nur Admins bearbeiten)</div>
           <div class="um-perms-grid">
-            ${STAFF_CATEGORIES.map(cat => `
+            ${INTERNAL_CATEGORIES_MODAL.map(cat => `
               <label class="um-perm-item">
-                <input type="checkbox" data-um-category="${cat.key}" ${Array.isArray(a.categories) && a.categories.includes(cat.key) ? "checked" : ""} ${ctx && ctx.currentUser && ctx.currentUser.role === "staff" ? "disabled" : ""}>
-                <span><strong>${esc(cat.label)}</strong></span>
+                <input type="checkbox" data-um-category="${cat.key}" ${categoryOrder.includes(cat.key) ? "checked" : ""} ${isViewerStaff ? "disabled" : ""}>
+                <span><strong>${esc(cat.label)}</strong>${currentBackupSet.has(cat.key) ? ` <small class="um-backup-tag" style="color:#1d4ed8;font-weight:700;">(Admin-Backup)</small>` : ""}</span>
               </label>`).join("")}
+          </div>
+          <div id="umIntCatHint" style="margin:8px 0 12px;padding:10px 12px;border:1px solid #f59e0b;border-left:4px solid #d97706;background:#fffbeb;color:#78350f;border-radius:8px;font-size:12.5px;line-height:1.45;">
+            <strong>ℹ Hinweis zum Kategorie-Wechsel:</strong> Die erstgewählte Kategorie bestimmt Profilnamen und Nutzernamen (weitere Kategorien möglich). Soll ein bestehender Mitarbeiter einer neuen Hauptkategorie zugewiesen werden:<br>
+            <strong>1.</strong> Erst <strong>„Keine“</strong> anklicken &rarr; <strong>2.</strong> <strong>„Änderungen speichern“</strong> klicken (setzt Foto zurück &amp; leert Nutzername) &rarr; <strong>3.</strong> Konto <strong>erneut öffnen</strong> und neue Kategorie wählen.
           </div>
           <div class="um-form-section">Bereichs-Berechtigungen im WebTool</div>
           <div class="um-perms-grid" id="umPermsGrid">
@@ -2057,20 +2631,33 @@
                   <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umStaffCamCancelBtn">Abbrechen</button>
                 </div>
               </div>
-              <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto gilt für alle Mitarbeiter der gewählten Kategorie. Bei mehreren Kategorien gewinnt die letzte Änderung." : "Foto wird nach dem Anlegen gespeichert."}</small>
+              <small style="display:block;opacity:.75;margin-top:6px;">${isEdit ? "Foto gilt für alle Mitarbeiter der gewählten Kategorie. Beim Zurücksetzen über „Keine“ wird das Foto auf Standard zurückgesetzt." : "Foto wird nach dem Anlegen gespeichert."}</small>
             </div>
           </div>
           <div class="um-form-section">Zugangsdaten &amp; Kontakt</div>
           <div class="um-grid-2">
             <div>
               <div class="wb-field"><label>Vorname *</label><input type="text" id="umIntFirst" required value="${esc(a.firstName || "")}"></div>
-              <div class="wb-field" style="margin-top:8px;"><label>Personalnummer (optional)</label><input type="text" id="umIntPersonnelNo" value="${esc(a.personnelNumber || "")}"></div>
+              <div class="wb-field" style="margin-top:8px;">
+                <label>🔒 Personalnummer (automatisch · unveränderbar)</label>
+                <input type="text" id="umIntPersonnelNo" readonly tabindex="-1" value="${esc(previewNextPnr)}" style="opacity:.82;cursor:not-allowed;font-weight:700;letter-spacing:.04em;">
+                <small style="display:block;opacity:.7;margin-top:3px;">${existingPnr ? "Fest vergeben – im Nachhinein nicht änderbar." : "Wird fortlaufend automatisch vergeben (0001, 0002, …)."}</small>
+              </div>
             </div>
             <div class="wb-field"><label>Nachname *</label><input type="text" id="umIntLast" required value="${esc(a.lastName || "")}"></div>
           </div>
+          <small id="umIntNameHint" style="display:block;opacity:.7;margin:-4px 0 8px;">Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten (keine Zahlen, Leer- oder Sonderzeichen).</small>
           <div class="um-grid-2">
-            <div class="wb-field"><label>Nutzername (Login-ID) *</label><input type="text" id="umIntUsername" required placeholder="z. B. l.schmidt" value="${esc(a.save_username || a.view_username || "")}"></div>
-            <div class="wb-field"><label>Profilname (Anzeigename)</label><input type="text" id="umIntProfileName" placeholder="z. B. Lisa (Trainerin)" value="${esc(a.profileName || a.view_username || "")}"></div>
+            <div class="wb-field">
+              <label>Nutzername (Login-ID)</label>
+              <input type="text" id="umIntUsername" readonly tabindex="-1" placeholder="Automatisch aus Vorname + Kategorie (z. B. Max.Kundenservice)" value="${esc(initialLoginId)}" style="opacity:.85;cursor:not-allowed;">
+              <small id="umIntLoginHint" style="display:block;opacity:.7;margin-top:3px;"></small>
+            </div>
+            <div class="wb-field">
+              <label>Profilname (Anzeigename)</label>
+              <input type="text" id="umIntProfileName" readonly tabindex="-1" placeholder="Automatisch = erstgewählte Kategorie" value="${esc(isEdit ? (a.profileName || a.view_username || "") : "")}" style="opacity:.85;cursor:not-allowed;">
+              <small id="umIntProfileHint" style="display:block;opacity:.7;margin-top:3px;"></small>
+            </div>
           </div>
           <div class="wb-field">
             <label>${isEdit ? "Neues Passwort (leer = unverändert)" : "Passwort *"}</label>
@@ -2122,7 +2709,113 @@
     document.getElementById("umModalCloseBtn")?.addEventListener("click", close);
     bindPasswordChecklist("umIntPassword", "umIntPassword2", "umIntPwCheck");
     document.getElementById("umIntCancelBtn")?.addEventListener("click", close);
+
+    const getPrimaryRealCatKey = () => categoryOrder.find(c => c && c !== "keine") || "";
+
+    const syncAutoIdentityFields = () => {
+      const fn = (document.getElementById("umIntFirst")?.value || "").trim();
+      const ln = (document.getElementById("umIntLast")?.value || "").trim();
+      const userInp = document.getElementById("umIntUsername");
+      const profInp = document.getElementById("umIntProfileName");
+      const loginHint = document.getElementById("umIntLoginHint");
+      const profHint = document.getElementById("umIntProfileHint");
+      const isKeine = categoryOrder.length > 0 && categoryOrder.every(c => c === "keine");
+      const firstRealKey = getPrimaryRealCatKey();
+      const namesValid = isLatinNameOnly(fn) && isLatinNameOnly(ln);
+
+      if (userInp) userInp.required = !isKeine;
+
+      if (isKeine) {
+        if (userInp) userInp.value = "";
+        if (profInp) profInp.value = "Keine";
+        if (loginHint) loginHint.textContent = "Bei Kategorie „Keine“ bleibt der Nutzername automatisch leer.";
+        if (profHint) profHint.textContent = "Kategorie „Keine“ aktiv: Beim Speichern wird das Foto auf Standard zurückgesetzt.";
+        return;
+      }
+
+      if (!isEdit) {
+        if (namesValid && firstRealKey) {
+          const genId = generateUniqueLoginId(fn, ln, firstRealKey, state.internals, "");
+          if (userInp) userInp.value = genId;
+          if (profInp) profInp.value = getCategoryDisplayLabel(firstRealKey);
+          if (loginHint) loginHint.textContent = `Vom System gesetzt (Erst-Kategorie: ${getCategoryDisplayLabel(firstRealKey)}).`;
+          if (profHint) profHint.textContent = "Automatisch gleich der erstgewählten Kategorie.";
+        } else {
+          if (userInp) userInp.value = "";
+          if (profInp) profInp.value = "";
+          if (loginHint) loginHint.textContent = "Benötigt Vorname, Nachname (lateinische Buchstaben) und eine Kategorie.";
+          if (profHint) profHint.textContent = "Wird automatisch gesetzt, sobald Name & Kategorie feststehen.";
+        }
+      } else {
+        const keepInitialPrimary = !!(hadRealCatsBefore && categoryOrder.includes(initialPrimaryRealCat));
+        if (keepInitialPrimary && initialLoginId) {
+          if (userInp) userInp.value = initialLoginId;
+          if (loginHint) loginHint.textContent = "Bestehende Login-ID bleibt unverändert.";
+        } else if (namesValid && firstRealKey) {
+          if (userInp) userInp.value = generateUniqueLoginId(fn, ln, firstRealKey, state.internals, excludeId);
+          if (loginHint) loginHint.textContent = `Vom System neu gesetzt (Erst-Kategorie: ${getCategoryDisplayLabel(firstRealKey)}).`;
+        } else {
+          if (userInp) userInp.value = "";
+          if (loginHint) loginHint.textContent = "Benötigt Vorname, Nachname (lateinische Buchstaben) und eine Kategorie.";
+        }
+        if (profInp) {
+          if (categoriesTouchedOnEdit) {
+            if (keepInitialPrimary) {
+              profInp.value = initialProfileName || getCategoryDisplayLabel(firstRealKey);
+            } else if (firstRealKey) {
+              profInp.value = getCategoryDisplayLabel(firstRealKey);
+            } else {
+              profInp.value = initialProfileName;
+            }
+          }
+        }
+        if (profHint) {
+          if (keepInitialPrimary) {
+            profHint.textContent = "Erstgewählte Kategorie bleibt aktiv. Für einen Wechsel erst „Keine“ speichern.";
+          } else if (firstRealKey) {
+            profHint.textContent = `Neu gesetzt auf erstgewählte Kategorie: ${getCategoryDisplayLabel(firstRealKey)}.`;
+          }
+        }
+      }
+    };
+
+    if (!existingPnr && isCloudReady()) {
+      if (isEdit && typeof global.FKCloud.ensurePersonnelNumbersAssigned === "function") {
+        global.FKCloud.ensurePersonnelNumbersAssigned().then(res => {
+          if (res && res.changed && typeof global.FKCloud.getAllWebToolAdmins === "function") {
+            return global.FKCloud.getAllWebToolAdmins().then(admins => {
+              if (Array.isArray(admins) && admins.length) {
+                state.internals = admins;
+                saveLocalCache();
+                rerenderCurrent();
+                const mine = admins.find(x => String(x.docId || x.uid || "") === String(excludeId || ""));
+                const cloudPnr = mine && mine.personnelNumber ? mine.personnelNumber : "";
+                if (!backdrop.isConnected || !cloudPnr) return;
+                previewNextPnr = cloudPnr;
+                const pnrInp = document.getElementById("umIntPersonnelNo");
+                const pnrBadge = document.getElementById("umIntHeaderPnrBadge");
+                if (pnrInp) pnrInp.value = cloudPnr;
+                if (pnrBadge) pnrBadge.textContent = `🔒 PNr. ${cloudPnr}`;
+              }
+            });
+          }
+        }).catch(() => {});
+      } else if (!isEdit && typeof global.FKCloud.previewNextPersonnelNumber === "function") {
+        global.FKCloud.previewNextPersonnelNumber().then(cloudPnr => {
+          if (!backdrop.isConnected || !cloudPnr) return;
+          previewNextPnr = cloudPnr;
+          const pnrInp = document.getElementById("umIntPersonnelNo");
+          const pnrBadge = document.getElementById("umIntHeaderPnrBadge");
+          if (pnrInp) pnrInp.value = cloudPnr;
+          if (pnrBadge) pnrBadge.textContent = `🔒 PNr. ${cloudPnr} (auto)`;
+        }).catch(() => {});
+      }
+    }
+
     bindModalEyeButtons(backdrop);
+    bindLatinNameInput("umIntFirst", "umIntNameHint", syncAutoIdentityFields);
+    bindLatinNameInput("umIntLast", "umIntNameHint", syncAutoIdentityFields);
+    syncAutoIdentityFields();
 
     let pendingStaffPhoto = null;
     const saveStaffPhoto = async (blob) => {
@@ -2132,7 +2825,9 @@
       if (prev) prev.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;background:#e5e7eb;">`;
       if (!isEdit) { showToast("Foto vorgemerkt, wird nach dem Anlegen gespeichert."); return; }
       if (!global.FKCloud || typeof global.FKCloud.uploadStaffPhoto !== "function") return;
-      const cats = Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category"));
+      const cats = Array.from(backdrop.querySelectorAll("[data-um-category]:checked"))
+        .map(cb => cb.getAttribute("data-um-category"))
+        .filter(c => c && c !== "keine" && !currentBackupSet.has(c));
       const url = await global.FKCloud.uploadStaffPhoto(a.docId || a.uid, blob, cats);
       if (!url) { showToast("Foto konnte nicht gespeichert werden (Storage-Regeln prüfen).", true); return; }
       const now = Date.now();
@@ -2145,6 +2840,19 @@
             item.photoUpdatedAt = now;
           }
         });
+      }
+      const cu = ctx && ctx.currentUser;
+      if (cu) {
+        const myDocId = String(cu.docId || cu.uid || "");
+        const targetId = String(a.docId || a.uid || "");
+        const cuCats = Array.isArray(cu.categories) ? cu.categories.map(c => String(c || "").trim().toLowerCase()) : [];
+        if ((myDocId && myDocId === targetId) || (cats.length && cuCats.some(c => cats.includes(c)))) {
+          cu.profilePicUrl = url;
+          cu.photoUpdatedAt = now;
+          if (typeof global.updateCurrentUserProfileVisuals === "function") {
+            global.updateCurrentUserProfileVisuals(cu);
+          }
+        }
       }
       pendingStaffPhoto = null;
       showToast("Foto gespeichert.");
@@ -2211,35 +2919,76 @@
     backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
       cb.addEventListener("change", () => { cb.dataset.manual = "1"; });
     });
-    // Kategorie abwaehlen: Standard-Rechte der Vorlage entfernen, manuelle bleiben
+    // Kategorie-Auswahl mit „erstgewählte Kategorie gewinnt“ + 7. Kategorie „Keine“
     backdrop.querySelectorAll("[data-um-category]").forEach(catCb => {
       catCb.addEventListener("change", () => {
-        const anyCat = backdrop.querySelectorAll("[data-um-category]:checked").length > 0;
-        if (!anyCat) {
+        const key = catCb.getAttribute("data-um-category");
+        categoriesTouchedOnEdit = true;
+        currentBackupSet.delete(key);
+        catCb.closest("label")?.querySelector(".um-backup-tag")?.remove();
+        if (key === "keine") {
+          if (catCb.checked) {
+            backdrop.querySelectorAll("[data-um-category]").forEach(other => {
+              if (other !== catCb) other.checked = false;
+            });
+            currentBackupSet.clear();
+            backdrop.querySelectorAll(".um-backup-tag").forEach(el => el.remove());
+            categoryOrder = ["keine"];
+            const roleNow = backdrop.querySelector("input[name='umIntRole']:checked")?.value === "studio_admin" ? "studio_admin" : "staff";
+            if (roleNow !== "studio_admin") {
+              backdrop.querySelectorAll("[data-um-perm]").forEach(cb => { cb.checked = false; delete cb.dataset.manual; });
+            }
+          } else {
+            categoryOrder = categoryOrder.filter(k => k !== "keine");
+          }
+          syncAutoIdentityFields();
+          return;
+        }
+
+        const keineCb = backdrop.querySelector("[data-um-category='keine']");
+        if (catCb.checked) {
+          if (keineCb) keineCb.checked = false;
+          categoryOrder = categoryOrder.filter(k => k !== "keine");
+          if (!categoryOrder.includes(key)) categoryOrder.push(key);
+        } else {
+          categoryOrder = categoryOrder.filter(k => k !== key);
+        }
+
+        const anyRealCat = categoryOrder.some(k => k !== "keine");
+        if (!anyRealCat) {
           backdrop.querySelectorAll("[data-um-perm]").forEach(cb => { cb.checked = false; delete cb.dataset.manual; });
+          syncAutoIdentityFields();
           return;
         }
         if (catCb.checked) {
-          const labelByKey2 = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
-          const pr2 = STAFF_PRESETS.find(x => x.label === labelByKey2[catCb.getAttribute("data-um-category")]);
-          if (pr2) backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
-            if (pr2.perms[cb.getAttribute("data-um-perm")]) cb.checked = true;
-          });
+          if (key === "admin") {
+            backdrop.querySelectorAll("[data-um-perm]").forEach(cb => { cb.checked = true; });
+          } else {
+            const labelByKey2 = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
+            const pr2 = STAFF_PRESETS.find(x => x.label === labelByKey2[key]);
+            if (pr2) backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+              if (pr2.perms[cb.getAttribute("data-um-perm")]) cb.checked = true;
+            });
+          }
+          syncAutoIdentityFields();
           return;
         }
         const labelByKey = { studioleitung: "Studioleitung", trainer: "Trainer", redakteur: "Redakteur / Marketing", kundenservice: "Kundenservice", empfang: "Empfang & Service" };
-        const pr = STAFF_PRESETS.find(x => x.label === labelByKey[catCb.getAttribute("data-um-category")]);
-        if (!pr) return;
-        backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
-          const k = cb.getAttribute("data-um-perm");
-          if (pr.perms[k] && cb.dataset.manual !== "1") cb.checked = false;
-        });
+        const pr = STAFF_PRESETS.find(x => x.label === labelByKey[key]);
+        if (pr) {
+          backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
+            const k = cb.getAttribute("data-um-perm");
+            if (pr.perms[k] && cb.dataset.manual !== "1") cb.checked = false;
+          });
+        }
+        syncAutoIdentityFields();
       });
     });
     backdrop.querySelectorAll("[data-um-preset]").forEach(btn => {
       btn.addEventListener("click", () => {
         const pr = STAFF_PRESETS[Number(btn.getAttribute("data-um-preset"))];
         if (!pr) return;
+        categoriesTouchedOnEdit = true;
         const titleInp = document.getElementById("umIntTitle");
         if (titleInp) titleInp.value = pr.label;
         backdrop.querySelectorAll("[data-um-perm]").forEach(cb => {
@@ -2249,14 +2998,22 @@
         const catByLabel = { "Studioleitung": "studioleitung", "Trainer": "trainer", "Redakteur / Marketing": "redakteur", "Kundenservice": "kundenservice", "Empfang & Service": "empfang" };
         const catKey = catByLabel[pr.label];
         if (catKey) {
+          const keineCb = backdrop.querySelector("[data-um-category='keine']");
+          if (keineCb) keineCb.checked = false;
+          categoryOrder = categoryOrder.filter(k => k !== "keine");
           const catCb = backdrop.querySelector(`[data-um-category="${catKey}"]`);
-          if (catCb && !catCb.disabled) catCb.checked = true;
+          if (catCb && !catCb.disabled) {
+            catCb.checked = true;
+            if (!categoryOrder.includes(catKey)) categoryOrder.push(catKey);
+          }
         }
+        syncAutoIdentityFields();
       });
     });
 
     document.getElementById("umInternalForm")?.addEventListener("submit", async e => {
       e.preventDefault();
+      syncAutoIdentityFields();
       const errEl = document.getElementById("umIntError");
       const saveBtn = document.getElementById("umIntSaveBtn");
       const showErr = msg => {
@@ -2272,25 +3029,59 @@
         collectedPerms[cb.getAttribute("data-um-perm")] = roleVal === "studio_admin" ? true : !!cb.checked;
       });
 
-      const intLoginId = document.getElementById("umIntUsername").value.trim();
-      const intProfileName = document.getElementById("umIntProfileName").value.trim() || intLoginId;
+      const firstNameVal = (document.getElementById("umIntFirst")?.value || "").trim();
+      const lastNameVal = (document.getElementById("umIntLast")?.value || "").trim();
+      const emailVal = (document.getElementById("umIntEmail")?.value || "").trim();
+
+      if (!firstNameVal || !lastNameVal || !emailVal) {
+        showErr("Bitte Vorname, Nachname und E-Mail ausfüllen.");
+        return;
+      }
+      if (!isLatinNameOnly(firstNameVal) || !isLatinNameOnly(lastNameVal)) {
+        showErr("Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten (keine Zahlen, Leer- oder Sonderzeichen).");
+        return;
+      }
+
+      const selectedCats = categoryOrder.slice();
+      const primaryRealCat = getPrimaryRealCatKey();
+      const isKeineSelected = selectedCats.includes("keine") && !primaryRealCat;
+      if (!isEdit && !primaryRealCat) {
+        showErr("Bitte mindestens eine Kategorie (außer „Keine“) auswählen, damit Nutzername (Login-ID) und Profilname automatisch erzeugt werden.");
+        return;
+      }
+      if (isEdit && !selectedCats.length) {
+        showErr("Bitte eine Kategorie auswählen — oder „Keine“ wählen, um die Kategorien zurückzusetzen.");
+        return;
+      }
+
+      const intLoginId = isKeineSelected ? "" : (document.getElementById("umIntUsername").value || "").trim();
+      const intProfileName = isKeineSelected
+        ? "Keine"
+        : (document.getElementById("umIntProfileName").value.trim() || intLoginId);
+      const preservedBackupCats = isKeineSelected
+        ? []
+        : Array.from(currentBackupSet).filter(c => selectedCats.includes(c));
       const payload = {
         docId: isEdit ? (a.docId || "") : "",
         role: roleVal,
         staffTitle: document.getElementById("umIntTitle").value.trim() || (roleVal === "studio_admin" ? "Administrator" : "Mitarbeiter"),
         studio: document.getElementById("umIntStudio").value || "Alle Studios",
         permissions: collectedPerms,
-        categories: Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category")),
-        firstName: document.getElementById("umIntFirst").value.trim(),
-        lastName: document.getElementById("umIntLast").value.trim(),
+        categories: selectedCats,
+        backupCategories: preservedBackupCats,
+        primaryCategoryKey: primaryRealCat,
+        autoGenerateLoginId: !isEdit || (!isKeineSelected && (!initialLoginId || (hadRealCatsBefore && !categoryOrder.includes(initialPrimaryRealCat)))),
+        autoAssignPersonnelNumber: !existingPnr,
+        firstName: firstNameVal,
+        lastName: lastNameVal,
         loginId: intLoginId,
-        save_username: intLoginId.replace(/\s+/g, "").toLowerCase(),
+        save_username: isKeineSelected ? "" : intLoginId.replace(/\s+/g, "").toLowerCase(),
         username: intLoginId,
         profileName: intProfileName,
         view_username: intProfileName,
         password: document.getElementById("umIntPassword").value,
-        personnelNumber: document.getElementById("umIntPersonnelNo").value.trim(),
-        email: document.getElementById("umIntEmail").value.trim(),
+        personnelNumber: existingPnr || "",
+        email: emailVal,
         phone: document.getElementById("umIntPhone").value.trim(),
         phoneLandline: document.getElementById("umIntLandline").value.trim(),
         notes: document.getElementById("umIntNotes").value.trim(),
@@ -2298,8 +3089,8 @@
         isBlocked: document.getElementById("umIntBlocked").checked
       };
 
-      if (!payload.firstName || !payload.lastName || !payload.loginId || !payload.email) {
-        showErr("Bitte Vorname, Nachname, Nutzername (Login-ID) und E-Mail ausfüllen.");
+      if (!isKeineSelected && !payload.loginId) {
+        showErr("Login-ID konnte nicht erzeugt werden. Bitte Vorname, Nachname und Kategorie prüfen.");
         return;
       }
       const intPw2 = document.getElementById("umIntPassword2").value;
@@ -2317,38 +3108,84 @@
 
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Wird gespeichert…"; }
 
+      let finalSavedAdmin = null;
       try {
         if (isCloudReady() && typeof global.FKCloud.saveWebToolAdmin === "function") {
           const res = await global.FKCloud.saveWebToolAdmin(payload);
           if (!res.ok) {
             const msg = res.reason === "username_taken"
               ? "Dieser Nutzername (Login-ID) ist bereits vergeben."
-              : (res.reason === "password_too_short" ? "Passwort muss mindestens 6 Zeichen lang sein." : "Speichern fehlgeschlagen.");
+              : res.reason === "personnel_number_taken"
+                ? `Diese Personalnummer ist bereits vergeben${res.conflictName ? ` (${res.conflictName})` : ""}.`
+                : res.reason === "personnel_number_immutable"
+                  ? "Die Personalnummer kann nachträglich nicht geändert werden."
+                  : res.reason === "invalid_name_chars"
+                    ? "Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten."
+                    : (res.reason === "password_too_short" ? "Passwort muss mindestens 6 Zeichen lang sein." : "Speichern fehlgeschlagen.");
             showErr(msg);
             if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
             return;
           }
-          if (res.admin && pendingStaffPhoto && typeof global.FKCloud.uploadStaffPhoto === "function") {
-            const photoUrl = await global.FKCloud.uploadStaffPhoto(res.admin.docId || res.admin.uid, pendingStaffPhoto, payload.categories);
+          const uploadCats = selectedCats.filter(c => c !== "keine" && !currentBackupSet.has(c));
+          if (res.admin && pendingStaffPhoto && !isKeineSelected && uploadCats.length && typeof global.FKCloud.uploadStaffPhoto === "function") {
+            const photoUrl = await global.FKCloud.uploadStaffPhoto(res.admin.docId || res.admin.uid, pendingStaffPhoto, uploadCats);
             if (photoUrl) res.admin.profilePicUrl = photoUrl;
           }
           if (res.admin) {
+            finalSavedAdmin = res.admin;
             const idx = state.internals.findIndex(x => (x.docId || x.uid) === (res.admin.docId || res.admin.uid));
             if (idx >= 0) state.internals[idx] = res.admin;
             else state.internals.unshift(res.admin);
           }
+          if (typeof global.FKCloud.getAllWebToolAdmins === "function") {
+            const allAdminsFresh = await global.FKCloud.getAllWebToolAdmins().catch(() => null);
+            if (Array.isArray(allAdminsFresh) && allAdminsFresh.length) {
+              state.internals = allAdminsFresh;
+            }
+          }
+          const cu = ctx && ctx.currentUser;
+          if (cu && finalSavedAdmin && String(cu.docId || cu.uid || "") === String(finalSavedAdmin.docId || finalSavedAdmin.uid || "")) {
+            Object.assign(cu, finalSavedAdmin);
+            if (typeof global.updateCurrentUserProfileVisuals === "function") {
+              global.updateCurrentUserProfileVisuals(cu);
+            }
+          }
         } else {
+          if (!isKeineSelected && payload.save_username) {
+            const dupUser = state.internals.find(x => {
+              const id = x.docId || x.uid || "";
+              if (excludeId && id === excludeId) return false;
+              return String(x.save_username || "").trim().toLowerCase() === payload.save_username;
+            });
+            if (dupUser) {
+              showErr("Dieser Nutzername (Login-ID) ist bereits vergeben.");
+              if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
+              return;
+            }
+          }
+          applyLocalMissingPersonnelNumbers(state.internals);
+          const assignedPnr = existingPnr || computeNextLocalPersonnelNumber(state.internals, "");
+          const pnrConflict = findPersonnelNumberConflict(state.internals, assignedPnr, excludeId);
+          if (pnrConflict) {
+            showErr(`Diese Personalnummer ist bereits vergeben (${getFullName(pnrConflict)}).`);
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
+            return;
+          }
           const now = Date.now();
+          const resetPhoto = isKeineSelected || !!(hadRealCatsBefore && primaryRealCat && primaryRealCat !== initialPrimaryRealCat);
           const saved = {
             docId: isEdit ? (a.docId || a.uid) : ("local_int_" + now),
             uid: isEdit ? a.uid : ((roleVal === "studio_admin" ? "WT-ADMIN-" : "WT-STAFF-") + now),
             profileName: payload.profileName,
             view_username: payload.profileName,
+            loginId: payload.loginId,
             save_username: payload.save_username,
             firstName: payload.firstName,
             lastName: payload.lastName,
+            personnelNumber: assignedPnr,
             email: payload.email,
             phone: payload.phone,
+            phoneLandline: payload.phoneLandline,
             role: roleVal,
             staffTitle: payload.staffTitle,
             studio: payload.studio,
@@ -2357,24 +3194,31 @@
             verified: payload.verified,
             isBlocked: payload.isBlocked,
             permissions: collectedPerms,
-        categories: Array.from(backdrop.querySelectorAll("[data-um-category]:checked")).map(cb => cb.getAttribute("data-um-category")),
+            categories: selectedCats,
+            backupCategories: preservedBackupCats,
             notes: payload.notes,
+            profilePicUrl: resetPhoto ? "default" : (a.profilePicUrl || "default"),
+            photoUpdatedAt: resetPhoto ? 0 : Number(a.photoUpdatedAt || 0),
             createdAt: isEdit ? (a.createdAt || now) : now,
             lastLoginAt: isEdit ? (a.lastLoginAt || 0) : 0
           };
+          finalSavedAdmin = saved;
           if (isEdit) {
             const idx = state.internals.findIndex(x => (x.docId || x.uid) === (a.docId || a.uid));
             if (idx >= 0) state.internals[idx] = saved;
           } else {
             state.internals.unshift(saved);
           }
+          applyLocalCategoryAdminBackups(state.internals);
         }
         saveLocalCache();
         close();
         rerenderCurrent();
+        const finalPnrLabel = (finalSavedAdmin && finalSavedAdmin.personnelNumber) ? ` · PNr. ${finalSavedAdmin.personnelNumber}` : "";
+        const finalLoginShow = (finalSavedAdmin && (finalSavedAdmin.loginId || finalSavedAdmin.save_username)) || payload.loginId || payload.save_username;
         showToast(isEdit
-          ? `✓ Internes Konto „${payload.profileName}“ aktualisiert.`
-          : `✓ Neuer interner Zugang „${payload.profileName}“ (${roleVal === "studio_admin" ? "Admin" : payload.staffTitle}) angelegt.`);
+          ? `✓ Internes Konto „${payload.profileName}“ aktualisiert${finalPnrLabel}.`
+          : `✓ Neuer interner Zugang „${payload.profileName}“${finalLoginShow ? ` (@${finalLoginShow})` : ""}${finalPnrLabel} angelegt.`);
       } catch (err) {
         showErr("Cloud-Fehler: " + (err.message || err));
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isEdit ? "☁ Änderungen speichern" : "☁ Internen Nutzer anlegen"; }
@@ -3859,6 +4703,25 @@
     });
   }
 
+  function hasChatManagementAccess(cu) {
+    if (!cu) return false;
+    const myId = String(cu.docId || cu.uid || "");
+    const fresh = state.internals.find(x =>
+      (myId && (String(x.docId || "") === myId || String(x.uid || "") === myId)) ||
+      (cu.save_username && String(x.save_username || "").toLowerCase() === String(cu.save_username).toLowerCase())
+    );
+    const u = fresh || cu;
+    if (u.isAdmin || u.role !== "staff") return true;
+    const cats = Array.isArray(u.categories)
+      ? u.categories.map(c => String(c || "").trim().toLowerCase())
+      : [];
+    const hasKsCat = cats.includes("kundenservice");
+    if (u.permissions && typeof u.permissions.chat === "boolean") {
+      return u.permissions.chat;
+    }
+    return hasKsCat;
+  }
+
   function renderTickets(container, ctx, startTab) {
     state.activeView = "ticket";
     state.activeContainer = container;
@@ -3901,13 +4764,35 @@
     const loadTicketChats = () => {
       const box = document.getElementById("umTicketList");
       if (!box) return;
+      if (state.ticketCountdownTimer) { clearInterval(state.ticketCountdownTimer); state.ticketCountdownTimer = null; }
       if (typeof state.unsubTicketList === "function") { try { state.unsubTicketList(); } catch (_) {} state.unsubTicketList = null; }
       if (typeof state.unsubTicketDetail === "function") { try { state.unsubTicketDetail(); } catch (_) {} state.unsubTicketDetail = null; }
+
+      if (!hasChatManagementAccess(ctx && ctx.currentUser)) {
+        box.innerHTML = `
+          <div style="border:1px solid #d1d5db;border-radius:12px;padding:48px 24px;text-align:center;min-height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+            <div style="font-size:34px;">🔒</div>
+            <h3 style="margin:0;color:#111827;">Ihnen fehlen die Berechtigungen, um diese Ansicht einzusehen.</h3>
+            <p style="margin:0;max-width:460px;opacity:.78;font-size:14px;line-height:1.5;">
+              Das <strong>Chat-Management</strong> steht Admins sowie Mitarbeitern mit der Kategorie <strong>Kundenservice</strong> bzw. der Berechtigung <strong>„Nutzer: Chat-Management“</strong> zur Verfügung.
+            </p>
+          </div>`;
+        return;
+      }
 
       const staffActorName = (() => {
         const cu = (ctx && ctx.currentUser) || {};
         const full = [cu.firstName, cu.lastName].filter(Boolean).join(" ").trim();
         return full || cu.view_username || cu.save_username || "Kundenservice";
+      })();
+      const staffActorLastName = (() => {
+        const cu = (ctx && ctx.currentUser) || {};
+        const explicitLast = String(cu.lastName || "").trim();
+        if (explicitLast) return explicitLast;
+        const cleanFull = String(staffActorName || "").trim();
+        if (!cleanFull || cleanFull.toLowerCase() === "kundenservice") return "";
+        const parts = cleanFull.split(/\s+/).filter(Boolean);
+        return parts.length ? parts[parts.length - 1] : "";
       })();
 
       const STATUS_META = {
@@ -3917,41 +4802,1018 @@
         erledigt: { label: "Erledigt", bg: "#16a34a", soft: "#dcfce7" }
       };
 
+      const EMPTY_DETAIL_HTML = '<p style="opacity:.75;">Ticket links auswählen. Neue Kundennachrichten öffnen automatisch ein Ticket im Reiter <strong>Offen</strong>.</p>';
       let activeFolder = "offen";
       let searchQuery = "";
       let allTickets = [];
       let selectedTicketKey = "";
+      let selectedTicketStatus = "";
+      let selectedTicketAssignedTo = "";
+      let isDetailInfoView = false;
+      const autoSweepAttemptAt = new Map();
+      const loadedMsgsByTicketKey = new Map();
+      const activeTypeFilters = new Set(); // "media", "voice", "pdf"
+      const indexedStampByTicketKey = new Map();
+      let indexRunToken = 0;
+      let isIndexingMsgs = false;
+      let activeDetailRefreshCb = null;
+      let activeDetailMatchIdx = 0;
+
+      // PDF-Ersteller Zustand (Unternehmensanschrift, Auswahl, täglicher Zeitplan, Archiv)
+      const COMPANY_PROFILE_LS_KEY = "fk_webtool_company_profile_v1";
+      const readLocalCompanyProfile = () => {
+        const def = {
+          companyName: "FitnessKind Studiomanagement",
+          department: "Kundenservice",
+          street: "",
+          zipCode: "",
+          city: "",
+          country: "Deutschland",
+          email: "",
+          phone: "",
+          footerNote: "DSGVO-konforme Ticket-Dokumentation"
+        };
+        try {
+          const parsed = JSON.parse(localStorage.getItem(COMPANY_PROFILE_LS_KEY) || "null");
+          if (parsed && typeof parsed === "object") return Object.assign({}, def, parsed);
+        } catch (_) {}
+        return def;
+      };
+      let companyProfile = readLocalCompanyProfile();
+      let pdfSchedule = { enabled: false, runHour: 0, scope: "alle", lastRunDate: "", lastRunAt: 0, lastRunCount: 0 };
+      let pdfArchives = [];
+      const selectedPdfTicketKeys = new Set();
+      let activePdfBlob = null;
+      let activePdfPreviewUrl = "";
+      let activePdfFileName = "";
+      let activePdfMeta = null;
+      let pdfGenerateBusy = false;
+      let dailyScheduleCheckDone = false;
+      let pdfPreviewZoom = "page-width";
+      let pdfWorkspaceExpanded = false;
+      const PDF_ZOOM_STEPS = [75, 100, 125, 150, 175, 200];
+      const formatPdfZoomLabel = z => (z === "page-width" ? "Seitenbreite" : `${Number(z || 100)}%`);
+      const buildPdfSrcWithZoom = (url, zoomVal) => {
+        if (!url) return "";
+        const zToken = zoomVal === "page-width" ? "page-width" : String(Number(zoomVal || 100));
+        return `${url}#toolbar=1&navpanes=0&zoom=${zToken}`;
+      };
+      const stepPdfZoom = dir => {
+        if (pdfPreviewZoom === "page-width") {
+          pdfPreviewZoom = dir > 0 ? 125 : 75;
+        } else {
+          const cur = Number(pdfPreviewZoom || 100);
+          const idx = PDF_ZOOM_STEPS.findIndex(s => s >= cur);
+          const baseIdx = idx === -1 ? PDF_ZOOM_STEPS.length - 1 : idx;
+          const nextIdx = Math.max(0, Math.min(PDF_ZOOM_STEPS.length - 1, baseIdx + dir));
+          pdfPreviewZoom = PDF_ZOOM_STEPS[nextIdx];
+        }
+        return pdfPreviewZoom;
+      };
+      let selectedArchiveId = "";
+      const reloadPdfFrameWithZoom = (frameId, customUrl) => {
+        const oldFrame = document.getElementById(frameId);
+        const targetUrl = customUrl || activePdfPreviewUrl;
+        if (!oldFrame || !targetUrl) return;
+        const freshFrame = oldFrame.cloneNode(false);
+        freshFrame.src = buildPdfSrcWithZoom(targetUrl, pdfPreviewZoom);
+        oldFrame.replaceWith(freshFrame);
+      };
+      const openEnlargedPdfPreviewModal = overrideOpts => {
+        const opts = (overrideOpts && !overrideOpts.type && !(typeof Event !== "undefined" && overrideOpts instanceof Event)) ? overrideOpts : {};
+        const modalUrl = opts.url || activePdfPreviewUrl;
+        const modalFileName = opts.fileName || activePdfFileName || "Ticket-PDF Vorschau";
+        const modalMeta = opts.meta !== undefined ? opts.meta : activePdfMeta;
+        const modalBlob = opts.blob !== undefined ? opts.blob : activePdfBlob;
+        const inlineFrameId = opts.frameIdToSync || "umPdfPreviewFrame";
+        if (!modalUrl) {
+          showToast("Bitte zuerst eine PDF erzeugen oder links ein Ticket auswählen.", true);
+          return;
+        }
+        document.getElementById("umPdfEnlargedOverlay")?.remove();
+        const overlay = document.createElement("div");
+        overlay.id = "umPdfEnlargedOverlay";
+        overlay.className = "ac-enlarged-overlay";
+        overlay.innerHTML = `
+          <div class="ac-enlarged-shell is-wide" role="dialog" aria-modal="true" aria-label="PDF-Vorschau Großansicht" style="max-width:96vw;width:1360px;">
+            <div class="ac-enlarged-bar">
+              <div class="ac-enlarged-title">
+                <strong>📄 ${esc(modalFileName)}</strong>
+                ${modalMeta && modalMeta.messageCount != null ? `<span style="font-size:11.5px;opacity:.75;margin-left:8px;">(${modalMeta.messageCount} Nachrichten)</span>` : ""}
+              </div>
+              <div class="um-pdf-zoom-group" aria-label="PDF-Zoom">
+                <button type="button" class="bs-chip-btn" id="umPdfExpZoomOutBtn" title="Verkleinern" style="padding:4px 10px;font-weight:800;">−</button>
+                <span class="um-pdf-zoom-pill" id="umPdfExpZoomLabel">${esc(formatPdfZoomLabel(pdfPreviewZoom))}</span>
+                <button type="button" class="bs-chip-btn" id="umPdfExpZoomInBtn" title="Vergrößern" style="padding:4px 10px;font-weight:800;">+</button>
+                <button type="button" class="ac-exp-tab${pdfPreviewZoom === 100 ? " active" : ""}" id="umPdfExp100Btn">100%</button>
+                <button type="button" class="ac-exp-tab${pdfPreviewZoom === "page-width" ? " active" : ""}" id="umPdfExpFitBtn">Seitenbreite</button>
+              </div>
+              <div class="ac-enlarged-actions">
+                <button type="button" class="bs-chip-btn" id="umPdfExpPrintBtn" style="padding:6px 11px;font-size:12px;">🖨 Drucken</button>
+                <button type="button" class="bs-chip-btn" id="umPdfExpDownloadBtn" style="padding:6px 11px;font-size:12px;">⬇ Herunterladen</button>
+                ${opts.hideArchiveBtn ? "" : `<button type="button" class="bs-chip-btn" id="umPdfExpArchiveBtn" style="padding:6px 11px;font-size:12px;" ${!modalBlob ? "disabled" : ""}>☁ Ins Archiv</button>`}
+                <button type="button" class="wb-crop-close-x" id="umPdfExpCloseBtn" aria-label="Schließen">×</button>
+              </div>
+            </div>
+            <div class="um-pdf-enlarged-stage">
+              <iframe id="umPdfExpFrame" class="um-pdf-enlarged-frame" src="${esc(buildPdfSrcWithZoom(modalUrl, pdfPreviewZoom))}" title="PDF Großansicht"></iframe>
+            </div>
+          </div>`;
+        document.body.appendChild(overlay);
+
+        const syncExpZoomUi = () => {
+          const lbl = document.getElementById("umPdfExpZoomLabel");
+          if (lbl) lbl.textContent = formatPdfZoomLabel(pdfPreviewZoom);
+          document.getElementById("umPdfExp100Btn")?.classList.toggle("active", pdfPreviewZoom === 100);
+          document.getElementById("umPdfExpFitBtn")?.classList.toggle("active", pdfPreviewZoom === "page-width");
+          reloadPdfFrameWithZoom("umPdfExpFrame", modalUrl);
+          const inlineLbl = document.getElementById(inlineFrameId === "umArchPreviewFrame" ? "umArchInlineZoomLabel" : "umPdfInlineZoomLabel");
+          if (inlineLbl) inlineLbl.textContent = formatPdfZoomLabel(pdfPreviewZoom);
+          reloadPdfFrameWithZoom(inlineFrameId, modalUrl);
+        };
+
+        document.getElementById("umPdfExpZoomOutBtn")?.addEventListener("click", () => { stepPdfZoom(-1); syncExpZoomUi(); });
+        document.getElementById("umPdfExpZoomInBtn")?.addEventListener("click", () => { stepPdfZoom(1); syncExpZoomUi(); });
+        document.getElementById("umPdfExp100Btn")?.addEventListener("click", () => { pdfPreviewZoom = 100; syncExpZoomUi(); });
+        document.getElementById("umPdfExpFitBtn")?.addEventListener("click", () => { pdfPreviewZoom = "page-width"; syncExpZoomUi(); });
+        document.getElementById("umPdfExpPrintBtn")?.addEventListener("click", () => {
+          const fr = document.getElementById("umPdfExpFrame");
+          try {
+            if (fr && fr.contentWindow) {
+              fr.contentWindow.focus();
+              fr.contentWindow.print();
+              return;
+            }
+          } catch (_) {}
+          window.open(modalUrl, "_blank", "noopener");
+        });
+        document.getElementById("umPdfExpDownloadBtn")?.addEventListener("click", () => {
+          if (modalBlob) {
+            triggerPdfBlobDownload(modalBlob, modalFileName);
+          } else {
+            const a = document.createElement("a");
+            a.href = modalUrl;
+            a.download = modalFileName;
+            a.target = "_blank";
+            a.rel = "noopener";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+        });
+        document.getElementById("umPdfExpArchiveBtn")?.addEventListener("click", async () => {
+          const btn = document.getElementById("umPdfExpArchiveBtn");
+          if (!modalBlob || !global.FKCloud || typeof global.FKCloud.saveTicketPdfArchiveEntry !== "function") return;
+          if (btn) { btn.disabled = true; btn.textContent = "Speichere…"; }
+          try {
+            const saved = await global.FKCloud.saveTicketPdfArchiveEntry(modalMeta || {
+              type: "single",
+              title: modalFileName || "Ticket-PDF",
+              createdBy: staffActorName
+            }, modalBlob);
+            pdfArchives = [saved].concat(pdfArchives.filter(x => x.archiveId !== saved.archiveId));
+            updateFolderHighlights();
+            showToast("✓ Ticket-PDF im Compliance-Archiv gesichert.");
+            if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          } catch (err) {
+            showToast("Archiv-Fehler: " + (err.message || err), true);
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "☁ Ins Archiv"; }
+          }
+        });
+
+        const closeExp = () => {
+          document.removeEventListener("keydown", onEsc);
+          overlay.remove();
+        };
+        const onEsc = e => { if (e.key === "Escape") closeExp(); };
+        document.addEventListener("keydown", onEsc);
+        document.getElementById("umPdfExpCloseBtn")?.addEventListener("click", closeExp);
+        overlay.addEventListener("click", ev => { if (ev.target === overlay) closeExp(); });
+      };
+      const setActivePdfPreviewUrl = blob => {
+        if (activePdfPreviewUrl) {
+          try { URL.revokeObjectURL(activePdfPreviewUrl); } catch (_) {}
+          activePdfPreviewUrl = "";
+        }
+        activePdfBlob = blob || null;
+        if (blob) {
+          activePdfPreviewUrl = URL.createObjectURL(blob);
+        }
+      };
+
+      const escapeRegExp = s => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const highlightEscapedHtml = (raw, rawQuery) => {
+        const text = String(raw == null ? "" : raw);
+        const cleanQ = String(rawQuery || "").trim();
+        if (!cleanQ) return esc(text);
+        const re = new RegExp(`(${escapeRegExp(cleanQ)})`, "gi");
+        return text.split(re).map((part, idx) =>
+          idx % 2 === 1
+            ? `<mark style="background:#fde047;color:#111827;border-radius:3px;padding:0 2px;font-weight:700;">${esc(part)}</mark>`
+            : esc(part)
+        ).join("");
+      };
+      const buildMatchSnippet = (rawText, qLower) => {
+        const s = String(rawText || "").replace(/\s+/g, " ").trim();
+        const idx = s.toLowerCase().indexOf(qLower);
+        if (idx < 0) return s.slice(0, 90);
+        const start = Math.max(0, idx - 24);
+        const end = Math.min(s.length, idx + qLower.length + 52);
+        return (start > 0 ? "…" : "") + s.slice(start, end) + (end < s.length ? "…" : "");
+      };
+      const classifyMessageAttachments = m => {
+        const urls = Array.isArray(m && m.mediaUrls) ? m.mediaUrls : [];
+        const mime = String((m && m.mediaMime) || "").toLowerCase();
+        const isAudioUrl = u => /\.(m4a|mp3|ogg|wav|aac|opus)(\?|$)/i.test(u) || /voice_/i.test(u);
+        const isPdfUrl = u => mime === "application/pdf" || /\.pdf(\?|$)/i.test(u);
+        const hasPdf = urls.some(u => isPdfUrl(String(u || "")));
+        const hasVoice = !!(m && m.audioUrl && String(m.audioUrl).trim()) ||
+          mime.startsWith("audio/") ||
+          urls.some(u => isAudioUrl(String(u || "")));
+        const hasMedia = urls.some(u => {
+          const su = String(u || "");
+          return su && !isPdfUrl(su) && !(mime.startsWith("audio/") || isAudioUrl(su));
+        });
+        return { hasMedia, hasVoice, hasPdf };
+      };
+      const getTicketSearchStats = (tk, qLower) => {
+        const key = tk.ticketId ? ("tk:" + tk.ticketId) : ("chat:" + tk.chatId);
+        const msgs = loadedMsgsByTicketKey.get(key) || null;
+        let mediaCount = 0, voiceCount = 0, pdfCount = 0;
+        const matchingMsgs = [];
+        if (Array.isArray(msgs)) {
+          msgs.forEach(m => {
+            const cls = classifyMessageAttachments(m);
+            if (cls.hasMedia) mediaCount++;
+            if (cls.hasVoice) voiceCount++;
+            if (cls.hasPdf) pdfCount++;
+            if (qLower) {
+              const hay = [m.text, m.staffName, m.sender, m.replyToText].filter(Boolean).join("\n").toLowerCase();
+              if (hay.includes(qLower)) matchingMsgs.push(m);
+            }
+          });
+        } else {
+          const lt = String(tk.lastMessageText || "");
+          if (/^[\u{1F4F7}\u{1F3A5}]/u.test(lt) || /\b(foto|bild|video)\b/i.test(lt)) mediaCount = 1;
+          if (/^🎤/u.test(lt) || /sprachnachricht/i.test(lt)) voiceCount = 1;
+          if (/^📄/u.test(lt) || /\.pdf\b|\bpdf\b/i.test(lt)) pdfCount = 1;
+        }
+        return {
+          indexed: Array.isArray(msgs),
+          mediaCount,
+          voiceCount,
+          pdfCount,
+          hasMedia: mediaCount > 0,
+          hasVoice: voiceCount > 0,
+          hasPdf: pdfCount > 0,
+          matchingMsgs
+        };
+      };
+      const ticketMatchesFilters = (tk, qLower) => {
+        const stStats = getTicketSearchStats(tk, qLower);
+        if (activeTypeFilters.size > 0) {
+          const matchesType =
+            (activeTypeFilters.has("media") && stStats.hasMedia) ||
+            (activeTypeFilters.has("voice") && stStats.hasVoice) ||
+            (activeTypeFilters.has("pdf") && stStats.hasPdf);
+          if (!matchesType) return false;
+        }
+        if (!qLower) return true;
+        const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+        const displayName = cust ? getFullName(cust) : (tk.userName || "");
+        if (
+          displayName.toLowerCase().includes(qLower) ||
+          String(tk.ticketNumber || "").toLowerCase().includes(qLower) ||
+          String(tk.assignedTo || "").toLowerCase().includes(qLower) ||
+          String(tk.subject || "").toLowerCase().includes(qLower) ||
+          String(tk.lastMessageText || "").toLowerCase().includes(qLower)
+        ) {
+          return true;
+        }
+        return stStats.matchingMsgs.length > 0;
+      };
+
+      const countdownFor = (tk, nowMs) => {
+        if (global.FKCloud && typeof global.FKCloud.getTicketCountdownInfo === "function") {
+          return global.FKCloud.getTicketCountdownInfo(tk, nowMs);
+        }
+        return null;
+      };
+
+      const sweepExpiredTickets = () => {
+        if (!global.FKCloud || typeof global.FKCloud.autoCloseExpiredSupportTicket !== "function") return;
+        const nowMs = Date.now();
+        allTickets.forEach(tk => {
+          const cd = countdownFor(tk, nowMs);
+          if (!cd || !cd.isOpenReal || !cd.isExpired) return;
+          const lastTry = autoSweepAttemptAt.get(tk.ticketId) || 0;
+          if (nowMs - lastTry < 30000) return;
+          autoSweepAttemptAt.set(tk.ticketId, nowMs);
+          global.FKCloud.autoCloseExpiredSupportTicket(tk);
+        });
+      };
 
       box.innerHTML = `<div style="display:grid;grid-template-columns:210px 1fr 1.25fr;gap:0;border:1px solid #d1d5db;border-radius:12px;overflow:hidden;min-height:580px;">
         <div style="border-right:1px solid #d1d5db;padding:12px;">
-          <div style="font-weight:700;margin-bottom:8px;">Ticket-Reiter</div>
+          <div style="font-weight:700;margin-bottom:4px;">Ticket-Reiter</div>
+          <div class="um-ticket-divider"></div>
           <div data-um-chat-cat="offen" style="padding:9px 10px;border-radius:8px;cursor:pointer;background:#fee2e2;font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Offen</span><span data-um-cat-count="offen" style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-chat-cat="bearbeitung" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>In Bearbeitung</span><span data-um-cat-count="bearbeitung" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-chat-cat="beantwortet" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Beantwortet</span><span data-um-cat-count="beantwortet" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
           <div data-um-chat-cat="erledigt" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Erledigt</span><span data-um-cat-count="erledigt" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
-          <div data-um-chat-cat="alle" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e5e7eb;margin-top:8px;padding-top:10px;"><span>Alle Tickets</span><span data-um-cat-count="alle" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div class="um-ticket-divider"></div>
+          <div data-um-chat-cat="alle" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Alle Tickets</span><span data-um-cat-count="alle" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="pdf" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>PDF-Ersteller</span><span data-um-cat-count="pdf" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
+          <div data-um-chat-cat="archiv" style="padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span>Archiv</span><span data-um-cat-count="archiv" style="background:#e5e7eb;color:#111;border-radius:99px;padding:1px 7px;font-size:11px;">0</span></div>
         </div>
         <div style="border-right:1px solid #d1d5db;display:flex;flex-direction:column;min-height:0;max-height:700px;">
-          <div style="padding:8px 10px;border-bottom:1px solid #e5e7eb;">
-            <input type="text" id="umTicketSearch" placeholder="Ticket-Nr., Kunde oder Text suchen…" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;box-sizing:border-box;">
+          <div style="padding:8px 10px;border-bottom:1px solid #e5e7eb;display:flex;flex-direction:column;gap:6px;">
+            <div style="position:relative;display:flex;align-items:center;">
+              <input type="text" id="umTicketSearch" placeholder="Ticket-Nr., Kunde oder Nachricht (z. B. Hallo)…" style="width:100%;padding:7px 28px 7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;box-sizing:border-box;">
+              <button type="button" id="umTicketSearchClear" title="Suche leeren" style="display:none;position:absolute;right:6px;background:none;border:none;font-size:14px;cursor:pointer;color:#6b7280;padding:2px 4px;">✕</button>
+            </div>
+            <div id="umTicketTypeFilters" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+              <button type="button" data-um-tk-filter="all" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid #dc2626;background:#fee2e2;color:#991b1b;">Alle</button>
+              <button type="button" data-um-tk-filter="media" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #d1d5db;background:#fff;color:#374151;">Medien</button>
+              <button type="button" data-um-tk-filter="voice" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #d1d5db;background:#fff;color:#374151;">Sprache</button>
+              <button type="button" data-um-tk-filter="pdf" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #d1d5db;background:#fff;color:#374151;">PDF</button>
+            </div>
+            <div id="umTicketFilterStatus" style="display:none;font-size:11px;color:#4b5563;justify-content:space-between;align-items:center;gap:6px;"></div>
           </div>
           <div id="umChatList" style="flex:1 1 auto;overflow-y:auto;">
             <p style="padding:12px;opacity:.75;">Lade Kundenservice-Tickets…</p>
           </div>
         </div>
         <div id="umChatDetail" style="padding:16px;display:flex;flex-direction:column;overflow:hidden;height:calc(100dvh - 300px);max-height:calc(100dvh - 300px);min-height:0;">
-          <p style="opacity:.75;">Ticket links auswählen. Neue Kundennachrichten öffnen automatisch ein Ticket im Reiter <strong>Offen</strong>.</p>
+          ${EMPTY_DETAIL_HTML}
         </div>
       </div>`;
 
       const ticketKeyOf = tk => tk.ticketId ? ("tk:" + tk.ticketId) : ("chat:" + tk.chatId);
+      const ticketStampOf = tk => `${Math.max(tk.lastMessageTimestamp || 0, tk.updatedAt || 0)}:${Number(tk.messageCount || 0)}`;
+
+      const updateFilterChipUi = visibleCount => {
+        const clr = document.getElementById("umTicketSearchClear");
+        if (clr) clr.style.display = searchQuery.length > 0 ? "block" : "none";
+        box.querySelectorAll("[data-um-tk-filter]").forEach(btn => {
+          const key = btn.getAttribute("data-um-tk-filter");
+          const active = key === "all" ? activeTypeFilters.size === 0 : activeTypeFilters.has(key);
+          btn.style.borderColor = active ? "#dc2626" : "#d1d5db";
+          btn.style.background = active ? "#fee2e2" : "#fff";
+          btn.style.color = active ? "#991b1b" : "#374151";
+          btn.style.fontWeight = active ? "700" : "600";
+        });
+        const statusEl = document.getElementById("umTicketFilterStatus");
+        if (!statusEl) return;
+        const hasAnyFilter = !!searchQuery.trim() || activeTypeFilters.size > 0;
+        if (!hasAnyFilter && !isIndexingMsgs) {
+          statusEl.style.display = "none";
+          return;
+        }
+        statusEl.style.display = "flex";
+        const msgPart = isIndexingMsgs
+          ? "Durchsuche Chat-Verläufe…"
+          : `${typeof visibleCount === "number" ? visibleCount : 0} Treffer`;
+        statusEl.innerHTML = `<span>${esc(msgPart)}</span>${hasAnyFilter ? `<button type="button" id="umTicketResetFilters" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:11px;font-weight:700;padding:0;">Filter zurücksetzen</button>` : ""}`;
+        document.getElementById("umTicketResetFilters")?.addEventListener("click", () => {
+          searchQuery = "";
+          const inp = document.getElementById("umTicketSearch");
+          if (inp) inp.value = "";
+          activeTypeFilters.clear();
+          renderFilteredTicketList();
+          if (typeof activeDetailRefreshCb === "function") activeDetailRefreshCb();
+        });
+      };
+
+      const ensureTicketMessagesIndexed = async priorityFolder => {
+        if (!global.FKCloud || typeof global.FKCloud.fetchTicketMessagesSnapshot !== "function") return;
+        const token = ++indexRunToken;
+        const pending = allTickets
+          .filter(tk => indexedStampByTicketKey.get(ticketKeyOf(tk)) !== ticketStampOf(tk))
+          .sort((a, b) => {
+            const pa = (priorityFolder && priorityFolder !== "alle" && a.status === priorityFolder) ? 0 : 1;
+            const pb = (priorityFolder && priorityFolder !== "alle" && b.status === priorityFolder) ? 0 : 1;
+            return pa - pb;
+          });
+        if (!pending.length) {
+          isIndexingMsgs = false;
+          return;
+        }
+        isIndexingMsgs = true;
+        updateFilterChipUi();
+        const BATCH = 6;
+        for (let i = 0; i < pending.length; i += BATCH) {
+          if (token !== indexRunToken || !box.isConnected || state.activeView !== "ticket") return;
+          const slice = pending.slice(i, i + BATCH);
+          await Promise.all(slice.map(async tk => {
+            const key = ticketKeyOf(tk);
+            const stamp = ticketStampOf(tk);
+            const msgs = await global.FKCloud.fetchTicketMessagesSnapshot(tk).catch(() => []);
+            if (token !== indexRunToken) return;
+            loadedMsgsByTicketKey.set(key, Array.isArray(msgs) ? msgs : []);
+            indexedStampByTicketKey.set(key, stamp);
+          }));
+          if (token !== indexRunToken || !box.isConnected || state.activeView !== "ticket") return;
+          if (searchQuery.trim() || activeTypeFilters.size > 0 || i + BATCH >= pending.length) {
+            renderFilteredTicketList();
+          }
+        }
+        isIndexingMsgs = false;
+        if (box.isConnected && state.activeView === "ticket") {
+          renderFilteredTicketList();
+        }
+      };
+
+      const triggerPdfBlobDownload = (blob, fileName) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName || "Ticket_Archiv.pdf";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 5000);
+      };
+
+      const fetchTicketBundleForPdf = async tk => {
+        const key = ticketKeyOf(tk);
+        let msgs = loadedMsgsByTicketKey.get(key);
+        if (!Array.isArray(msgs) && global.FKCloud && typeof global.FKCloud.fetchTicketMessagesSnapshot === "function") {
+          msgs = await global.FKCloud.fetchTicketMessagesSnapshot(tk).catch(() => []);
+          loadedMsgsByTicketKey.set(key, Array.isArray(msgs) ? msgs : []);
+        }
+        const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid || c.uid === tk.uid) || null;
+        return { ticket: tk, customer: cust, messages: Array.isArray(msgs) ? msgs : [] };
+      };
+
+      const generatePdfForTickets = async (tickets, optsMeta) => {
+        if (!global.FKCloud || typeof global.FKCloud.generateTicketArchivePdfBlob !== "function") {
+          showToast("PDF-Generator nicht geladen.", true);
+          return null;
+        }
+        const arr = (Array.isArray(tickets) ? tickets : []).filter(Boolean);
+        if (!arr.length) {
+          showToast("Bitte mindestens ein Ticket auswählen.", true);
+          return null;
+        }
+        pdfGenerateBusy = true;
+        if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+        else if (activeFolder === "archiv") renderArchiveWorkspace();
+        try {
+          const entries = await Promise.all(arr.map(tk => fetchTicketBundleForPdf(tk)));
+          const nowMs = Date.now();
+          const dStr = new Date(nowMs).toISOString().slice(0, 10);
+          const docRef = (optsMeta && optsMeta.documentRef) || (arr.length === 1
+            ? ("TK-" + String(arr[0].ticketNumber || "Chat").replace(/[^A-Za-z0-9_-]/g, ""))
+            : ("TK-SAMMEL-" + dStr + "-" + arr.length));
+          const blob = global.FKCloud.generateTicketArchivePdfBlob(entries, {
+            company: companyProfile,
+            generatedBy: staffActorName,
+            modeLabel: (optsMeta && optsMeta.modeLabel) || (arr.length === 1 ? "Einzel-Ticket" : "Sammel-Zusammenfassung"),
+            documentRef: docRef,
+            generatedAt: nowMs
+          });
+          activePdfFileName = arr.length === 1
+            ? `Ticket_${String(arr[0].ticketNumber || "Chat").replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`
+            : `Tickets_Zusammenfassung_${dStr}_${arr.length}Stk.pdf`;
+          const totalMsgCount = entries.reduce((acc, e) => acc + (Array.isArray(e.messages) ? e.messages.length : 0), 0);
+          activePdfMeta = {
+            type: (optsMeta && optsMeta.type) || (arr.length === 1 ? "single" : "batch"),
+            title: arr.length === 1
+              ? `Ticket #${arr[0].ticketNumber || "Chat"} (${entries[0].customer ? getFullName(entries[0].customer) : (arr[0].userName || "Kunde")})`
+              : `Sammel-PDF (${arr.length} Tickets)`,
+            ticketIds: arr.map(t => String(t.ticketId || t.chatId || t.uid || "")),
+            ticketNumbers: arr.map(t => String(t.ticketNumber || "Chat")),
+            customerNames: entries.map(e => e.customer ? getFullName(e.customer) : ((e.ticket && e.ticket.userName) || "Kunde")),
+            messageCount: totalMsgCount,
+            createdAt: nowMs,
+            createdBy: staffActorName,
+            companySnapshot: Object.assign({}, companyProfile)
+          };
+          setActivePdfPreviewUrl(blob);
+          return blob;
+        } finally {
+          pdfGenerateBusy = false;
+          if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          else if (activeFolder === "archiv") renderArchiveWorkspace();
+        }
+      };
+
+      const maybeRunDailyTicketPdfSchedule = async () => {
+        if (dailyScheduleCheckDone) return;
+        if (!pdfSchedule.enabled || !allTickets.length) return;
+        if (!global.FKCloud || typeof global.FKCloud.generateTicketArchivePdfBlob !== "function") return;
+        const now = new Date();
+        const pad = n => String(n).padStart(2, "0");
+        const todayKey = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+        if (pdfSchedule.lastRunDate === todayKey) { dailyScheduleCheckDone = true; return; }
+        if (now.getHours() < Number(pdfSchedule.runHour || 0)) return;
+        dailyScheduleCheckDone = true;
+
+        const targetTickets = allTickets.filter(tk => {
+          if (pdfSchedule.scope === "erledigt") return tk.status === "erledigt";
+          if (pdfSchedule.scope === "dsgvo") return !!(tk.dsgvoRetention || isLocalDsgvoText(tk.lastMessageText));
+          return true;
+        });
+        if (!targetTickets.length) return;
+
+        try {
+          const entries = await Promise.all(targetTickets.map(tk => fetchTicketBundleForPdf(tk)));
+          const nowMs = Date.now();
+          const blob = global.FKCloud.generateTicketArchivePdfBlob(entries, {
+            company: companyProfile,
+            generatedBy: `Auto-Zeitplan (${pad(Number(pdfSchedule.runHour || 0))}:00 Uhr)`,
+            modeLabel: `Tägliche Zusammenfassung (${pdfSchedule.scope})`,
+            documentRef: `TK-DAILY-${todayKey}`,
+            generatedAt: nowMs
+          });
+          const msgSum = entries.reduce((acc, e) => acc + (Array.isArray(e.messages) ? e.messages.length : 0), 0);
+          if (typeof global.FKCloud.saveTicketPdfArchiveEntry === "function") {
+            const savedArch = await global.FKCloud.saveTicketPdfArchiveEntry({
+              type: "daily_auto",
+              title: `Tages-Zusammenfassung ${todayKey} (${entries.length} Tickets)`,
+              dateKey: todayKey,
+              createdAt: nowMs,
+              createdBy: `Auto-Zeitplan (${staffActorName})`,
+              ticketIds: targetTickets.map(t => String(t.ticketId || t.chatId || t.uid || "")),
+              ticketNumbers: targetTickets.map(t => String(t.ticketNumber || "Chat")),
+              customerNames: entries.map(e => e.customer ? getFullName(e.customer) : ((e.ticket && e.ticket.userName) || "Kunde")),
+              messageCount: msgSum,
+              companySnapshot: Object.assign({}, companyProfile)
+            }, blob);
+            pdfArchives.unshift(savedArch);
+          }
+          pdfSchedule.lastRunDate = todayKey;
+          pdfSchedule.lastRunAt = nowMs;
+          pdfSchedule.lastRunCount = entries.length;
+          if (typeof global.FKCloud.saveTicketPdfSchedule === "function") {
+            await global.FKCloud.saveTicketPdfSchedule(pdfSchedule);
+          }
+          showToast(`✓ Tägliches Ticket-PDF-Archiv für ${todayKey} (${entries.length} Tickets) erstellt.`);
+          updateFolderHighlights();
+          if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          else if (activeFolder === "archiv") renderFilteredTicketList();
+        } catch (err) {
+          console.warn("maybeRunDailyTicketPdfSchedule:", err);
+        }
+      };
+
+      const renderPdfCreatorWorkspace = () => {
+        const detail = document.getElementById("umChatDetail");
+        if (!detail || activeFolder !== "pdf") return;
+        detail.classList.toggle("um-pdf-workspace-fullscreen", !!pdfWorkspaceExpanded);
+        const selectedTickets = allTickets.filter(tk => selectedPdfTicketKeys.has(ticketKeyOf(tk)));
+        const companyIncomplete = !String(companyProfile.companyName || "").trim() || !String(companyProfile.street || "").trim();
+        const pad = n => String(n).padStart(2, "0");
+        const lastRunLabel = pdfSchedule.lastRunAt
+          ? `${new Date(pdfSchedule.lastRunAt).toLocaleString("de-DE")} (${pdfSchedule.lastRunCount || 0} Tickets)`
+          : "Noch kein automatischer Lauf";
+
+        detail.innerHTML = `
+          <div style="flex:0 0 auto;border-bottom:1px solid #d1d5db;padding-bottom:10px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0;">📄 Ticket-PDF-Ersteller &amp; Compliance-Archiv</h3>
+                <div style="font-size:12px;opacity:.78;margin-top:2px;">DIN-A4-Zusammenfassung mit Kundenanschrift, Unternehmens-Briefkopf, Ticket-Stammdaten &amp; Chat-Tabelle</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="ac-expand-btn" id="umPdfExpandWorkspaceBtn" title="PDF-Ersteller als Großansicht öffnen oder schließen">${pdfWorkspaceExpanded ? "✕ Menü verkleinern" : "⤢ Menü vergrößern"}</button>
+                <span style="background:#111827;color:#fff;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:700;">${selectedTickets.length} ausgewählt · ${allTickets.length} gesamt</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+              <button type="button" id="umPdfGenSelectedBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:7px 12px;font-size:12.5px;" ${pdfGenerateBusy || !selectedTickets.length ? "disabled" : ""}>${pdfGenerateBusy ? "Erstelle PDF…" : `📄 Auswahl als PDF (${selectedTickets.length})`}</button>
+              <button type="button" id="umPdfGenAllBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;" ${pdfGenerateBusy || !allTickets.length ? "disabled" : ""}>🕒 Alle als Sammel-PDF (${allTickets.length})</button>
+              <button type="button" id="umPdfDownloadBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;" ${!activePdfBlob ? "disabled" : ""}>⬇ Herunterladen</button>
+              <button type="button" id="umPdfArchiveBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;" ${!activePdfBlob ? "disabled" : ""}>☁ Ins Archiv sichern</button>
+            </div>
+          </div>
+
+          <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px;">
+            <details class="um-pdf-card" ${companyIncomplete ? "open" : ""}>
+              <summary>🏢 Unternehmensanschrift (Briefkopf rechts oben)${companyIncomplete ? " — Bitte vervollständigen" : ` — ${esc(companyProfile.companyName)}`}</summary>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+                <label style="font-size:11px;font-weight:700;">Unternehmensname<input type="text" id="umPdfCompName" class="um-pdf-field" value="${esc(companyProfile.companyName)}" placeholder="FitnessKing GmbH &amp; Co. KG"></label>
+                <label style="font-size:11px;font-weight:700;">Abteilung / Zusatz<input type="text" id="umPdfCompDept" class="um-pdf-field" value="${esc(companyProfile.department)}" placeholder="Kundenservice"></label>
+                <label style="font-size:11px;font-weight:700;">Straße &amp; Hausnummer<input type="text" id="umPdfCompStreet" class="um-pdf-field" value="${esc(companyProfile.street)}" placeholder="Musterstraße 123"></label>
+                <div style="display:grid;grid-template-columns:90px 1fr;gap:6px;">
+                  <label style="font-size:11px;font-weight:700;">PLZ<input type="text" id="umPdfCompZip" class="um-pdf-field" value="${esc(companyProfile.zipCode)}" placeholder="50127"></label>
+                  <label style="font-size:11px;font-weight:700;">Ort<input type="text" id="umPdfCompCity" class="um-pdf-field" value="${esc(companyProfile.city)}" placeholder="Bergheim"></label>
+                </div>
+                <label style="font-size:11px;font-weight:700;">Land<input type="text" id="umPdfCompCountry" class="um-pdf-field" value="${esc(companyProfile.country || "Deutschland")}"></label>
+                <label style="font-size:11px;font-weight:700;">Telefon<input type="text" id="umPdfCompPhone" class="um-pdf-field" value="${esc(companyProfile.phone)}" placeholder="02271 ..."></label>
+                <label style="font-size:11px;font-weight:700;">E-Mail<input type="email" id="umPdfCompEmail" class="um-pdf-field" value="${esc(companyProfile.email)}" placeholder="service@fitnessking.de"></label>
+                <label style="font-size:11px;font-weight:700;">Fußzeile<input type="text" id="umPdfCompFooter" class="um-pdf-field" value="${esc(companyProfile.footerNote)}"></label>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:11px;opacity:.75;">Auch über das Zahnrad-/Burger-Menü links → „Unternehmensadresse (Briefkopf)“ pflegbar.</span>
+                <button type="button" id="umPdfSaveCompanyBtn" class="bs-chip-btn" style="padding:5px 12px;font-size:12px;">☁ Briefkopf speichern</button>
+              </div>
+            </details>
+
+            <details class="um-pdf-card">
+              <summary>⏰ Tägliche automatische PDF-Zusammenfassung (${pdfSchedule.enabled ? `Aktiv · ${pad(pdfSchedule.runHour)}:00 Uhr` : "Inaktiv"})</summary>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;font-size:12px;">
+                <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;">
+                  <input type="checkbox" id="umPdfSchedEnabled" ${pdfSchedule.enabled ? "checked" : ""}>
+                  Tägliche Zusammenfassung beim WebTool-Start automatisch ins Archiv schreiben
+                </label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <label style="font-size:11px;font-weight:700;">Tägliche Uhrzeit
+                    <select id="umPdfSchedHour" class="um-pdf-field">
+                      <option value="0" ${Number(pdfSchedule.runHour) === 0 ? "selected" : ""}>00:00 Uhr (Mitternacht)</option>
+                      <option value="6" ${Number(pdfSchedule.runHour) === 6 ? "selected" : ""}>06:00 Uhr (Morgens)</option>
+                      <option value="12" ${Number(pdfSchedule.runHour) === 12 ? "selected" : ""}>12:00 Uhr (Mittags)</option>
+                      <option value="18" ${Number(pdfSchedule.runHour) === 18 ? "selected" : ""}>18:00 Uhr (Abends)</option>
+                    </select>
+                  </label>
+                  <label style="font-size:11px;font-weight:700;">Umfang
+                    <select id="umPdfSchedScope" class="um-pdf-field">
+                      <option value="alle" ${pdfSchedule.scope === "alle" ? "selected" : ""}>Alle Tickets</option>
+                      <option value="erledigt" ${pdfSchedule.scope === "erledigt" ? "selected" : ""}>Nur erledigte Tickets</option>
+                      <option value="dsgvo" ${pdfSchedule.scope === "dsgvo" ? "selected" : ""}>Nur DSGVO-gesicherte Tickets</option>
+                    </select>
+                  </label>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-size:11px;opacity:.75;">Letzter Lauf: ${esc(lastRunLabel)}</span>
+                  <button type="button" id="umPdfSaveSchedBtn" class="bs-chip-btn" style="padding:5px 12px;font-size:12px;">💾 Zeitplan speichern</button>
+                </div>
+              </div>
+            </details>
+
+            <div class="um-pdf-card" style="padding:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <strong style="font-size:13px;">Vorschau: ${esc(activePdfFileName || "Noch keine PDF erzeugt")}</strong>
+                  ${activePdfMeta ? `<span style="font-size:11px;opacity:.75;margin-left:8px;">${activePdfMeta.messageCount} Nachrichten dokumentiert</span>` : ""}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${activePdfPreviewUrl ? `
+                    <div class="um-pdf-zoom-group">
+                      <button type="button" class="bs-chip-btn" id="umPdfInlineZoomOutBtn" title="Verkleinern" style="padding:3px 9px;font-weight:800;">−</button>
+                      <span class="um-pdf-zoom-pill" id="umPdfInlineZoomLabel">${esc(formatPdfZoomLabel(pdfPreviewZoom))}</span>
+                      <button type="button" class="bs-chip-btn" id="umPdfInlineZoomInBtn" title="Vergrößern" style="padding:3px 9px;font-weight:800;">+</button>
+                      <button type="button" class="bs-chip-btn" id="umPdfInlineFitBtn" title="Seitenbreite" style="padding:3px 8px;font-size:11px;">Breite</button>
+                    </div>
+                  ` : ""}
+                  <button type="button" class="ac-expand-btn" id="umPdfExpandPreviewBtn" title="PDF-Vorschau groß öffnen" ${!activePdfPreviewUrl ? "disabled style='opacity:.5;cursor:not-allowed;'" : ""}>⤢ Vergrößern</button>
+                </div>
+              </div>
+              ${activePdfPreviewUrl
+                ? `<iframe id="umPdfPreviewFrame" src="${esc(buildPdfSrcWithZoom(activePdfPreviewUrl, pdfPreviewZoom))}" style="width:100%;height:${pdfWorkspaceExpanded ? "62vh" : "410px"};border:1px solid #d1d5db;border-radius:8px;background:#fff;"></iframe>`
+                : `<div style="height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px dashed #9ca3af;border-radius:8px;padding:16px;opacity:.78;font-size:13px;">
+                    Wähle links ein Ticket per Klick für die Einzel-Vorschau oder markiere mehrere Tickets über die Checkboxen und klicke auf <strong>„📄 Auswahl als PDF“</strong>.
+                  </div>`}
+            </div>
+
+            <div class="um-pdf-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:13px;">🗂 Compliance-Archiv (${pdfArchives.length} Einträge)</strong>
+                <div style="font-size:11.5px;opacity:.75;margin-top:2px;">Alle gesicherten Tages- &amp; Export-PDFs liegen im eigenen Reiter „🗂 Archiv“ links unter dem PDF-Ersteller.</div>
+              </div>
+              <button type="button" id="umPdfGotoArchiveBtn" class="bs-chip-btn" style="padding:6px 12px;font-size:12px;">🗂 Im Reiter Archiv öffnen</button>
+            </div>
+          </div>`;
+
+        document.getElementById("umPdfGotoArchiveBtn")?.addEventListener("click", () => {
+          activeFolder = "archiv";
+          closeTicketDetailPane();
+          renderFilteredTicketList();
+        });
+        document.getElementById("umPdfExpandWorkspaceBtn")?.addEventListener("click", () => {
+          pdfWorkspaceExpanded = !pdfWorkspaceExpanded;
+          renderPdfCreatorWorkspace();
+        });
+        document.getElementById("umPdfExpandPreviewBtn")?.addEventListener("click", openEnlargedPdfPreviewModal);
+        const updateInlineZoom = () => {
+          const lbl = document.getElementById("umPdfInlineZoomLabel");
+          if (lbl) lbl.textContent = formatPdfZoomLabel(pdfPreviewZoom);
+          reloadPdfFrameWithZoom("umPdfPreviewFrame");
+        };
+        document.getElementById("umPdfInlineZoomOutBtn")?.addEventListener("click", () => { stepPdfZoom(-1); updateInlineZoom(); });
+        document.getElementById("umPdfInlineZoomInBtn")?.addEventListener("click", () => { stepPdfZoom(1); updateInlineZoom(); });
+        document.getElementById("umPdfInlineFitBtn")?.addEventListener("click", () => { pdfPreviewZoom = "page-width"; updateInlineZoom(); });
+        document.getElementById("umPdfGenSelectedBtn")?.addEventListener("click", () => {
+          const list = allTickets.filter(tk => selectedPdfTicketKeys.has(ticketKeyOf(tk)));
+          generatePdfForTickets(list, { type: list.length === 1 ? "single" : "batch" });
+        });
+        document.getElementById("umPdfGenAllBtn")?.addEventListener("click", () => {
+          generatePdfForTickets(allTickets, { type: "batch", modeLabel: "Gesamtexport (Alle Tickets)" });
+        });
+        document.getElementById("umPdfDownloadBtn")?.addEventListener("click", () => {
+          if (activePdfBlob) triggerPdfBlobDownload(activePdfBlob, activePdfFileName);
+        });
+        document.getElementById("umPdfArchiveBtn")?.addEventListener("click", async () => {
+          if (!activePdfBlob || !global.FKCloud || typeof global.FKCloud.saveTicketPdfArchiveEntry !== "function") return;
+            const btn = document.getElementById("umPdfArchiveBtn");
+          if (btn) { btn.disabled = true; btn.textContent = "Speichere…"; }
+          try {
+            const saved = await global.FKCloud.saveTicketPdfArchiveEntry(activePdfMeta || {
+              type: "single",
+              title: activePdfFileName || "Ticket-PDF",
+              createdBy: staffActorName
+            }, activePdfBlob);
+            pdfArchives = [saved].concat(pdfArchives.filter(x => x.archiveId !== saved.archiveId));
+            updateFolderHighlights();
+            showToast("✓ Ticket-PDF im Compliance-Archiv gesichert.");
+          } catch (err) {
+            showToast("Archiv-Fehler: " + (err.message || err), true);
+          } finally {
+            renderPdfCreatorWorkspace();
+          }
+        });
+        document.getElementById("umPdfSaveCompanyBtn")?.addEventListener("click", async () => {
+          const g = id => (document.getElementById(id)?.value || "").trim();
+          const nextComp = {
+            companyName: g("umPdfCompName") || "FitnessKind Studiomanagement",
+            department: g("umPdfCompDept"),
+            street: g("umPdfCompStreet"),
+            zipCode: g("umPdfCompZip"),
+            city: g("umPdfCompCity"),
+            country: g("umPdfCompCountry") || "Deutschland",
+            phone: g("umPdfCompPhone"),
+            email: g("umPdfCompEmail"),
+            footerNote: g("umPdfCompFooter") || "DSGVO-konforme Ticket-Dokumentation"
+          };
+          companyProfile = nextComp;
+          try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
+          if (global.FKCloud && typeof global.FKCloud.saveCompanyProfile === "function") {
+            try {
+              companyProfile = await global.FKCloud.saveCompanyProfile(nextComp);
+              try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
+            } catch (_) {}
+          }
+          showToast("✓ Unternehmensanschrift für Briefköpfe gespeichert.");
+          renderPdfCreatorWorkspace();
+        });
+        document.getElementById("umPdfSaveSchedBtn")?.addEventListener("click", async () => {
+          pdfSchedule = Object.assign({}, pdfSchedule, {
+            enabled: !!document.getElementById("umPdfSchedEnabled")?.checked,
+            runHour: Number(document.getElementById("umPdfSchedHour")?.value || 0),
+            scope: document.getElementById("umPdfSchedScope")?.value || "alle"
+          });
+          if (global.FKCloud && typeof global.FKCloud.saveTicketPdfSchedule === "function") {
+            try {
+              pdfSchedule = await global.FKCloud.saveTicketPdfSchedule(pdfSchedule);
+            } catch (_) {}
+          }
+          dailyScheduleCheckDone = false;
+          maybeRunDailyTicketPdfSchedule();
+          showToast("✓ Zeitplan für tägliche PDF-Zusammenfassung gespeichert.");
+          renderPdfCreatorWorkspace();
+        });
+        document.getElementById("umPdfReloadArchivesBtn")?.addEventListener("click", async () => {
+          if (global.FKCloud && typeof global.FKCloud.getTicketPdfArchives === "function") {
+            pdfArchives = await global.FKCloud.getTicketPdfArchives(25);
+            renderPdfCreatorWorkspace();
+          }
+        });
+        detail.querySelectorAll("[data-um-pdf-regen]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const aid = btn.getAttribute("data-um-pdf-regen");
+            const arch = pdfArchives.find(x => x.archiveId === aid);
+            if (!arch) return;
+            const idSet = new Set(Array.isArray(arch.ticketIds) ? arch.ticketIds : []);
+            const matched = allTickets.filter(tk => idSet.has(String(tk.ticketId || tk.chatId || tk.uid || "")));
+            generatePdfForTickets(matched.length ? matched : allTickets, {
+              type: arch.type || "batch",
+              modeLabel: arch.title || "Archiv-Kopie"
+            });
+          });
+        });
+      };
+
+      const renderArchiveWorkspace = () => {
+        const detail = document.getElementById("umChatDetail");
+        if (!detail || activeFolder !== "archiv") return;
+        detail.classList.toggle("um-pdf-workspace-fullscreen", !!pdfWorkspaceExpanded);
+
+        if (!pdfArchives.length) {
+          detail.innerHTML = `
+            <div style="margin:auto;text-align:center;max-width:440px;padding:24px;">
+              <h3 style="margin:0 0 8px;">🗂 Ticket-Archiv ist noch leer</h3>
+              <p style="font-size:13px;opacity:.78;margin:0 0 14px;">Erzeuge im Reiter <strong>„📄 PDF-Ersteller“</strong> ein Ticket-PDF oder aktiviere dort die tägliche automatische Zusammenfassung, um revisionssichere Archive zu speichern.</p>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <button type="button" id="umArchGotoPdfBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:8px 14px;font-size:13px;">📄 Zum PDF-Ersteller</button>
+                <button type="button" id="umArchReloadBtn" class="bs-chip-btn" style="padding:8px 14px;font-size:13px;">↻ Neu laden</button>
+              </div>
+            </div>`;
+          document.getElementById("umArchGotoPdfBtn")?.addEventListener("click", () => {
+            activeFolder = "pdf";
+            closeTicketDetailPane();
+            renderFilteredTicketList();
+          });
+          document.getElementById("umArchReloadBtn")?.addEventListener("click", async () => {
+            if (global.FKCloud && typeof global.FKCloud.getTicketPdfArchives === "function") {
+              pdfArchives = await global.FKCloud.getTicketPdfArchives(50);
+              updateFolderHighlights();
+              renderFilteredTicketList();
+            }
+          });
+          return;
+        }
+
+        let arch = pdfArchives.find(a => a.archiveId === selectedArchiveId);
+        if (!arch) {
+          arch = pdfArchives[0];
+          selectedArchiveId = arch.archiveId;
+        }
+        const createdStr = arch.createdAt ? new Date(arch.createdAt).toLocaleString("de-DE") : (arch.dateKey || "—");
+        const ticketsArr = Array.isArray(arch.ticketNumbers) ? arch.ticketNumbers : [];
+        const customersArr = Array.isArray(arch.customerNames) ? arch.customerNames : [];
+        const previewSrc = arch.pdfUrl || (activePdfMeta && activePdfMeta.archiveSourceId === arch.archiveId ? activePdfPreviewUrl : "");
+        const previewFile = `${String(arch.title || "Ticket_Archiv").replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
+
+        detail.innerHTML = `
+          <div style="flex:0 0 auto;border-bottom:1px solid #d1d5db;padding-bottom:10px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0;">🗂 ${esc(arch.title || "Compliance-Archiv")}</h3>
+                <div style="font-size:12px;opacity:.78;margin-top:2px;">Erstellt: ${esc(createdStr)} · Von: ${esc(arch.createdBy || "System")} · SHA-256: <span style="font-family:monospace;">${esc((arch.sha256 || "lokal").slice(0, 14))}</span></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="ac-expand-btn" id="umArchExpandWorkspaceBtn" title="Archiv als Großansicht öffnen oder schließen">${pdfWorkspaceExpanded ? "✕ Menü verkleinern" : "⤢ Menü vergrößern"}</button>
+                <span style="background:#111827;color:#fff;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:700;">${esc(arch.type === "daily_auto" ? "Tages-Auto" : arch.type === "single" ? "Einzel-PDF" : "Sammel-PDF")}</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+              <button type="button" id="umArchRegenBtn" class="onboarding-btn-primary wt-preview-btn" style="padding:7px 12px;font-size:12.5px;" ${pdfGenerateBusy ? "disabled" : ""}>${pdfGenerateBusy ? "Erzeuge PDF…" : "📄 Aus Tickets neu erzeugen"}</button>
+              <button type="button" id="umArchDownloadBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;" ${!previewSrc ? "disabled" : ""}>⬇ Herunterladen</button>
+              ${arch.pdfUrl ? `<a href="${esc(arch.pdfUrl)}" target="_blank" rel="noopener" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;">↗ Original-PDF öffnen</a>` : ""}
+              <button type="button" id="umArchReloadListBtn" class="bs-chip-btn" style="padding:7px 12px;font-size:12.5px;">↻ Liste aktualisieren</button>
+            </div>
+          </div>
+
+          <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px;">
+            <div class="um-pdf-card" style="font-size:12px;">
+              <div><strong>Enthaltene Tickets (${ticketsArr.length}):</strong> ${esc(ticketsArr.length ? ticketsArr.map(t => "#" + t).join(", ") : "—")}</div>
+              <div style="margin-top:4px;"><strong>Kunden:</strong> ${esc(customersArr.length ? customersArr.join(", ") : "—")} · <strong>Nachrichten:</strong> ${Number(arch.messageCount || 0)}</div>
+            </div>
+
+            <div class="um-pdf-card" style="padding:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:13px;">Archiv-Vorschau</strong>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${previewSrc ? `
+                    <div class="um-pdf-zoom-group">
+                      <button type="button" class="bs-chip-btn" id="umArchInlineZoomOutBtn" title="Verkleinern" style="padding:3px 9px;font-weight:800;">−</button>
+                      <span class="um-pdf-zoom-pill" id="umArchInlineZoomLabel">${esc(formatPdfZoomLabel(pdfPreviewZoom))}</span>
+                      <button type="button" class="bs-chip-btn" id="umArchInlineZoomInBtn" title="Vergrößern" style="padding:3px 9px;font-weight:800;">+</button>
+                      <button type="button" class="bs-chip-btn" id="umArchInlineFitBtn" title="Seitenbreite" style="padding:3px 8px;font-size:11px;">Breite</button>
+                    </div>
+                  ` : ""}
+                  <button type="button" class="ac-expand-btn" id="umArchExpandPreviewBtn" title="Archiv-PDF groß öffnen" ${!previewSrc ? "disabled style='opacity:.5;cursor:not-allowed;'" : ""}>⤢ Vergrößern</button>
+                </div>
+              </div>
+              ${previewSrc
+                ? `<iframe id="umArchPreviewFrame" src="${esc(buildPdfSrcWithZoom(previewSrc, pdfPreviewZoom))}" style="width:100%;height:${pdfWorkspaceExpanded ? "66vh" : "440px"};border:1px solid #d1d5db;border-radius:8px;background:#fff;"></iframe>`
+                : `<div style="height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px dashed #9ca3af;border-radius:8px;padding:16px;font-size:13px;gap:10px;">
+                    <span style="opacity:.8;">Dieser ältere Archiv-Eintrag enthält nur Metadaten ohne direkten Storage-Link.</span>
+                    <button type="button" id="umArchQuickBuildBtn" class="bs-chip-btn" style="padding:6px 12px;font-size:12px;">📄 PDF-Vorschau jetzt lokal erzeugen</button>
+                  </div>`}
+            </div>
+          </div>`;
+
+        document.getElementById("umArchExpandWorkspaceBtn")?.addEventListener("click", () => {
+          pdfWorkspaceExpanded = !pdfWorkspaceExpanded;
+          renderArchiveWorkspace();
+        });
+        const updateArchInlineZoom = () => {
+          const lbl = document.getElementById("umArchInlineZoomLabel");
+          if (lbl) lbl.textContent = formatPdfZoomLabel(pdfPreviewZoom);
+          reloadPdfFrameWithZoom("umArchPreviewFrame", previewSrc);
+        };
+        document.getElementById("umArchInlineZoomOutBtn")?.addEventListener("click", () => { stepPdfZoom(-1); updateArchInlineZoom(); });
+        document.getElementById("umArchInlineZoomInBtn")?.addEventListener("click", () => { stepPdfZoom(1); updateArchInlineZoom(); });
+        document.getElementById("umArchInlineFitBtn")?.addEventListener("click", () => { pdfPreviewZoom = "page-width"; updateArchInlineZoom(); });
+        document.getElementById("umArchExpandPreviewBtn")?.addEventListener("click", () => {
+          openEnlargedPdfPreviewModal({
+            url: previewSrc,
+            fileName: previewFile,
+            meta: { messageCount: Number(arch.messageCount || 0) },
+            blob: (!arch.pdfUrl && activePdfMeta && activePdfMeta.archiveSourceId === arch.archiveId) ? activePdfBlob : null,
+            frameIdToSync: "umArchPreviewFrame",
+            hideArchiveBtn: true
+          });
+        });
+        const triggerRegen = async () => {
+          const idSet = new Set(Array.isArray(arch.ticketIds) ? arch.ticketIds : []);
+          const matched = allTickets.filter(tk => idSet.has(String(tk.ticketId || tk.chatId || tk.uid || "")));
+          await generatePdfForTickets(matched.length ? matched : allTickets, {
+            type: arch.type || "batch",
+            modeLabel: arch.title || "Archiv-Kopie"
+          });
+          if (activePdfMeta) activePdfMeta.archiveSourceId = arch.archiveId;
+          if (activeFolder === "archiv") renderArchiveWorkspace();
+        };
+        document.getElementById("umArchRegenBtn")?.addEventListener("click", triggerRegen);
+        document.getElementById("umArchQuickBuildBtn")?.addEventListener("click", triggerRegen);
+        document.getElementById("umArchDownloadBtn")?.addEventListener("click", () => {
+          if (!arch.pdfUrl && activePdfBlob && activePdfMeta && activePdfMeta.archiveSourceId === arch.archiveId) {
+            triggerPdfBlobDownload(activePdfBlob, previewFile);
+            return;
+          }
+          if (previewSrc) {
+            const a = document.createElement("a");
+            a.href = previewSrc;
+            a.download = previewFile;
+            a.target = "_blank";
+            a.rel = "noopener";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+        });
+        document.getElementById("umArchReloadListBtn")?.addEventListener("click", async () => {
+          if (global.FKCloud && typeof global.FKCloud.getTicketPdfArchives === "function") {
+            pdfArchives = await global.FKCloud.getTicketPdfArchives(50);
+            updateFolderHighlights();
+            renderFilteredTicketList();
+          }
+        });
+      };
+
+      const closeTicketDetailPane = () => {
+        if (activeFolder !== "pdf" && activeFolder !== "archiv") pdfWorkspaceExpanded = false;
+        document.getElementById("umPdfEnlargedOverlay")?.remove();
+        if (typeof state.unsubTicketDetail === "function") {
+          try { state.unsubTicketDetail(); } catch (_) {}
+          state.unsubTicketDetail = null;
+        }
+        selectedTicketKey = "";
+        selectedTicketStatus = "";
+        selectedTicketAssignedTo = "";
+        isDetailInfoView = false;
+        activeDetailRefreshCb = null;
+        const detail = document.getElementById("umChatDetail");
+        if (detail) {
+          detail.classList.toggle("um-pdf-workspace-fullscreen", (activeFolder === "pdf" || activeFolder === "archiv") && !!pdfWorkspaceExpanded);
+          if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          else if (activeFolder === "archiv") renderArchiveWorkspace();
+          else detail.innerHTML = EMPTY_DETAIL_HTML;
+        }
+      };
+
+      const updateLiveCountdownBars = () => {
+        const nowMs = Date.now();
+        const detailWrap = document.getElementById("umDetailCountdownWrap");
+        if (detailWrap) {
+          const tk = allTickets.find(x => ticketKeyOf(x) === selectedTicketKey);
+          const cd = tk ? countdownFor(tk, nowMs) : null;
+          if (cd && cd.isOpenReal) {
+            detailWrap.style.display = "block";
+            const remEl = document.getElementById("umDetailCountdownRem");
+            const expEl = document.getElementById("umDetailCountdownExp");
+            const barEl = document.getElementById("umDetailCountdownBar");
+            if (remEl) remEl.textContent = cd.isExpired ? "Abgelaufen · Wird geschlossen…" : `Schließt in ${cd.remainingLabel}`;
+            if (expEl) expEl.textContent = `Ablauf: ${cd.expiresAtFull}`;
+            if (barEl) barEl.style.width = `${cd.percent.toFixed(4)}%`;
+          } else {
+            detailWrap.style.display = "none";
+          }
+        }
+        box.querySelectorAll("[data-um-list-cd-wrap]").forEach(wrap => {
+          const key = wrap.getAttribute("data-um-list-cd-wrap");
+          const tk = allTickets.find(x => ticketKeyOf(x) === key);
+          const cd = tk ? countdownFor(tk, nowMs) : null;
+          if (!cd || !cd.isOpenReal) {
+            wrap.style.display = "none";
+            return;
+          }
+          wrap.style.display = "block";
+          const remEl = wrap.querySelector("[data-um-list-cd-rem]");
+          const expEl = wrap.querySelector("[data-um-list-cd-exp]");
+          const barEl = wrap.querySelector("[data-um-list-cd-bar]");
+          if (remEl) remEl.textContent = cd.isExpired ? "Wird geschlossen…" : `Noch ${cd.remainingLabel}`;
+          if (expEl) expEl.textContent = `bis ${cd.expiresAtCompact}`;
+          if (barEl) barEl.style.width = `${cd.percent.toFixed(4)}%`;
+        });
+      };
+
+      state.ticketCountdownTimer = setInterval(() => {
+        if (!box.isConnected || state.activeView !== "ticket") {
+          clearInterval(state.ticketCountdownTimer);
+          state.ticketCountdownTimer = null;
+          return;
+        }
+        sweepExpiredTickets();
+        updateLiveCountdownBars();
+      }, 1000);
 
       const updateFolderHighlights = () => {
-        const counts = { offen: 0, bearbeitung: 0, beantwortet: 0, erledigt: 0, alle: allTickets.length };
+        const qLower = searchQuery.trim().toLowerCase();
+        const useFilterCounts = !!qLower || activeTypeFilters.size > 0;
+        const counts = { offen: 0, bearbeitung: 0, beantwortet: 0, erledigt: 0, alle: 0, pdf: 0, archiv: pdfArchives.length };
         allTickets.forEach(tk => {
+          if (useFilterCounts && !ticketMatchesFilters(tk, qLower)) return;
           const st = (STATUS_META[tk.status] ? tk.status : "offen");
           counts[st] = (counts[st] || 0) + 1;
+          counts.alle += 1;
         });
+        counts.pdf = counts.alle;
         box.querySelectorAll("[data-um-chat-cat]").forEach(el => {
           const cat = el.getAttribute("data-um-chat-cat");
           const active = cat === activeFolder;
@@ -3986,6 +5848,10 @@
         const stKey = STATUS_META[tk.status] ? tk.status : "offen";
         const stInfo = STATUS_META[stKey];
         const isClosed = stKey === "erledigt";
+        selectedTicketStatus = stKey;
+        selectedTicketAssignedTo = tk.assignedTo || "";
+        isDetailInfoView = false;
+        const cdInit = countdownFor(tk, Date.now());
 
         if (isRealTicket && global.FKCloud.markSupportTicketRead) {
           global.FKCloud.markSupportTicketRead(ticketId, chatId);
@@ -3995,6 +5861,8 @@
           .filter(x => x.uid === uid)
           .sort((a, b) => (b.updatedAt || b.lastMessageTimestamp || 0) - (a.updatedAt || a.lastMessageTimestamp || 0));
 
+        const detailCachedMsgs = loadedMsgsByTicketKey.get(ticketKeyOf(tk)) || [];
+        const initDsgvoLocked = !!(tk.dsgvoRetention || isLocalDsgvoText(tk.lastMessageText) || isLocalDsgvoText(tk.subject) || detailCachedMsgs.some(m => isLocalDsgvoText(m && m.text)));
         const detail = document.getElementById("umChatDetail");
         if (!detail) return;
         detail.innerHTML = `
@@ -4012,7 +5880,7 @@
                 </div>
                 ${isRealTicket ? `
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <select id="umTicketStatusSelect" style="padding:4px 8px;border-radius:8px;border:1px solid #d1d5db;font-size:12px;">
+                  <select id="umTicketStatusSelect" class="um-select" style="height:auto;padding:4px 8px;border-radius:8px;font-size:12px;">
                     <option value="offen" ${stKey === "offen" ? "selected" : ""}>Offen</option>
                     <option value="bearbeitung" ${stKey === "bearbeitung" ? "selected" : ""}>In Bearbeitung</option>
                     <option value="beantwortet" ${stKey === "beantwortet" ? "selected" : ""}>Beantwortet</option>
@@ -4025,9 +5893,20 @@
               ${customerHistory.length > 1 ? `
               <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
                 <span style="opacity:.75;">Kunden-Historie (${customerHistory.length}):</span>
-                <select id="umCustomerTicketSwitch" style="padding:3px 8px;border-radius:6px;border:1px solid #d1d5db;font-size:12px;max-width:340px;">
+                <select id="umCustomerTicketSwitch" class="um-select" style="height:auto;padding:3px 8px;border-radius:6px;font-size:12px;max-width:340px;">
                   ${customerHistory.map(ht => `<option value="${esc(ticketKeyOf(ht))}" ${ticketKeyOf(ht) === selectedTicketKey ? "selected" : ""}>#${esc(ht.ticketNumber)} · ${esc((STATUS_META[ht.status] || STATUS_META.offen).label)} · ${esc((ht.subject || ht.lastMessageText || "").slice(0, 36))}</option>`).join("")}
                 </select>
+              </div>` : ""}
+              ${isRealTicket && !isClosed && cdInit ? `
+              <div id="umDetailCountdownWrap" style="margin-top:8px;padding:7px 10px;border-radius:8px;background:#fefce8;border:1px solid #fde047;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
+                  <strong id="umDetailCountdownRem" style="color:#854d0e;">${cdInit.isExpired ? "Abgelaufen · Wird geschlossen…" : `Schließt in ${esc(cdInit.remainingLabel)}`}</strong>
+                  <span id="umDetailCountdownExp" style="color:#713f12;font-weight:600;">Ablauf: ${esc(cdInit.expiresAtFull)}</span>
+                </div>
+                <div style="width:100%;height:7px;border-radius:999px;background:rgba(161,98,7,.18);overflow:hidden;margin:5px 0 4px;">
+                  <div id="umDetailCountdownBar" style="height:100%;width:${cdInit.percent.toFixed(4)}%;border-radius:999px;background:linear-gradient(90deg,#eab308,#facc15);transition:width .35s linear;"></div>
+                </div>
+                <div style="font-size:11px;color:#854d0e;opacity:.9;">Hinweis: Jede neue Nachricht (Kunde oder Mitarbeiter) setzt den 48-Stunden-Countdown wieder auf Anfang.</div>
               </div>` : ""}
             </div>
             <div id="umChatSelBar" style="display:none;align-items:center;gap:6px;background:#111B21;color:#fff;padding:8px 10px;border-radius:10px;margin-bottom:4px;">
@@ -4041,12 +5920,26 @@
             </div>
             <div id="umChatReactBanner" style="display:none;align-items:center;gap:4px;background:#1F2937;color:#fff;padding:5px 10px;border-radius:22px;margin-top:4px;width:fit-content;box-shadow:0 6px 20px rgba(0,0,0,.3);"></div>
           </div>
+          <div id="umChatSearchJumpBar" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;margin:2px 0 4px;background:#fefce8;border:1px solid #fde047;border-radius:8px;font-size:12px;flex:0 0 auto;">
+            <span id="umChatSearchJumpLabel" style="font-weight:700;color:#854d0e;"></span>
+            <div style="display:flex;gap:4px;">
+              <button type="button" id="umChatSearchPrev" class="bs-chip-btn" style="padding:2px 8px;font-size:11px;">▲</button>
+              <button type="button" id="umChatSearchNext" class="bs-chip-btn" style="padding:2px 8px;font-size:11px;">▼</button>
+            </div>
+          </div>
           <div id="umChatMsgs" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 0;">Lade Verlauf…</div>
           <div style="flex:0 0 auto;">
             <hr>
+            <div id="umChatQuickDsgvoBar" class="um-dsgvo-quick-bar${initDsgvoLocked ? " is-locked" : ""}">
+              <label for="umChatDsgvoQuickSel">Schnellauswahl · Aufbewahrung:</label>
+              <select id="umChatDsgvoQuickSel" class="um-dsgvo-quick-sel" ${initDsgvoLocked ? "disabled" : ""}>
+                <option value="standard" ${!initDsgvoLocked ? "selected" : ""}>Standard (Chat später löschbar)</option>
+                <option value="dsgvo" ${initDsgvoLocked ? "selected" : ""}>🔒 DSGVO-Aufbewahrung (Chat nicht löschbar)</option>
+              </select>
+            </div>
             ${isClosed ? `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;">
-              <span style="font-size:13px;">🔒 Dieses Ticket ist <strong>erledigt</strong>${tk.closedBy ? ` (geschlossen von ${esc(tk.closedBy)})` : ""}. Zum Antworten wieder öffnen.</span>
+              <span style="font-size:13px;">🔒 Dieses Ticket ist <strong>erledigt</strong>${(tk.autoClosed || tk.closedReason === "auto_inactivity_48h") ? " (automatisch nach 48 Std. Inaktivität geschlossen)" : (tk.closedBy ? ` (geschlossen von ${esc(tk.closedBy)})` : "")}. Zum Antworten wieder öffnen.</span>
               <button type="button" id="umReopenFromBar" class="onboarding-btn-primary wt-preview-btn" style="padding:6px 14px;font-size:13px;">🔓 Wieder öffnen</button>
             </div>` : ""}
             <div id="umChatReplyBar" style="display:none;align-items:center;gap:8px;padding:6px 10px;background:#f3f4f6;border-left:4px solid #dc2626;border-radius:6px;margin-bottom:6px;">
@@ -4075,6 +5968,39 @@
             </div>
           </div>`;
 
+        const syncQuickDsgvoUi = locked => {
+          const barEl = document.getElementById("umChatQuickDsgvoBar");
+          const selEl = document.getElementById("umChatDsgvoQuickSel");
+          if (barEl) barEl.classList.toggle("is-locked", !!locked);
+          if (selEl) {
+            selEl.value = locked ? "dsgvo" : "standard";
+            selEl.disabled = !!locked;
+          }
+        };
+
+        document.getElementById("umChatDsgvoQuickSel")?.addEventListener("change", async e => {
+          const sel = e.target;
+          if (sel.value !== "dsgvo") return;
+          if (!global.FKCloud || typeof global.FKCloud.setTicketDsgvoRetentionNotice !== "function") {
+            sel.value = "standard";
+            return;
+          }
+          if (!confirm(`Soll für #${tk.ticketNumber || "Legacy-Chat"} die DSGVO-Aufbewahrungs-Meldung in den Chat eingetragen werden? Dieser Chat kann danach nicht mehr gelöscht werden.`)) {
+            sel.value = "standard";
+            return;
+          }
+          sel.disabled = true;
+          try {
+            await global.FKCloud.setTicketDsgvoRetentionNotice(tk, staffActorName);
+            tk.dsgvoRetention = true;
+            syncQuickDsgvoUi(true);
+            showToast("✓ DSGVO-Aufbewahrungs-Meldung im Chat eingetragen.");
+          } catch (err) {
+            syncQuickDsgvoUi(false);
+            alert("DSGVO-Meldung konnte nicht gesetzt werden: " + (err.message || err));
+          }
+        });
+
         document.getElementById("umCustomerTicketSwitch")?.addEventListener("change", e => {
           const found = allTickets.find(x => ticketKeyOf(x) === e.target.value);
           if (found) {
@@ -4084,7 +6010,7 @@
         });
 
         const applyStatusUpdate = async (newStatus, opts) => {
-          if (!isRealTicket || !global.FKCloud.updateSupportTicketStatus) return;
+          if (!isRealTicket || !global.FKCloud.updateSupportTicketStatus || !hasChatManagementAccess(ctx && ctx.currentUser)) return;
           try {
             await global.FKCloud.updateSupportTicketStatus(ticketId, newStatus, Object.assign({
               actorName: staffActorName,
@@ -4092,9 +6018,28 @@
               chatId,
               addSystemMessage: true
             }, opts || {}));
-            tk.status = newStatus;
-            if (opts && opts.assignedTo !== undefined) tk.assignedTo = opts.assignedTo;
-            openTicketDetail(tk);
+            const nowMs = Date.now();
+            const liveTk = allTickets.find(x => x.ticketId === ticketId);
+            [tk, liveTk].forEach(target => {
+              if (!target) return;
+              if (target.status === "erledigt" && newStatus !== "erledigt") {
+                target.lastActivityAt = nowMs;
+                target.autoClosed = false;
+                target.closedReason = "";
+                target.closedAt = 0;
+                target.closedBy = "";
+              } else if (newStatus === "erledigt") {
+                target.closedAt = nowMs;
+                target.closedBy = staffActorName;
+                target.autoClosed = false;
+                target.closedReason = "manual_staff";
+              }
+              target.status = newStatus;
+              target.updatedAt = nowMs;
+              if (opts && opts.assignedTo !== undefined) target.assignedTo = opts.assignedTo;
+            });
+            openTicketDetail(liveTk || tk);
+            renderFilteredTicketList();
           } catch (err) {
             alert("Status konnte nicht geändert werden: " + (err.message || err));
           }
@@ -4104,7 +6049,7 @@
           applyStatusUpdate(e.target.value);
         });
         document.getElementById("umTicketClaimBtn")?.addEventListener("click", () => {
-          applyStatusUpdate("bearbeitung", { assignedTo: staffActorName });
+          applyStatusUpdate("bearbeitung", { assignedTo: staffActorName, assignedLastName: staffActorLastName });
         });
         document.getElementById("umTicketToggleCloseBtn")?.addEventListener("click", () => {
           applyStatusUpdate(isClosed ? "offen" : "erledigt");
@@ -4128,7 +6073,10 @@
         let lastAllMsgs = [];
         const selectedMsgIds = new Set();
         let activeReplyTarget = null;
-        const ticketExtraBase = isRealTicket ? { ticketId, ticketNumber } : {};
+        const ticketExtraBase = Object.assign(
+          { staffLastName: staffActorLastName },
+          isRealTicket ? { ticketId, ticketNumber } : {}
+        );
 
         const getQuickWebReactions = () => {
           try {
@@ -4193,16 +6141,25 @@
           if (!wrap) return;
           const prevScroll = wrap.scrollTop;
           lastAllMsgs = msgs;
+          loadedMsgsByTicketKey.set(ticketKeyOf(tk), Array.isArray(msgs) ? msgs : []);
+          indexedStampByTicketKey.set(ticketKeyOf(tk), ticketStampOf(tk));
+          if (tk.dsgvoRetention || (Array.isArray(msgs) && msgs.some(m => isLocalDsgvoText(m && m.text)))) {
+            tk.dsgvoRetention = true;
+            syncQuickDsgvoUi(true);
+          }
           const combined = msgs.concat(pendingChatUploads);
           renderedMsgMetaMap = {};
+          const qRaw = searchQuery.trim();
+          const qLow = qRaw.toLowerCase();
           let lastDay = "";
           wrap.innerHTML = combined.length ? combined.map((m, mIdx) => {
             const day = m.timestamp ? new Date(m.timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "";
             const sep = day && day !== lastDay
               ? `<div style="text-align:center;margin:12px 0;"><span style="background:#6b7280;color:#fff;padding:2px 10px;border-radius:6px;font-size:12px;">${esc(day)}</span></div>` : "";
             lastDay = day || lastDay;
+            const textMatchesSearch = !!(qLow && String(m.text || "").toLowerCase().includes(qLow));
             if (m.isSystemMessage || m.from === "system") {
-              return sep + `<div style="text-align:center;margin:8px 0;"><span style="display:inline-block;background:#f3f4f6;color:#374151;border:1px solid #d1d5db;padding:4px 12px;border-radius:99px;font-size:12px;">${esc(m.text || "")} · ${esc(m.time || "")}</span></div>`;
+              return sep + `<div ${textMatchesSearch ? `data-um-search-hit="1"` : ""} style="text-align:center;margin:8px 0;"><span style="display:inline-block;background:#f3f4f6;color:#374151;border:1px solid ${textMatchesSearch ? "#eab308" : "#d1d5db"};padding:4px 12px;border-radius:99px;font-size:12px;">${highlightEscapedHtml(m.text || "", qRaw)} · ${esc(m.time || "")}</span></div>`;
             }
             const mine = m.from === "me";
             const msgKey = m.id || m.localTempId || ("idx_" + mIdx);
@@ -4221,6 +6178,7 @@
             const bubble = mine
               ? "background:#fff;color:#000;border:1px solid #ccc;border-radius:16px 16px 4px 16px;"
               : "background:#2196F3;color:#fff;border-radius:16px 16px 16px 4px;";
+            const hitOutline = textMatchesSearch ? "box-shadow:0 0 0 2px #facc15;" : "";
             const reactionsObj = m.reactions && typeof m.reactions === "object" ? m.reactions : {};
             const counts = {};
             Object.values(reactionsObj).forEach(em => { if (em) counts[em] = (counts[em] || 0) + 1; });
@@ -4249,8 +6207,11 @@
                   <div id="umUpBar_${esc(m.localTempId)}" style="height:100%;width:${Math.max(0, Math.min(100, m.progress || 0))}%;background:#dc2626;transition:width .15s;"></div>
                 </div>
               </div>` : "";
-            return sep + `<div data-um-msg-row="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;padding:2px 4px;border-radius:10px;background:${isSelected ? "rgba(220,38,38,.18)" : "transparent"};">
-              <div class="um-chat-bubble" data-um-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" style="max-width:300px;padding:12px;user-select:none;${bubble}">
+            const bodyHtml = m.text
+              ? highlightEscapedHtml(m.text, qRaw)
+              : esc(((m.mediaUrls || []).length || m.audioUrl) ? "" : "(kein Text)");
+            return sep + `<div data-um-msg-row="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" ${textMatchesSearch ? `data-um-search-hit="1"` : ""} style="display:flex;justify-content:${mine ? "flex-end" : "flex-start"};margin:4px 0;padding:2px 4px;border-radius:10px;background:${isSelected ? "rgba(220,38,38,.18)" : "transparent"};">
+              <div class="um-chat-bubble" data-um-msg-id="${esc(m.id || "")}" data-msg-col="${esc(m.sourceCol || (isRealTicket ? "ticket" : "direct"))}" style="max-width:300px;padding:12px;user-select:none;${bubble}${hitOutline}">
                 ${mine ? `<div style="font-size:12px;font-weight:700;opacity:.75;margin-bottom:2px;">${esc(m.staffName || "Kundenservice")}${m.isHd ? " · HD" : ""}</div>` : ""}
                 ${replyQuote}
                 ${(m.mediaUrls || []).map(u => {
@@ -4274,7 +6235,7 @@
                       : `<div style="position:relative;display:inline-block;margin-bottom:6px;"><img src="${esc(u)}" data-media="${esc(u)}" data-msg-key="${esc(msgKey)}" class="um-media-thumb" style="max-width:220px;border-radius:10px;display:block;cursor:zoom-in;">${ov}</div>`;
                 }).join("")}
                 ${audioBlock}
-                <div style="font-size:16px;">${esc(m.text || (((m.mediaUrls || []).length || m.audioUrl) ? "" : "(kein Text)"))}</div>
+                <div style="font-size:16px;">${bodyHtml}</div>
                 ${uploadBlock}
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
                   <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
@@ -4284,8 +6245,42 @@
                 </div>
               </div></div>`;
           }).join("") : `<p style="opacity:.75;">Noch keine Nachrichten in diesem Ticket.</p>`;
-          wrap.scrollTop = keepScroll ? prevScroll : wrap.scrollHeight;
+
+          const jumpBar = document.getElementById("umChatSearchJumpBar");
+          const jumpLbl = document.getElementById("umChatSearchJumpLabel");
+          const jumpPrev = document.getElementById("umChatSearchPrev");
+          const jumpNext = document.getElementById("umChatSearchNext");
+          const hits = Array.from(wrap.querySelectorAll("[data-um-search-hit='1']"));
+          if (jumpBar && qRaw) {
+            jumpBar.style.display = "flex";
+            if (hits.length) {
+              if (activeDetailMatchIdx >= hits.length) activeDetailMatchIdx = hits.length - 1;
+              if (activeDetailMatchIdx < 0) activeDetailMatchIdx = 0;
+              const focusHit = idx => {
+                activeDetailMatchIdx = (idx + hits.length) % hits.length;
+                if (jumpLbl) jumpLbl.textContent = `🔍 ${hits.length} Treffer für „${qRaw}“ (${activeDetailMatchIdx + 1}/${hits.length})`;
+                hits[activeDetailMatchIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
+              };
+              if (jumpLbl) jumpLbl.textContent = `🔍 ${hits.length} Treffer für „${qRaw}“ (${activeDetailMatchIdx + 1}/${hits.length})`;
+              if (jumpPrev) { jumpPrev.style.display = hits.length > 1 ? "inline-block" : "none"; jumpPrev.onclick = () => focusHit(activeDetailMatchIdx - 1); }
+              if (jumpNext) { jumpNext.style.display = hits.length > 1 ? "inline-block" : "none"; jumpNext.onclick = () => focusHit(activeDetailMatchIdx + 1); }
+              if (!keepScroll) focusHit(activeDetailMatchIdx);
+              else wrap.scrollTop = prevScroll;
+            } else {
+              if (jumpLbl) jumpLbl.textContent = `🔍 Kein Texttreffer in diesen Nachrichten (Treffer über Ticket-/Kundendaten)`;
+              if (jumpPrev) jumpPrev.style.display = "none";
+              if (jumpNext) jumpNext.style.display = "none";
+              wrap.scrollTop = keepScroll ? prevScroll : wrap.scrollHeight;
+            }
+          } else {
+            if (jumpBar) jumpBar.style.display = "none";
+            wrap.scrollTop = keepScroll ? prevScroll : wrap.scrollHeight;
+          }
           updateSelectionUi();
+        };
+        activeDetailRefreshCb = () => {
+          activeDetailMatchIdx = 0;
+          if (document.getElementById("umChatMsgs")) onMsgs(lastAllMsgs, false);
         };
 
         let directMsgs = [], serviceMsgs = [];
@@ -4311,7 +6306,11 @@
               msgs => { serviceMsgs = msgs; mergeMsgs(); }));
           }
         }
-        state.unsubTicketDetail = () => unsubs.forEach(fn => { try { fn(); } catch (_) {} });
+        let typingClearTimer = null;
+        state.unsubTicketDetail = () => {
+          if (typingClearTimer) { clearTimeout(typingClearTimer); typingClearTimer = null; }
+          unsubs.forEach(fn => { try { fn(); } catch (_) {} });
+        };
 
         const updateSendMicButton = () => {
           const replyEl = document.getElementById("umChatReply");
@@ -4320,14 +6319,27 @@
           const hasText = replyEl.value.trim().length > 0;
           btn.textContent = hasText ? "Antwort senden" : "🎤 Sprachnachricht";
         };
-        document.getElementById("umChatReply")?.addEventListener("input", e => {
+        const replyElInput = document.getElementById("umChatReply");
+        replyElInput?.addEventListener("input", e => {
           updateSendMicButton();
+          if (typingClearTimer) { clearTimeout(typingClearTimer); typingClearTimer = null; }
           if (global.FKCloud.setTypingStatus) {
+            const hasVal = !!e.target.value.trim();
             global.FKCloud.setTypingStatus(
               { uid: "kundenservice", save_username: "Kundenservice" },
-              e.target.value.trim() ? uid : null
+              hasVal ? uid : null
             );
+            if (hasVal) {
+              typingClearTimer = setTimeout(() => {
+                typingClearTimer = null;
+                global.FKCloud.setTypingStatus?.({ uid: "kundenservice", save_username: "Kundenservice" }, null);
+              }, 3000);
+            }
           }
+        });
+        replyElInput?.addEventListener("blur", () => {
+          if (typingClearTimer) { clearTimeout(typingClearTimer); typingClearTimer = null; }
+          global.FKCloud.setTypingStatus?.({ uid: "kundenservice", save_username: "Kundenservice" }, null);
         });
 
         // Selection Bar & Reaction Banner Actions
@@ -4697,24 +6709,155 @@
         if (!listEl) return;
         updateFolderHighlights();
         const q = searchQuery.trim().toLowerCase();
+
+        if (activeFolder === "archiv") {
+          const archFiltered = pdfArchives
+            .filter(a => {
+              if (!q) return true;
+              const hay = [
+                a.title,
+                a.dateKey,
+                a.createdBy,
+                a.sha256,
+                ...(Array.isArray(a.ticketNumbers) ? a.ticketNumbers : []),
+                ...(Array.isArray(a.customerNames) ? a.customerNames : [])
+              ].join(" ").toLowerCase();
+              return hay.includes(q);
+            })
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+          updateFilterChipUi(archFiltered.length);
+          if (!archFiltered.length) {
+            listEl.innerHTML = `<p style="padding:16px;opacity:.75;">Keine PDF-Archive gefunden.</p>`;
+            renderArchiveWorkspace();
+            return;
+          }
+          if (!archFiltered.some(a => a.archiveId === selectedArchiveId)) {
+            selectedArchiveId = archFiltered[0].archiveId;
+          }
+          listEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid #d1d5db;font-size:11.5px;flex-wrap:wrap;">
+              <strong>🗂 ${archFiltered.length} Archiv-Einträge</strong>
+              <button type="button" id="umArchListReloadBtn" class="bs-chip-btn" style="padding:2px 8px;font-size:11px;">↻ Laden</button>
+            </div>
+            ${archFiltered.map(a => {
+              const selected = a.archiveId === selectedArchiveId;
+              const dStr = a.createdAt ? new Date(a.createdAt).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : (a.dateKey || "—");
+              const msgCnt = Number(a.messageCount || 0);
+              return `<div data-um-arch-id="${esc(a.archiveId)}" style="padding:10px;border-bottom:1px solid #d1d5db;cursor:pointer;${selected ? "background:rgba(220,38,38,.09);border-left:3px solid #dc2626;" : ""}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong style="font-size:13px;">${esc(a.title || "Archiv")}</strong>
+                  <span style="font-size:10px;background:#e5e7eb;color:#111827;border-radius:99px;padding:1px 6px;font-weight:700;">${esc(a.type === "daily_auto" ? "Auto" : "PDF")}</span>
+                </div>
+                <div style="font-size:11px;opacity:.75;margin-top:3px;">${esc(dStr)} · ${msgCnt} Nachr. · ${esc((a.sha256 || "lokal").slice(0, 8))}</div>
+              </div>`;
+            }).join("")}`;
+          document.getElementById("umArchListReloadBtn")?.addEventListener("click", async () => {
+            if (global.FKCloud && typeof global.FKCloud.getTicketPdfArchives === "function") {
+              pdfArchives = await global.FKCloud.getTicketPdfArchives(50);
+              updateFolderHighlights();
+              renderFilteredTicketList();
+            }
+          });
+          listEl.querySelectorAll("[data-um-arch-id]").forEach(row => {
+            row.addEventListener("click", () => {
+              selectedArchiveId = row.getAttribute("data-um-arch-id") || "";
+              renderFilteredTicketList();
+            });
+          });
+          renderArchiveWorkspace();
+          return;
+        }
+
+        if (activeFolder === "pdf") {
+          const pdfFiltered = allTickets
+            .filter(tk => ticketMatchesFilters(tk, q))
+            .sort((a, b) => Math.max(b.lastMessageTimestamp || 0, b.updatedAt || 0) - Math.max(a.lastMessageTimestamp || 0, a.updatedAt || 0));
+          updateFilterChipUi(pdfFiltered.length);
+          const selCount = pdfFiltered.filter(tk => selectedPdfTicketKeys.has(ticketKeyOf(tk))).length;
+          if (!pdfFiltered.length) {
+            listEl.innerHTML = `<p style="padding:16px;opacity:.75;">Keine Tickets für die PDF-Erstellung gefunden.</p>`;
+            renderPdfCreatorWorkspace();
+            return;
+          }
+          listEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid #d1d5db;font-size:11.5px;flex-wrap:wrap;">
+              <strong>${selCount} / ${pdfFiltered.length} markiert</strong>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="umPdfCheckAll" class="bs-chip-btn" style="padding:2px 8px;font-size:11px;">Alle wählen</button>
+                <button type="button" id="umPdfUncheckAll" class="bs-chip-btn" style="padding:2px 8px;font-size:11px;">Keine</button>
+              </div>
+            </div>
+            ${pdfFiltered.map(tk => {
+              const key = ticketKeyOf(tk);
+              const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+              const displayName = cust ? getFullName(cust) : (tk.userName && tk.userName !== tk.uid ? tk.userName : "Kunde");
+              const stKey = STATUS_META[tk.status] ? tk.status : "offen";
+              const stInfo = STATUS_META[stKey];
+              const checked = selectedPdfTicketKeys.has(key);
+              const createdLabel = tk.createdAt ? new Date(tk.createdAt).toLocaleDateString("de-DE") : "—";
+              return `<div data-um-pdf-row="${esc(key)}" style="display:flex;align-items:center;gap:9px;padding:10px;border-bottom:1px solid #d1d5db;cursor:pointer;${checked ? "background:rgba(220,38,38,.08);" : ""}">
+                <input type="checkbox" data-um-pdf-check="${esc(key)}" ${checked ? "checked" : ""} style="width:16px;height:16px;cursor:pointer;flex:0 0 auto;">
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <strong style="font-size:13px;">${esc(displayName)}</strong>
+                    <span style="background:${stInfo.bg};color:#fff;padding:1px 6px;border-radius:99px;font-size:10px;font-weight:700;">${esc(stInfo.label)}</span>
+                    ${tk.dsgvoRetention ? `<span style="background:#fee2e2;color:#991b1b;padding:1px 5px;border-radius:99px;font-size:10px;font-weight:700;">DSGVO</span>` : ""}
+                  </div>
+                  <div style="font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${esc(tk.ticketNumber || "Chat")} · Erstellt: ${esc(createdLabel)} · ${esc((cust && cust.city) || "Keine Adresse")}</div>
+                </div>
+                <button type="button" data-um-pdf-preview="${esc(key)}" title="Einzel-PDF-Vorschau" class="bs-chip-btn" style="padding:4px 8px;font-size:12px;flex:0 0 auto;">📄</button>
+              </div>`;
+            }).join("")}`;
+
+          document.getElementById("umPdfCheckAll")?.addEventListener("click", () => {
+            pdfFiltered.forEach(tk => selectedPdfTicketKeys.add(ticketKeyOf(tk)));
+            renderFilteredTicketList();
+          });
+          document.getElementById("umPdfUncheckAll")?.addEventListener("click", () => {
+            selectedPdfTicketKeys.clear();
+            renderFilteredTicketList();
+          });
+          listEl.querySelectorAll("[data-um-pdf-check]").forEach(cb => {
+            cb.addEventListener("click", e => e.stopPropagation());
+            cb.addEventListener("change", () => {
+              const key = cb.getAttribute("data-um-pdf-check");
+              if (cb.checked) selectedPdfTicketKeys.add(key);
+              else selectedPdfTicketKeys.delete(key);
+              renderFilteredTicketList();
+            });
+          });
+          listEl.querySelectorAll("[data-um-pdf-row], [data-um-pdf-preview]").forEach(el => {
+            el.addEventListener("click", e => {
+              e.stopPropagation();
+              const key = el.getAttribute("data-um-pdf-row") || el.getAttribute("data-um-pdf-preview");
+              const tk = allTickets.find(x => ticketKeyOf(x) === key);
+              if (tk) {
+                selectedPdfTicketKeys.add(key);
+                generatePdfForTickets([tk], { type: "single", modeLabel: "Einzel-Ticket-Vorschau" });
+              }
+            });
+          });
+          renderPdfCreatorWorkspace();
+          return;
+        }
+
         const filtered = allTickets.filter(tk => {
           const st = STATUS_META[tk.status] ? tk.status : "offen";
           if (activeFolder !== "alle" && st !== activeFolder) return false;
-          if (!q) return true;
-          const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
-          const displayName = cust ? getFullName(cust) : (tk.userName || "");
-          return displayName.toLowerCase().includes(q)
-            || String(tk.ticketNumber || "").toLowerCase().includes(q)
-            || String(tk.subject || "").toLowerCase().includes(q)
-            || String(tk.lastMessageText || "").toLowerCase().includes(q);
-        });
+          return ticketMatchesFilters(tk, q);
+        }).sort((a, b) => Math.max(b.lastMessageTimestamp || 0, b.updatedAt || 0) - Math.max(a.lastMessageTimestamp || 0, a.updatedAt || 0));
+
+        updateFilterChipUi(filtered.length);
 
         if (!filtered.length) {
-          const emptyLabel = activeFolder === "offen"
-            ? "Keine offenen Tickets vorhanden."
-            : activeFolder === "alle"
-              ? "Noch keine Kundenservice-Tickets."
-              : `Keine Tickets im Reiter „${(STATUS_META[activeFolder] || {}).label || activeFolder}“.`;
+          const hasFilter = !!q || activeTypeFilters.size > 0;
+          const emptyLabel = hasFilter
+            ? (isIndexingMsgs ? "Durchsuche Nachrichten in allen Tickets…" : "Keine passenden Tickets für Suche/Filter in diesem Reiter gefunden.")
+            : activeFolder === "offen"
+              ? "Keine offenen Tickets vorhanden."
+              : activeFolder === "alle"
+                ? "Noch keine Kundenservice-Tickets."
+                : `Keine Tickets im Reiter „${(STATUS_META[activeFolder] || {}).label || activeFolder}“.`;
           listEl.innerHTML = `<p style="padding:16px;opacity:.75;">${emptyLabel}</p>`;
           return;
         }
@@ -4731,21 +6874,45 @@
           const stInfo = STATUS_META[stKey];
           const isSel = key === selectedTicketKey;
           const age = tk.lastMessageTimestamp ? mailAge(new Date(tk.lastMessageTimestamp).toISOString()) : { num: "–", unit: "" };
+          const cd = stKey !== "erledigt" ? countdownFor(tk, Date.now()) : null;
           const unreadPill = Number(tk.unreadByAdmin || 0) > 0
             ? `<span style="background:#dc2626;color:#fff;border-radius:99px;padding:1px 6px;font-size:10px;font-weight:700;">${tk.unreadByAdmin} neu</span>` : "";
+          const stStats = getTicketSearchStats(tk, q);
+          const attachBadges = [
+            stStats.mediaCount ? `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:999px;padding:0 5px;font-size:10px;font-weight:700;">🖼 ${stStats.indexed ? stStats.mediaCount : ""}</span>` : "",
+            stStats.voiceCount ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;border-radius:999px;padding:0 5px;font-size:10px;font-weight:700;">🎤 ${stStats.indexed ? stStats.voiceCount : ""}</span>` : "",
+            stStats.pdfCount ? `<span style="background:#f3e8ff;color:#6b21a8;border:1px solid #e9d5ff;border-radius:999px;padding:0 5px;font-size:10px;font-weight:700;">📄 ${stStats.indexed ? stStats.pdfCount : ""}</span>` : ""
+          ].filter(Boolean).join("");
+          const firstMatchedMsg = q && stStats.matchingMsgs.length
+            ? (stStats.matchingMsgs.find(m => !m.isSystemMessage) || stStats.matchingMsgs[0])
+            : null;
+          const previewHtml = firstMatchedMsg
+            ? `<span style="color:#92400e;font-weight:700;">🔍 ${stStats.matchingMsgs.length} Treffer:</span> ${highlightEscapedHtml(buildMatchSnippet(firstMatchedMsg.text || firstMatchedMsg.staffName || firstMatchedMsg.sender || "", q), searchQuery.trim())}`
+            : highlightEscapedHtml(tk.lastMessageText || tk.subject || "", searchQuery.trim());
           return `<div data-um-ticket-key="${esc(key)}" style="padding:12px 150px 12px 12px;border-bottom:2px solid ${isSel ? "#dc2626" : "#9ca3af"};${isSel ? "border-top:2px solid #dc2626;background:#fef2f2;" : ""}cursor:pointer;position:relative;">
             <div style="display:flex;gap:10px;align-items:center;">
-              ${avatar}
+              <span data-um-chat-open-cust="${esc(tk.uid || "")}" title="Nutzerverwaltung öffnen" style="cursor:pointer;display:inline-flex;flex:0 0 auto;">${avatar}</span>
               <div style="min-width:0;flex:1;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <strong>${esc(displayName)}</strong>
+                  <strong>${highlightEscapedHtml(displayName, searchQuery.trim())}</strong>
                   <span style="background:${stInfo.bg};color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">${esc(stInfo.label)}</span>
                   ${unreadPill}
+                  ${attachBadges}
                 </div>
-                <div style="font-size:11px;opacity:.7;margin-top:1px;">#${esc(tk.ticketNumber || "Chat")}${tk.assignedTo ? ` · 👤 ${esc(tk.assignedTo)}` : ""}</div>
-                <div style="opacity:.82;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(tk.lastMessageText || tk.subject || "")}</div>
+                <div style="font-size:11px;opacity:.7;margin-top:1px;">#${highlightEscapedHtml(tk.ticketNumber || "Chat", searchQuery.trim())}${tk.assignedTo ? ` · 👤 ${esc(tk.assignedTo)}` : ""}</div>
+                <div style="opacity:.88;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${previewHtml}</div>
               </div>
             </div>
+            ${cd && cd.isOpenReal ? `
+            <div data-um-list-cd-wrap="${esc(key)}" style="margin-top:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10px;color:#854d0e;font-weight:700;margin-bottom:3px;">
+                <span data-um-list-cd-rem="${esc(key)}">${cd.isExpired ? "Wird geschlossen…" : `Noch ${esc(cd.remainingLabel)}`}</span>
+                <span data-um-list-cd-exp="${esc(key)}" style="opacity:.85;font-weight:500;">bis ${esc(cd.expiresAtCompact)}</span>
+              </div>
+              <div style="width:100%;height:5px;border-radius:999px;background:rgba(148,163,184,.28);overflow:hidden;">
+                <div data-um-list-cd-bar="${esc(key)}" style="height:100%;width:${cd.percent.toFixed(4)}%;border-radius:999px;background:linear-gradient(90deg,#eab308,#facc15);transition:width .35s linear;"></div>
+              </div>
+            </div>` : ""}
             <div style="position:absolute;right:0;top:0;bottom:0;display:flex;background:#111827;color:#fff;border-radius:12px 0 0 12px;overflow:hidden;">
               <div style="display:flex;flex-direction:column;justify-content:space-around;padding:6px 8px;border-right:1px solid rgba(255,255,255,.25);">
                 <button type="button" data-um-tk-open="${esc(key)}" title="Öffnen / Antworten" style="background:none;border:none;cursor:pointer;font-size:15px;color:#fff;">✎</button>
@@ -4760,6 +6927,21 @@
             </div>
           </div>`;
         }).join("");
+
+        resolveAvatarImages(listEl);
+        listEl.querySelectorAll("[data-um-chat-open-cust]").forEach(avEl => {
+          avEl.addEventListener("click", async e => {
+            e.stopPropagation();
+            const targetUid = avEl.getAttribute("data-um-chat-open-cust");
+            if (!targetUid) return;
+            let found = state.customers.find(c => (c.docId || c.uid) === targetUid || c.uid === targetUid);
+            if (!found && global.FKCloud && typeof global.FKCloud.fetchUserProfile === "function") {
+              found = await global.FKCloud.fetchUserProfile(targetUid).catch(() => null);
+            }
+            if (found) openCustomerModal(found, ctx);
+            else showToast("Kundenkonto wurde noch nicht geladen.", true);
+          });
+        });
 
         listEl.querySelectorAll("[data-um-ticket-key]").forEach(row => {
           row.addEventListener("click", () => {
@@ -4777,35 +6959,136 @@
             btn.closest("[data-um-ticket-key]")?.click();
           });
         });
+        const openTicketInfoView = async tk => {
+          const detail = document.getElementById("umChatDetail");
+          if (!detail || !tk) return;
+          if (typeof state.unsubTicketDetail === "function") { try { state.unsubTicketDetail(); } catch (_) {} state.unsubTicketDetail = null; }
+          selectedTicketKey = ticketKeyOf(tk);
+          isDetailInfoView = true;
+          renderFilteredTicketList();
+
+          const stKey = STATUS_META[tk.status] ? tk.status : "offen";
+          const cdInfo = countdownFor(tk, Date.now());
+          const autoCloseInfo = stKey === "erledigt"
+            ? ((tk.autoClosed || tk.closedReason === "auto_inactivity_48h")
+              ? "Automatisch nach 48 Std. Inaktivität geschlossen"
+              : "Inaktiv (Ticket bereits geschlossen)")
+            : (cdInfo && cdInfo.isOpenReal
+              ? `${cdInfo.isExpired ? "Abgelaufen · Wird geschlossen" : `Noch ${cdInfo.remainingLabel}`} (Ablauf: ${cdInfo.expiresAtFull})`
+              : "Kein Ticket-Countdown (Legacy-Chat)");
+          const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
+          const displayName = cust ? getFullName(cust) : (tk.userName || "Kunde");
+          const cachedMsgs = loadedMsgsByTicketKey.get(ticketKeyOf(tk)) || [];
+          let dsgvoLocked = !!(tk.dsgvoRetention || isLocalDsgvoText(tk.lastMessageText) || isLocalDsgvoText(tk.subject) || cachedMsgs.some(m => isLocalDsgvoText(m && m.text)));
+          let dsgvoReason = dsgvoLocked ? "DSGVO-Aufbewahrungspflicht gesetzt" : "";
+
+          const isCurrentAdmin = !!(ctx && ctx.currentUser && (ctx.currentUser.isAdmin || ctx.currentUser.role !== "staff"));
+          const renderInfoHtml = () => {
+            const deleteBlockedByDsgvo = dsgvoLocked && !isCurrentAdmin;
+            detail.innerHTML = `
+              <div style="flex:0 0 auto;border-bottom:1px solid #e5e7eb;padding-bottom:8px;margin-bottom:8px;">
+                <h3 style="margin:0;">Ticket-Info #${esc(tk.ticketNumber || "Chat")}</h3>
+              </div>
+              <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:2px;">
+                <table style="width:100%;border-collapse:collapse;">
+                  ${[
+                    ["Ticket-Nummer", "#" + esc(tk.ticketNumber || "Legacy-Chat")],
+                    ["Status", esc((STATUS_META[tk.status] || STATUS_META.offen).label)],
+                    ["Bearbeiter", esc(tk.assignedTo || "Nicht zugewiesen")],
+                    ["Kunde", esc(displayName)],
+                    ["Login-ID", esc(cust ? (cust.save_username || "—") : (tk.userUsername || "—"))],
+                    ["Kundenstatus", esc(cust ? getCustomerStatusLabel(getCustomerStatusKey(cust)) : "—")],
+                    ["Erste Nachricht", esc(tk.subject || "—")],
+                    ["Letzte Nachricht", esc(tk.lastMessageText || "—")],
+                    ["Erstellt am", tk.createdAt ? new Date(tk.createdAt).toLocaleString("de-DE") : "—"],
+                    ["Geschlossen", tk.closedAt ? `${new Date(tk.closedAt).toLocaleString("de-DE")} (${esc(tk.closedBy || "—")})` : "Offen"],
+                    ["Auto-Schließung", esc(autoCloseInfo)],
+                    ["DSGVO-Aufbewahrung", dsgvoLocked
+                      ? `<span style="color:#991b1b;font-weight:700;">🔒 Aktiv (${esc(dsgvoReason || "Muss gespeichert werden")})${isCurrentAdmin ? " · Admin-Löschung im Test möglich" : ""}</span>`
+                      : `<span style="opacity:.8;">Keine DSGVO-Meldung gesetzt (Einstellung über Schnellauswahl im Chat)</span>`],
+                    ["Kanal", "App Kundenservice-Ticket"]
+                  ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:9px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:9px;">${v}</td></tr>`).join("")}
+                </table>
+              </div>
+              <div style="flex:0 0 auto;margin-top:10px;padding:12px 2px 2px;border-top:1px solid #e5e7eb;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-sizing:border-box;">
+                <button type="button" id="umBackToTicketChat" class="onboarding-btn-primary wt-preview-btn" style="box-sizing:border-box;">Zurück zum Ticket-Chat</button>
+                <button type="button" id="umExportSingleTicketPdfBtn" class="bs-chip-btn" style="padding:10px 14px;border-radius:10px;font-weight:700;font-size:13px;box-sizing:border-box;">📄 Als PDF</button>
+                <button type="button" id="umDeleteTicketChatBtn" ${deleteBlockedByDsgvo ? `disabled title="Aufgrund der Datenschutzgrundverordnung (DSGVO) gesperrt"` : (dsgvoLocked && isCurrentAdmin ? `title="DSGVO-Schutz aktiv – Admin kann im Testdurchlauf trotzdem löschen"` : "")} style="padding:10px 16px;border-radius:10px;font-weight:700;font-size:13px;box-sizing:border-box;border:1px solid ${deleteBlockedByDsgvo ? "#9ca3af" : "#dc2626"};background:${deleteBlockedByDsgvo ? "#d1d5db" : "#fee2e2"};color:${deleteBlockedByDsgvo ? "#6b7280" : "#991b1b"};cursor:${deleteBlockedByDsgvo ? "not-allowed" : "pointer"};opacity:${deleteBlockedByDsgvo ? ".65" : "1"};">🗑 Diesen Chat löschen</button>
+              </div>`;
+
+            document.getElementById("umBackToTicketChat")?.addEventListener("click", () => openTicketDetail(tk));
+            document.getElementById("umExportSingleTicketPdfBtn")?.addEventListener("click", async () => {
+              const btn = document.getElementById("umExportSingleTicketPdfBtn");
+              if (btn) { btn.disabled = true; btn.textContent = "Erstelle PDF…"; }
+              try {
+                const entry = await fetchTicketBundleForPdf(tk);
+                const blob = global.FKCloud && typeof global.FKCloud.generateTicketArchivePdfBlob === "function"
+                  ? global.FKCloud.generateTicketArchivePdfBlob([entry], {
+                      company: companyProfile,
+                      generatedBy: staffActorName,
+                      modeLabel: "Einzel-Ticket-Export",
+                      documentRef: "TK-" + String(tk.ticketNumber || "Chat").replace(/[^A-Za-z0-9_-]/g, "")
+                    })
+                  : null;
+                if (blob) {
+                  triggerPdfBlobDownload(blob, `Ticket_${String(tk.ticketNumber || "Chat").replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`);
+                  showToast(`✓ Ticket #${tk.ticketNumber || "Chat"} als PDF heruntergeladen.`);
+                }
+              } finally {
+                if (btn) { btn.disabled = false; btn.textContent = "📄 Als PDF"; }
+              }
+            });
+            document.getElementById("umDeleteTicketChatBtn")?.addEventListener("click", async () => {
+              if (deleteBlockedByDsgvo) return;
+              const askMsg = (dsgvoLocked && isCurrentAdmin)
+                ? `⚠ DSGVO-Aufbewahrung ist aktiv! Als Admin im Testdurchlauf diesen Chat (#${tk.ticketNumber || "Legacy-Chat"}) trotzdem dauerhaft löschen?`
+                : `Möchtest du diesen Chat (#${tk.ticketNumber || "Legacy-Chat"}) wirklich dauerhaft löschen?`;
+              if (!confirm(askMsg)) return;
+              const delBtn = document.getElementById("umDeleteTicketChatBtn");
+              if (delBtn) { delBtn.disabled = true; delBtn.textContent = "Wird gelöscht…"; }
+              try {
+                if (global.FKCloud && typeof global.FKCloud.deleteSupportTicketChat === "function") {
+                  const res = await global.FKCloud.deleteSupportTicketChat(tk, { forceAdminOverride: isCurrentAdmin });
+                  if (res && !res.ok && res.reason === "dsgvo_protected") {
+                    dsgvoLocked = true;
+                    dsgvoReason = res.message || "Datenschutzgrundverordnung (DSGVO)";
+                    renderInfoHtml();
+                    showToast("Dieser Chat ist durch die DSGVO-Meldung vor dem Löschen geschützt.", true);
+                    return;
+                  }
+                }
+                const targetKey = ticketKeyOf(tk);
+                allTickets = allTickets.filter(x => ticketKeyOf(x) !== targetKey);
+                loadedMsgsByTicketKey.delete(targetKey);
+                indexedStampByTicketKey.delete(targetKey);
+                closeTicketDetailPane();
+                renderFilteredTicketList();
+                showToast(`✓ Chat (#${tk.ticketNumber || "Legacy-Chat"}) gelöscht.`);
+              } catch (err) {
+                if (delBtn) { delBtn.disabled = false; delBtn.textContent = "🗑 Diesen Chat löschen"; }
+                alert("Löschen fehlgeschlagen: " + (err.message || err));
+              }
+            });
+          };
+
+          renderInfoHtml();
+          if (!dsgvoLocked && global.FKCloud && typeof global.FKCloud.checkTicketDsgvoRetention === "function") {
+            const checkRes = await global.FKCloud.checkTicketDsgvoRetention(tk);
+            if (checkRes && checkRes.locked && isDetailInfoView && selectedTicketKey === ticketKeyOf(tk)) {
+              tk.dsgvoRetention = true;
+              dsgvoLocked = true;
+              dsgvoReason = checkRes.reasonText || "Datenschutzgrundverordnung (DSGVO)";
+              renderInfoHtml();
+            }
+          }
+        };
+
         listEl.querySelectorAll("[data-um-tk-info]").forEach(btn => {
           btn.addEventListener("click", e => {
             e.stopPropagation();
             const key = btn.getAttribute("data-um-tk-info");
             const tk = allTickets.find(x => ticketKeyOf(x) === key);
-            const detail = document.getElementById("umChatDetail");
-            if (!detail || !tk) return;
-            const cust = state.customers.find(c => (c.docId || c.uid) === tk.uid);
-            const displayName = cust ? getFullName(cust) : (tk.userName || "Kunde");
-            detail.innerHTML = `<h3 style="margin-top:0;">Ticket-Info #${esc(tk.ticketNumber || "Chat")}</h3>
-              <table style="width:100%;border-collapse:collapse;">
-                ${[
-                  ["Ticket-Nummer", "#" + esc(tk.ticketNumber || "Legacy-Chat")],
-                  ["Status", esc((STATUS_META[tk.status] || STATUS_META.offen).label)],
-                  ["Bearbeiter", esc(tk.assignedTo || "Nicht zugewiesen")],
-                  ["Kunde", esc(displayName)],
-                  ["Login-ID", esc(cust ? (cust.save_username || "—") : (tk.userUsername || "—"))],
-                  ["Kundenstatus", esc(cust ? getCustomerStatusLabel(getCustomerStatusKey(cust)) : "—")],
-                  ["Erste Nachricht", esc(tk.subject || "—")],
-                  ["Letzte Nachricht", esc(tk.lastMessageText || "—")],
-                  ["Erstellt am", tk.createdAt ? new Date(tk.createdAt).toLocaleString("de-DE") : "—"],
-                  ["Geschlossen", tk.closedAt ? `${new Date(tk.closedAt).toLocaleString("de-DE")} (${esc(tk.closedBy || "—")})` : "Offen"],
-                  ["Kanal", "App Kundenservice-Ticket"]
-                ].map(([k, v]) => `<tr><td style="border:1px solid #d1d5db;padding:9px;font-weight:700;width:170px;">${k}</td><td style="border:1px solid #d1d5db;padding:9px;">${v}</td></tr>`).join("")}
-              </table>
-              <div style="margin-top:14px;">
-                <button type="button" id="umBackToTicketChat" class="onboarding-btn-primary wt-preview-btn">Zurück zum Ticket-Chat</button>
-              </div>`;
-            document.getElementById("umBackToTicketChat")?.addEventListener("click", () => openTicketDetail(tk));
+            if (tk) openTicketInfoView(tk);
           });
         });
         listEl.querySelectorAll("[data-um-tk-close]").forEach(btn => {
@@ -4814,13 +7097,37 @@
             const key = btn.getAttribute("data-um-tk-close");
             const tk = allTickets.find(x => ticketKeyOf(x) === key);
             if (!tk || !tk.ticketId || !global.FKCloud.updateSupportTicketStatus) return;
-            const nextStatus = tk.status === "erledigt" ? "offen" : "erledigt";
-            await global.FKCloud.updateSupportTicketStatus(tk.ticketId, nextStatus, {
-              actorName: staffActorName,
-              ticketNumber: tk.ticketNumber,
-              chatId: tk.chatId,
-              addSystemMessage: true
-            }).catch(err => alert("Fehler: " + (err.message || err)));
+            const prevStatus = STATUS_META[tk.status] ? tk.status : "offen";
+            const nextStatus = prevStatus === "erledigt" ? "offen" : "erledigt";
+            try {
+              await global.FKCloud.updateSupportTicketStatus(tk.ticketId, nextStatus, {
+                actorName: staffActorName,
+                ticketNumber: tk.ticketNumber,
+                chatId: tk.chatId,
+                addSystemMessage: true
+              });
+              const nowMs = Date.now();
+              if (prevStatus === "erledigt" && nextStatus !== "erledigt") {
+                tk.lastActivityAt = nowMs;
+                tk.autoClosed = false;
+                tk.closedReason = "";
+                tk.closedAt = 0;
+                tk.closedBy = "";
+              } else if (nextStatus === "erledigt") {
+                tk.closedAt = nowMs;
+                tk.closedBy = staffActorName;
+                tk.autoClosed = false;
+                tk.closedReason = "manual_staff";
+              }
+              tk.status = nextStatus;
+              tk.updatedAt = nowMs;
+              renderFilteredTicketList();
+              if (ticketKeyOf(tk) === selectedTicketKey && !isDetailInfoView) {
+                openTicketDetail(tk);
+              }
+            } catch (err) {
+              alert("Fehler: " + (err.message || err));
+            }
           });
         });
       };
@@ -4828,24 +7135,94 @@
       box.querySelectorAll("[data-um-chat-cat]").forEach(el => {
         el.addEventListener("click", () => {
           activeFolder = el.getAttribute("data-um-chat-cat") || "offen";
+          closeTicketDetailPane();
           renderFilteredTicketList();
+          ensureTicketMessagesIndexed(activeFolder);
         });
+      });
+      box.querySelectorAll("[data-um-tk-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.getAttribute("data-um-tk-filter");
+          if (key === "all") {
+            activeTypeFilters.clear();
+          } else if (activeTypeFilters.has(key)) {
+            activeTypeFilters.delete(key);
+          } else {
+            activeTypeFilters.add(key);
+          }
+          renderFilteredTicketList();
+          ensureTicketMessagesIndexed(activeFolder);
+        });
+      });
+      document.getElementById("umTicketSearchClear")?.addEventListener("click", () => {
+        searchQuery = "";
+        const inp = document.getElementById("umTicketSearch");
+        if (inp) { inp.value = ""; inp.focus(); }
+        renderFilteredTicketList();
+        if (typeof activeDetailRefreshCb === "function") activeDetailRefreshCb();
       });
       document.getElementById("umTicketSearch")?.addEventListener("input", e => {
         searchQuery = e.target.value || "";
         renderFilteredTicketList();
+        if (typeof activeDetailRefreshCb === "function") activeDetailRefreshCb();
+        ensureTicketMessagesIndexed(activeFolder);
       });
 
-      if (global.FKCloud && typeof global.FKCloud.subscribeKundenserviceTickets === "function") {
-        state.unsubTicketList = global.FKCloud.subscribeKundenserviceTickets(list => {
-          allTickets = Array.isArray(list) ? list : [];
-          renderFilteredTicketList();
+      const onTicketsLoaded = list => {
+        allTickets = Array.isArray(list) ? list : [];
+        sweepExpiredTickets();
+        renderFilteredTicketList();
+        ensureTicketMessagesIndexed(activeFolder);
+        maybeRunDailyTicketPdfSchedule();
+        if (selectedTicketKey && !isDetailInfoView && activeFolder !== "pdf" && activeFolder !== "archiv") {
+          const activeTk = allTickets.find(x => ticketKeyOf(x) === selectedTicketKey);
+          if (activeTk) {
+            const nextSt = STATUS_META[activeTk.status] ? activeTk.status : "offen";
+            const nextAssigned = activeTk.assignedTo || "";
+            if (nextSt !== selectedTicketStatus || nextAssigned !== selectedTicketAssignedTo) {
+              openTicketDetail(activeTk);
+            } else {
+              updateLiveCountdownBars();
+            }
+          }
+        }
+      };
+
+      if (global.FKCloud) {
+        Promise.all([
+          typeof global.FKCloud.getCompanyProfile === "function" ? global.FKCloud.getCompanyProfile().catch(() => null) : Promise.resolve(null),
+          typeof global.FKCloud.getTicketPdfSchedule === "function" ? global.FKCloud.getTicketPdfSchedule().catch(() => null) : Promise.resolve(null),
+          typeof global.FKCloud.getTicketPdfArchives === "function" ? global.FKCloud.getTicketPdfArchives(25).catch(() => []) : Promise.resolve([])
+        ]).then(([comp, sched, archs]) => {
+          if (!box.isConnected) return;
+          if (comp) {
+            companyProfile = Object.assign({}, companyProfile, comp);
+            try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(companyProfile)); } catch (_) {}
+          }
+          if (sched) pdfSchedule = Object.assign({}, pdfSchedule, sched);
+          if (Array.isArray(archs)) pdfArchives = archs;
+          updateFolderHighlights();
+          maybeRunDailyTicketPdfSchedule();
+          if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+          else if (activeFolder === "archiv") renderFilteredTicketList();
         });
+      }
+      const onCompanyUpdated = ev => {
+        if (!box.isConnected) {
+          window.removeEventListener("fk-company-profile-updated", onCompanyUpdated);
+          return;
+        }
+        if (ev && ev.detail) {
+          companyProfile = Object.assign({}, companyProfile, ev.detail);
+          if (activeFolder === "pdf") renderPdfCreatorWorkspace();
+        }
+      };
+      window.addEventListener("fk-company-profile-updated", onCompanyUpdated);
+
+      if (global.FKCloud && typeof global.FKCloud.subscribeKundenserviceTickets === "function") {
+        state.unsubTicketList = global.FKCloud.subscribeKundenserviceTickets(onTicketsLoaded);
       } else if (global.FKCloud && typeof global.FKCloud.getKundenserviceTickets === "function") {
-        global.FKCloud.getKundenserviceTickets().then(list => {
-          allTickets = Array.isArray(list) ? list : [];
-          renderFilteredTicketList();
-        }).catch(() => {});
+        global.FKCloud.getKundenserviceTickets().then(onTicketsLoaded).catch(() => {});
       }
     };
   }
@@ -4854,37 +7231,165 @@
     state.activeView = "warnungen";
     state.activeContainer = container;
     state.activeCtx = ctx || {};
-    const redList = state.customers.filter(c => Number(c.openPayments || 0) > 0);
-    const yellowList = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated"));
+    const redList = state.customers
+      .filter(c => Number(c.openPayments || 0) > 0)
+      .sort((a, b) => (Number(b.openPayments || 0) - Number(a.openPayments || 0)) || getFullName(a).localeCompare(getFullName(b), "de"));
+    const yellowList = state.customers
+      .filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated"))
+      .sort((a, b) => getFullName(a).localeCompare(getFullName(b), "de"));
     const mig = state.migration;
+
+    const buildWarnTableHtml = (tableId, wrapId, topScrollId, colAttr, resizeAttr, colDefs, rowsHtml) => `
+      <div id="${topScrollId}" class="um-top-scroll" style="display:none;overflow-x:auto;overflow-y:hidden;margin-bottom:6px;"><div style="height:1px;"></div></div>
+      <div class="um-table-wrap" id="${wrapId}">
+        <table class="um-table um-table-grid" id="${tableId}" style="table-layout:fixed;width:100%;border-collapse:collapse;">${TABLE_GRID_CSS}
+          <colgroup>
+            ${colDefs.map(cd => `<col ${colAttr}="${esc(cd.key)}" style="width:${cd.width}px;">`).join("")}
+          </colgroup>
+          <thead>
+            <tr>
+              ${colDefs.map((cd, i) => `<th ${i === colDefs.length - 1 ? 'class="um-col-actions" style="text-align:left;"' : 'style="position:relative;"'}>${esc(cd.label)}${i < colDefs.length - 1 ? resizeHandleHtml(resizeAttr, cd.key) : ""}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+
+    const redCols = [
+      { key: "name", label: "Kunde", width: 290 },
+      { key: "status", label: "Status", width: 145 },
+      { key: "betrag", label: "Offene Zahlung", width: 150 },
+      { key: "studio", label: "Studio & Tarif", width: 200 },
+      { key: "kontakt", label: "Kontakt", width: 220 },
+      { key: "verwalten", label: "Verwalten", width: 170 }
+    ];
+    const yellowCols = [
+      { key: "name", label: "Kunde", width: 290 },
+      { key: "status", label: "Status", width: 155 },
+      { key: "grund", label: "Konflikt-Grund", width: 250 },
+      { key: "studio", label: "Studio & Tarif", width: 185 },
+      { key: "kontakt", label: "Kontakt", width: 210 },
+      { key: "verwalten", label: "Verwalten", width: 220 }
+    ];
+
     container.innerHTML = `
       <div class="webseite-view um-view">
-        <div class="ac-hero-head"><div>
-          <h2>Warnungen</h2>
-          <p class="webseite-subtitle">Rot = dringend bearbeiten · Gelb = anschauen, nicht dringend.</p>
-        </div></div>
+        <div class="ac-hero-head">
+          <div>
+            <h2>Warnungen</h2>
+            <p class="webseite-subtitle">Rot = dringend bearbeiten (${redList.length}) · Gelb = anschauen, nicht dringend (${yellowList.length}).</p>
+          </div>
+          <div class="ac-head-actions">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umWarnRefreshBtn">↻ Aktualisieren</button>
+          </div>
+        </div>
         ${mig.summary ? `<p style="opacity:.8;">Migration: ${mig.summary.checked} User geprüft, ${mig.summary.migrated} angepasst · aktuell ${state.customers.length} User gesamt.</p>` : ""}
-        <h3 style="color:#dc2626;">🔺 Dringend (${redList.length})</h3>
-        ${redList.length ? redList.map(c => `<div style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
-          ${avatarHtml(c, 40)}
-          <div style="flex:1;"><strong>${esc(getFullName(c))}</strong>
-          <div style="opacity:.75;font-size:13px;">Offene Zahlungen: ${Number(c.openPayments || 0).toFixed(2).replace(".", ",")} € · Login-ID: ${esc(c.save_username || "—")}</div></div>
-          <button type="button" class="um-act-btn" data-um-cedit="${esc(c.docId || c.uid)}">✎ Öffnen</button>
-        </div>`).join("") : `<p style="opacity:.75;">Keine dringenden Warnungen.</p>`}
-        <h3 style="color:#a16207;margin-top:22px;">🔺 Anschauen (${yellowList.length})</h3>
-        ${yellowList.length ? yellowList.map(c => {
+
+        <h3 style="color:#dc2626;margin:16px 0 8px;">🔺 Dringend (${redList.length})</h3>
+        ${redList.length ? buildWarnTableHtml("umWarnRedTable", "umWarnRedWrap", "umWarnRedTopScroll", "data-um-wrcol", "data-um-wrresize", redCols, redList.map(c => {
+          const cid = c.docId || c.uid;
+          const st = getCustomerStatusKey(c);
+          return `
+            <tr>
+              <td>
+                <div class="um-user-cell">
+                  <span data-um-cedit="${esc(cid)}" title="Nutzerverwaltung öffnen" style="cursor:pointer;display:inline-flex;align-items:center;">${avatarHtml(c, 40)}</span>
+                  <div>
+                    <div class="um-user-name">${esc(getFullName(c))}</div>
+                    <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || "—")}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="um-badge-stack">
+                  <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                  <span class="um-status-pill is-blocked">Offene Zahlung</span>
+                </div>
+              </td>
+              <td><strong style="color:#dc2626;">${formatEuro(c.openPayments)}</strong></td>
+              <td>
+                <div class="um-cell-strong">${esc(c.favStudio || c.favoriteStudio || "—")}</div>
+                <div class="um-cell-sub">${esc(c.membershipTier || c.contract || "Kein Vertrag")}</div>
+              </td>
+              <td>
+                <div class="um-cell-strong">${esc(c.email || "—")}</div>
+                <div class="um-cell-sub">${esc(c.phoneMobile || c.phoneLandline || "Kein Telefon")}</div>
+              </td>
+              <td class="um-col-actions" style="text-align:left;">
+                <div class="um-row-actions" style="justify-content:flex-start;">
+                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">✎ Öffnen</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine dringenden Warnungen</strong></p><p>Alle Zahlungen sind ausgeglichen.</p></div></div>`}
+
+        <h3 style="color:#a16207;margin:24px 0 8px;">🔺 Anschauen (${yellowList.length})</h3>
+        ${yellowList.length ? buildWarnTableHtml("umWarnYellowTable", "umWarnYellowWrap", "umWarnYellowTopScroll", "data-um-wycol", "data-um-wyresize", yellowCols, yellowList.map(c => {
+          const cid = c.docId || c.uid;
           const st = getCustomerStatusKey(c);
           const confirmSt = (st === "member" || st === "prospect" || st === "guest" || st === "former_member") ? st : "prospect";
-          return `<div style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.07);">
-          ${avatarHtml(c, 40)}
-          <div style="flex:1;"><strong>${esc(getFullName(c))}</strong>
-          <div style="opacity:.75;font-size:13px;">${esc(c.accountStatusConflictReason || "Konflikt prüfen")} · Login-ID: ${esc(c.save_username || "—")}</div></div>
-          <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
-          <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(c.docId || c.uid)}" data-um-confirm-status="${confirmSt}">✓ Bestätigen</button>
-          <button type="button" class="um-act-btn" data-um-cedit="${esc(c.docId || c.uid)}">✎ Korrigieren</button>
-        </div>`; }).join("") : `<p style="opacity:.75;">Keine gelben Warnungen.</p>`}
+          return `
+            <tr class="is-conflict-row">
+              <td>
+                <div class="um-user-cell">
+                  <span data-um-cedit="${esc(cid)}" title="Nutzerverwaltung öffnen" style="cursor:pointer;display:inline-flex;align-items:center;">${avatarHtml(c, 40)}</span>
+                  <div>
+                    <div class="um-user-name">${esc(getFullName(c))}</div>
+                    <div class="um-user-sub">${esc(c.profileName || c.view_username || c.save_username)} · Login-ID: <code>${esc(c.save_username || "—")}</code> · <span class="um-uid-chip">${esc(c.uid)}</span></div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="um-badge-stack">
+                  <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
+                  <span class="um-status-pill is-conflict">⚠ Konflikt</span>
+                </div>
+              </td>
+              <td title="${esc(c.accountStatusConflictReason || "Konflikt prüfen")}">${esc(c.accountStatusConflictReason || "Konflikt prüfen")}</td>
+              <td>
+                <div class="um-cell-strong">${esc(c.favStudio || c.favoriteStudio || "—")}</div>
+                <div class="um-cell-sub">${esc(c.membershipTier || c.contract || "Kein Vertrag")}</div>
+              </td>
+              <td>
+                <div class="um-cell-strong">${esc(c.email || "—")}</div>
+                <div class="um-cell-sub">${esc(c.phoneMobile || c.phoneLandline || "Kein Telefon")}</div>
+              </td>
+              <td class="um-col-actions" style="text-align:left;">
+                <div class="um-row-actions" style="justify-content:flex-start;">
+                  <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(cid)}" data-um-confirm-status="${confirmSt}">✓ Bestätigen</button>
+                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">✎ Korrigieren</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine gelben Warnungen</strong></p><p>Alle Kontostatus-Einträge sind eindeutig.</p></div></div>`}
       </div>`;
     resolveAvatarImages(container);
+    if (redList.length) {
+      bindTableResizeAndDualScroll({
+        tableId: "umWarnRedTable",
+        wrapId: "umWarnRedWrap",
+        topScrollId: "umWarnRedTopScroll",
+        colAttr: "data-um-wrcol",
+        resizeAttr: "data-um-wrresize",
+        storageKey: "fk_um_wrcol_widths",
+        minWidths: { name: 180, status: 120, betrag: 110, studio: 140, kontakt: 150, verwalten: 130 }
+      });
+    }
+    if (yellowList.length) {
+      bindTableResizeAndDualScroll({
+        tableId: "umWarnYellowTable",
+        wrapId: "umWarnYellowWrap",
+        topScrollId: "umWarnYellowTopScroll",
+        colAttr: "data-um-wycol",
+        resizeAttr: "data-um-wyresize",
+        storageKey: "fk_um_wycol_widths",
+        minWidths: { name: 180, status: 120, grund: 160, studio: 140, kontakt: 150, verwalten: 180 }
+      });
+    }
+    document.getElementById("umWarnRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
     container.querySelectorAll("[data-um-cedit]").forEach(btn => {
       btn.addEventListener("click", () => {
         const found = state.customers.find(x => (x.docId || x.uid) === btn.getAttribute("data-um-cedit"));

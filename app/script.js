@@ -27,6 +27,10 @@ const createdAdminNameDisplay = document.getElementById('createdAdminNameDisplay
 let pendingInitialOwner = null;
 let lastCreatedAdminUsername = '';
 const openAppearancePopupBtn = document.getElementById('openAppearancePopup');
+const openCompanyAddressPopupBtn = document.getElementById('openCompanyAddressPopup');
+const companyAddressPopup = document.getElementById('companyAddressPopup');
+const closeCompanyAddressPopupBtn = document.getElementById('closeCompanyAddressPopup');
+const btnSaveCompanyAddress = document.getElementById('btnSaveCompanyAddress');
 const appearanceScrim = document.getElementById('appearanceScrim');
 const appearancePopup = document.getElementById('appearancePopup');
 const closeAppearancePopupBtn = document.getElementById('closeAppearancePopup');
@@ -161,6 +165,9 @@ openMenu.addEventListener('click', (e) => {
 // 2: Profil-Menü Steuerung
 openProfile.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (currentUser && typeof window.updateCurrentUserProfileVisuals === 'function') {
+        window.updateCurrentUserProfileVisuals(currentUser);
+    }
     profileMenu.classList.toggle('active');
     sideMenu.classList.remove('active');
 });
@@ -230,29 +237,133 @@ function showAdminSetupError(msg) {
     }
 }
 
+let _avatarRenderNonce = 0;
+
+function computeAvatarInitials(userObj) {
+    const u = userObj || {};
+    const fn = String(u.firstName || '').trim();
+    const ln = String(u.lastName || '').trim();
+    if (fn || ln) return ((fn[0] || '') + (ln[0] || '')).toUpperCase() || 'U';
+    const vn = String(u.profileName || u.view_username || u.save_username || 'U').trim();
+    return vn.slice(0, 2).toUpperCase() || 'U';
+}
+
+function applyAvatarUrlToPair(imgId, initId, url, initials) {
+    const imgEl = document.getElementById(imgId);
+    const initEl = document.getElementById(initId);
+    if (initEl) initEl.textContent = initials;
+    if (!imgEl) {
+        if (initEl) initEl.style.display = 'inline-block';
+        return;
+    }
+    if (!url) {
+        imgEl.style.display = 'none';
+        imgEl.removeAttribute('src');
+        if (initEl) initEl.style.display = 'inline-block';
+        return;
+    }
+    imgEl.onload = () => {
+        imgEl.style.display = 'block';
+        if (initEl) initEl.style.display = 'none';
+    };
+    imgEl.onerror = () => {
+        imgEl.style.display = 'none';
+        if (initEl) initEl.style.display = 'inline-block';
+    };
+    imgEl.src = url;
+    if (imgEl.complete && imgEl.naturalWidth > 0) {
+        imgEl.style.display = 'block';
+        if (initEl) initEl.style.display = 'none';
+    }
+}
+
+window.updateCurrentUserProfileVisuals = async function(userObj) {
+    const u = userObj || currentUser;
+    if (!u) return;
+    const nonce = ++_avatarRenderNonce;
+    const initials = computeAvatarInitials(u);
+    const displayName = u.view_username || u.profileName || u.save_username || 'Nutzer';
+    const profileDisplay = document.getElementById('profileUsernameDisplay');
+    if (profileDisplay) profileDisplay.textContent = displayName;
+
+    let rawPic = String(u.profilePicUrl || '').trim();
+    if (!rawPic || rawPic === 'default' || rawPic === 'default_group') rawPic = '';
+
+    // Synchroner Vorab-Zustand (Initialen oder direktes Bild)
+    let previewUrl = '';
+    if (rawPic && !rawPic.startsWith('fkblob://')) {
+        const ver = Number(u.photoUpdatedAt || u.updatedAt || 0);
+        previewUrl = /^https?:/i.test(rawPic) && ver > 0 && !/[?&]v=/.test(rawPic)
+            ? rawPic + (rawPic.includes('?') ? '&v=' : '?v=') + ver
+            : rawPic;
+    }
+    applyAvatarUrlToPair('profileImage', 'profileTriggerInitials', previewUrl, initials);
+    applyAvatarUrlToPair('profileMenuImage', 'profileMenuInitials', previewUrl, initials);
+
+    // Fallback: Kategorie-Profilbild / Admin-Konto / verknüpftes Mitgliederprofil nachladen
+    if (!rawPic && window.FKCloud) {
+        const cats = Array.isArray(u.categories)
+            ? u.categories.map(c => String(c || '').trim().toLowerCase()).filter(c => c && c !== 'keine')
+            : [];
+        const backupSet = new Set(Array.isArray(u.backupCategories) ? u.backupCategories.map(c => String(c || '').trim().toLowerCase()) : []);
+        const primaryCats = cats.filter(c => !backupSet.has(c));
+        const lookupKeys = primaryCats.length ? primaryCats : (u.isAdmin ? ['admin'] : cats);
+        for (const catKey of lookupKeys) {
+            if (typeof window.FKCloud.getCentralProfile === 'function') {
+                const central = await window.FKCloud.getCentralProfile(catKey).catch(() => null);
+                const cPic = central && central.profilePicUrl ? String(central.profilePicUrl).trim() : '';
+                if (cPic && cPic !== 'default') {
+                    rawPic = cPic;
+                    break;
+                }
+            }
+        }
+        if (!rawPic && Array.isArray(ALL_MEMBERS) && ALL_MEMBERS.length) {
+            const matchMember = ALL_MEMBERS.find(m =>
+                (u.createdByInitialUid && m.uid === u.createdByInitialUid) ||
+                (u.save_username && m.save_username === String(u.save_username).toLowerCase())
+            );
+            const mPic = matchMember && matchMember.profilePicUrl ? String(matchMember.profilePicUrl).trim() : '';
+            if (mPic && mPic !== 'default') rawPic = mPic;
+        }
+    }
+
+    if (nonce !== _avatarRenderNonce || !rawPic) return;
+
+    let finalUrl = rawPic;
+    if (rawPic.startsWith('fkblob://') && window.FKCloud && typeof window.FKCloud.resolveMediaRef === 'function') {
+        finalUrl = (await window.FKCloud.resolveMediaRef(rawPic).catch(() => '')) || '';
+    } else {
+        const ver = Number(u.photoUpdatedAt || u.updatedAt || 0);
+        if (/^https?:/i.test(rawPic) && ver > 0 && !/[?&]v=/.test(rawPic)) {
+            finalUrl = rawPic + (rawPic.includes('?') ? '&v=' : '?v=') + ver;
+        }
+    }
+
+    if (nonce !== _avatarRenderNonce || !finalUrl) return;
+    applyAvatarUrlToPair('profileImage', 'profileTriggerInitials', finalUrl, initials);
+    applyAvatarUrlToPair('profileMenuImage', 'profileMenuInitials', finalUrl, initials);
+};
+
 function enterWebToolDashboard(userObj, loginInputUser) {
     currentUser = userObj;
     if (stayLoggedInToggle && stayLoggedInToggle.checked) {
         localStorage.setItem('stayLoggedInUser', loginInputUser || userObj.view_username || '');
     }
 
-    const profileDisplay = document.getElementById('profileUsernameDisplay');
-    if (profileDisplay) profileDisplay.textContent = userObj.view_username;
-
-    const profileImg = document.getElementById('profileImage');
-    if (profileImg && userObj.profilePicUrl && userObj.profilePicUrl !== 'default') {
-        profileImg.src = userObj.profilePicUrl;
-    }
-
     setPasswordVisible(false);
     if (firstLoginOnboarding) firstLoginOnboarding.style.display = 'none';
     loginArea.style.display = 'none';
     homeScreen.style.display = 'block';
-    openProfile.style.display = 'block';
+    openProfile.style.display = 'flex';
+    window.updateCurrentUserProfileVisuals(userObj);
 
     showView('home');
     initStudios();
     startCloudSubscriptions();
+    if (window.FKCloud && typeof window.FKCloud.setKundenserviceOnline === 'function') {
+        window.FKCloud.setKundenserviceOnline(true);
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -304,10 +415,23 @@ if (onboardingToLoginBtn) {
 }
 
 if (adminSetupForm) {
+    ['adminFirstName', 'adminLastName'].forEach(fid => {
+        const el = document.getElementById(fid);
+        if (!el) return;
+        el.addEventListener('input', () => {
+            const cleaned = el.value.replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]/g, '');
+            if (cleaned !== el.value) {
+                el.value = cleaned;
+                showAdminSetupError('Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten.');
+            }
+        });
+    });
+
     adminSetupForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         showAdminSetupError('');
 
+        const latinNameRe = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]+$/;
         const firstName = (document.getElementById('adminFirstName')?.value || '').trim();
         const lastName = (document.getElementById('adminLastName')?.value || '').trim();
         const email = (document.getElementById('adminEmail')?.value || '').trim();
@@ -318,6 +442,10 @@ if (adminSetupForm) {
 
         if (!firstName || !lastName || !email || !phone || !username || !password || !passwordConfirm) {
             showAdminSetupError('Bitte füllen Sie alle Pflichtfelder aus.');
+            return;
+        }
+        if (!latinNameRe.test(firstName) || !latinNameRe.test(lastName)) {
+            showAdminSetupError('Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten (keine Zahlen, Leer- oder Sonderzeichen).');
             return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -359,6 +487,10 @@ if (adminSetupForm) {
                 showOnboardingStep(3);
             } else if (res.reason === 'username_taken') {
                 showAdminSetupError('Dieser Admin-Nutzername ist bereits vergeben. Bitte wählen Sie einen anderen.');
+            } else if (res.reason === 'invalid_name_chars') {
+                showAdminSetupError('Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten.');
+            } else if (res.reason === 'personnel_number_taken') {
+                showAdminSetupError('Diese Personalnummer ist bereits vergeben.');
             } else {
                 showAdminSetupError('Bitte prüfen Sie Ihre Eingaben.');
             }
@@ -541,8 +673,33 @@ function startCloudSubscriptions() {
             }));
         }
 
+        if (currentUser && typeof window.updateCurrentUserProfileVisuals === 'function') {
+            window.updateCurrentUserProfileVisuals(currentUser);
+        }
+
         refreshActiveViews();
     });
+
+    // 1b. Aktuelles WebTool-Konto live beobachten (Profilbild, Sperre oder Löschung sofort widerspiegeln)
+    if (currentUser && currentUser.isWebToolAdmin && currentUser.docId && typeof window.FKCloud.subscribeWebToolAdminById === 'function') {
+        window.FKCloud.subscribeWebToolAdminById(
+            currentUser.docId,
+            freshAdmin => {
+                if (!currentUser || !freshAdmin) return;
+                if (freshAdmin.isBlocked) {
+                    alert("Dein WebTool-Konto wurde gesperrt. Du wirst abgemeldet.");
+                    if (logoutBtn) logoutBtn.click();
+                    return;
+                }
+                currentUser = Object.assign({}, currentUser, freshAdmin);
+                window.updateCurrentUserProfileVisuals(currentUser);
+            },
+            () => {
+                alert("Dein WebTool-Konto wurde gelöscht. Du wirst zum Login zurückgeführt.");
+                if (logoutBtn) logoutBtn.click();
+            }
+        );
+    }
 
     // 2. Service Chats abonnieren
     if (currentUser) {
@@ -681,6 +838,9 @@ if (stayLoggedInToggle) {
 
 // 4: Abmelden Logik
 logoutBtn.addEventListener('click', () => {
+    if (window.FKCloud && typeof window.FKCloud.setKundenserviceOnline === 'function') {
+        window.FKCloud.setKundenserviceOnline(false);
+    }
     localStorage.removeItem('stayLoggedInUser');
     currentUser = null;
     pendingInitialOwner = null;
@@ -749,14 +909,18 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item" data-target="inhalte-cloud">Cloud-Status</div>
         `;
     } else if (platform === 'nutzer') {
+        const greyDivider = '<div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>';
         itemsHtml = `
+            ${greyDivider}
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
+            ${greyDivider}
+            <div class="right-menu-item" data-target="nutzer-warnungen">Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
+            ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
             <div class="right-menu-item" data-target="nutzer-email">E-Mail-Management</div>
             <div class="right-menu-item" data-target="nutzer-chat">Chat-Management</div>
             <div class="right-menu-item" data-target="nutzer-anruf">Anrufbeantworter</div>
-            <div class="right-menu-item" data-target="nutzer-warnungen">⚠ Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
         `;
     } else if (platform === 'android') {
         itemsHtml = `
@@ -3851,6 +4015,7 @@ function openAppearanceModal() {
     sideMenu.classList.remove('active');
     profileMenu.classList.remove('active');
     if (switchAppPopup) switchAppPopup.classList.remove('on');
+    if (companyAddressPopup) companyAddressPopup.classList.remove('on');
     const currentMode = localStorage.getItem('fk_webapp_theme') || (document.body.classList.contains('dark-mode') ? 'dark' : 'light');
     document.querySelectorAll('input[name="wtThemeMode"]').forEach(r => {
         r.checked = (r.value === currentMode);
@@ -3863,14 +4028,53 @@ function openSwitchAppModal() {
     sideMenu.classList.remove('active');
     profileMenu.classList.remove('active');
     if (appearancePopup) appearancePopup.classList.remove('on');
+    if (companyAddressPopup) companyAddressPopup.classList.remove('on');
     if (appearanceScrim) appearanceScrim.classList.add('on');
     if (switchAppPopup) switchAppPopup.classList.add('on');
+}
+
+async function openCompanyAddressModal() {
+    sideMenu.classList.remove('active');
+    profileMenu.classList.remove('active');
+    if (appearancePopup) appearancePopup.classList.remove('on');
+    if (switchAppPopup) switchAppPopup.classList.remove('on');
+    const msgEl = document.getElementById('wtCompanySaveMsg');
+    if (msgEl) msgEl.textContent = '';
+
+    let data = {};
+    try {
+        data = JSON.parse(localStorage.getItem('fk_webtool_company_profile_v1') || '{}') || {};
+    } catch (_) {}
+    const fillInputs = d => {
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+        setVal('wtCompanyName', d.companyName);
+        setVal('wtCompanyDept', d.department);
+        setVal('wtCompanyStreet', d.street);
+        setVal('wtCompanyZip', d.zipCode);
+        setVal('wtCompanyCity', d.city);
+        setVal('wtCompanyCountry', d.country || 'Deutschland');
+        setVal('wtCompanyPhone', d.phone);
+        setVal('wtCompanyEmail', d.email);
+        setVal('wtCompanyFooter', d.footerNote);
+    };
+    fillInputs(data);
+    if (appearanceScrim) appearanceScrim.classList.add('on');
+    if (companyAddressPopup) companyAddressPopup.classList.add('on');
+
+    if (window.FKCloud && typeof window.FKCloud.getCompanyProfile === 'function') {
+        const cloudProfile = await window.FKCloud.getCompanyProfile().catch(() => null);
+        if (cloudProfile) {
+            fillInputs(cloudProfile);
+            try { localStorage.setItem('fk_webtool_company_profile_v1', JSON.stringify(cloudProfile)); } catch (_) {}
+        }
+    }
 }
 
 function closeAppearanceModal() {
     if (appearanceScrim) appearanceScrim.classList.remove('on');
     if (appearancePopup) appearancePopup.classList.remove('on');
     if (switchAppPopup) switchAppPopup.classList.remove('on');
+    if (companyAddressPopup) companyAddressPopup.classList.remove('on');
 }
 
 applyWebToolTheme(localStorage.getItem('fk_webapp_theme') || 'light');
@@ -3881,6 +4085,12 @@ if (openAppearancePopupBtn) {
         openAppearanceModal();
     });
 }
+if (openCompanyAddressPopupBtn) {
+    openCompanyAddressPopupBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCompanyAddressModal();
+    });
+}
 if (switchToWebAppBtn) {
     switchToWebAppBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3889,7 +4099,42 @@ if (switchToWebAppBtn) {
 }
 if (closeAppearancePopupBtn) closeAppearancePopupBtn.addEventListener('click', closeAppearanceModal);
 if (closeSwitchAppPopupBtn) closeSwitchAppPopupBtn.addEventListener('click', closeAppearanceModal);
+if (closeCompanyAddressPopupBtn) closeCompanyAddressPopupBtn.addEventListener('click', closeAppearanceModal);
 if (appearanceScrim) appearanceScrim.addEventListener('click', closeAppearanceModal);
+if (btnSaveCompanyAddress) {
+    btnSaveCompanyAddress.addEventListener('click', async () => {
+        const getVal = id => (document.getElementById(id)?.value || '').trim();
+        const payload = {
+            companyName: getVal('wtCompanyName'),
+            department: getVal('wtCompanyDept'),
+            street: getVal('wtCompanyStreet'),
+            zipCode: getVal('wtCompanyZip'),
+            city: getVal('wtCompanyCity'),
+            country: getVal('wtCompanyCountry') || 'Deutschland',
+            phone: getVal('wtCompanyPhone'),
+            email: getVal('wtCompanyEmail'),
+            footerNote: getVal('wtCompanyFooter')
+        };
+        const msgEl = document.getElementById('wtCompanySaveMsg');
+        try { localStorage.setItem('fk_webtool_company_profile_v1', JSON.stringify(payload)); } catch (_) {}
+        if (window.FKCloud && typeof window.FKCloud.saveCompanyProfile === 'function') {
+            btnSaveCompanyAddress.disabled = true;
+            try {
+                const saved = await window.FKCloud.saveCompanyProfile(payload);
+                try { localStorage.setItem('fk_webtool_company_profile_v1', JSON.stringify(saved)); } catch (_) {}
+                if (msgEl) { msgEl.style.color = '#16a34a'; msgEl.textContent = '✓ Unternehmensadresse in der Cloud gespeichert.'; }
+                window.dispatchEvent(new CustomEvent('fk-company-profile-updated', { detail: saved }));
+            } catch (err) {
+                if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = 'Cloud-Fehler: ' + (err.message || err); }
+            } finally {
+                btnSaveCompanyAddress.disabled = false;
+            }
+        } else {
+            if (msgEl) { msgEl.style.color = '#16a34a'; msgEl.textContent = '✓ Lokal gespeichert.'; }
+            window.dispatchEvent(new CustomEvent('fk-company-profile-updated', { detail: payload }));
+        }
+    });
+}
 if (btnSaveTheme) {
     btnSaveTheme.addEventListener('click', () => {
         const sel = document.querySelector('input[name="wtThemeMode"]:checked');
@@ -3910,6 +4155,12 @@ window.addEventListener('DOMContentLoaded', () => {
     if (savedUser) {
         usernameInput.value = savedUser;
         if (stayLoggedInToggle) stayLoggedInToggle.checked = true;
+    }
+});
+
+window.addEventListener('beforeunload', () => {
+    if (currentUser && window.FKCloud && typeof window.FKCloud.setKundenserviceOnline === 'function') {
+        window.FKCloud.setKundenserviceOnline(false);
     }
 });
 
