@@ -8883,8 +8883,11 @@
 
     // ================= EXPERIENCE (1:1 Schema zu FitnessKindV6) =================
 
-    subscribeExperiencePosts(onUpdate, limitCount = 60) {
-      if (!init()) return () => {};
+    subscribeExperiencePosts(onUpdate, limitCount = 60, onError) {
+      if (!init()) {
+        if (typeof onError === "function") onError(new Error(lastError || "Cloud nicht verfügbar"));
+        return () => {};
+      }
       const mapPost = doc => {
         const d = doc.data() || {};
         const likedBy = Array.isArray(d.likedBy) ? d.likedBy.map(String) : [];
@@ -8909,6 +8912,7 @@
           taggedUsernames: Array.isArray(d.taggedUsernames) ? d.taggedUsernames.map(String) : [],
           timestamp: Number(d.timestamp || 0),
           likesCount: Number(d.likesCount != null ? d.likesCount : likedBy.length),
+          commentsCount: Number(d.commentsCount || 0),
           likedBy
         };
       };
@@ -8919,8 +8923,13 @@
           .onSnapshot(snap => {
             const list = [];
             snap.forEach(doc => list.push(mapPost(doc)));
-            if (typeof onUpdate === "function") onUpdate(list);
-          }, err => { console.warn("experience_posts:", err); })
+            if (typeof onUpdate === "function") {
+              onUpdate(list, { source: "Cloud (experience_posts)", syncedAt: Date.now(), error: null });
+            }
+          }, err => {
+            console.warn("experience_posts:", err);
+            if (typeof onError === "function") onError(err);
+          })
       );
     },
 
@@ -9056,42 +9065,254 @@
       return true;
     },
 
-    subscribeExperienceComments(postId, onUpdate) {
-      if (!init() || !postId) return () => {};
+    subscribeExperienceComments(postId, onUpdate, onError) {
+      if (!postId) return () => {};
+      if (!init()) {
+        if (typeof onError === "function") onError(new Error(lastError || "Cloud nicht verfügbar"));
+        return () => {};
+      }
+      const mapComment = doc => {
+        const d = doc.data() || {};
+        const likedBy = Array.isArray(d.likedBy) ? d.likedBy.map(String) : [];
+        const reactions = d.reactions && typeof d.reactions === "object" ? d.reactions : {};
+        const reactionsCount = Number(d.reactionsCount != null ? d.reactionsCount : Object.keys(reactions).length);
+        return {
+          id: doc.id,
+          authorUid: String(d.authorUid || ""),
+          authorName: String(d.authorName || "Mitglied"),
+          authorIsInternal: !!d.authorIsInternal,
+          text: String(d.text || ""),
+          mediaType: String(d.mediaType || "none"),
+          mediaUrl: String(d.mediaUrl || ""),
+          stickerId: String(d.stickerId || ""),
+          stickerLabel: String(d.stickerLabel || ""),
+          audioDurationSec: Number(d.audioDurationSec || 0),
+          parentCommentId: String(d.parentCommentId || ""),
+          replyToName: String(d.replyToName || ""),
+          likedBy,
+          likesCount: Number(d.likesCount != null ? d.likesCount : likedBy.length),
+          reactions,
+          reactionsCount,
+          repliesCount: Number(d.repliesCount || 0),
+          reportedCount: Number(d.reportedCount || 0),
+          timestamp: Number(d.timestamp || 0)
+        };
+      };
       return db.collection("experience_posts")
         .doc(String(postId))
         .collection("comments")
         .orderBy("timestamp", "asc")
-        .limit(100)
+        .limit(250)
         .onSnapshot(snap => {
           const list = [];
-          snap.forEach(doc => {
-            const d = doc.data() || {};
-            list.push({
-              id: doc.id,
-              authorUid: String(d.authorUid || ""),
-              authorName: String(d.authorName || "Mitglied"),
-              text: String(d.text || ""),
-              timestamp: Number(d.timestamp || 0)
-            });
-          });
-          if (typeof onUpdate === "function") onUpdate(list);
-        }, () => {});
+          snap.forEach(doc => list.push(mapComment(doc)));
+          if (typeof onUpdate === "function") {
+            onUpdate(list, { source: "Cloud (experience_posts/comments)", syncedAt: Date.now(), error: null });
+          }
+        }, err => {
+          console.warn("experience_comments:", err);
+          if (typeof onError === "function") onError(err);
+        });
     },
 
-    async addExperienceComment(postId, authorUid, authorName, text) {
-      if (!init() || !postId || !authorUid) throw new Error("Cloud nicht bereit");
-      const clean = String(text || "").trim();
-      if (!clean) return false;
-      await db.collection("experience_posts")
-        .doc(String(postId))
-        .collection("comments")
-        .add({
-          authorUid: String(authorUid),
-          authorName: String(authorName || "Mitglied"),
-          text: clean,
-          timestamp: Date.now()
+    async addExperienceComment(postId, authorUidOrPayload, authorName, text) {
+      if (!init() || !postId) throw new Error("Cloud nicht bereit");
+      const payload = (authorUidOrPayload && typeof authorUidOrPayload === "object")
+        ? authorUidOrPayload
+        : { authorUid: authorUidOrPayload, authorName, text };
+      const authorUid = String(payload.authorUid || "").trim();
+      if (!authorUid) throw new Error("Nutzer-ID fehlt");
+      const cleanText = String(payload.text || "").trim();
+      const mediaType = String(payload.mediaType || "none").trim() || "none";
+      const mediaUrl = String(payload.mediaUrl || "").trim();
+      const stickerId = String(payload.stickerId || "").trim();
+      const stickerLabel = String(payload.stickerLabel || "").trim();
+      if (!cleanText && !mediaUrl && !stickerId) return null;
+
+      const parentCommentId = String(payload.parentCommentId || "").trim();
+      const nowMs = Number(payload.timestamp || Date.now());
+      const docData = {
+        authorUid,
+        authorName: String(payload.authorName || "Mitglied").trim() || "Mitglied",
+        authorIsInternal: !!payload.authorIsInternal,
+        text: cleanText,
+        mediaType,
+        mediaUrl,
+        stickerId,
+        stickerLabel,
+        audioDurationSec: Number(payload.audioDurationSec || 0),
+        parentCommentId,
+        replyToName: String(payload.replyToName || "").trim(),
+        likedBy: [],
+        likesCount: 0,
+        reactions: {},
+        reactionsCount: 0,
+        repliesCount: 0,
+        reportedCount: 0,
+        timestamp: nowMs
+      };
+      const postRef = db.collection("experience_posts").doc(String(postId));
+      const addedRef = await postRef.collection("comments").add(docData);
+      const FV = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
+      if (FV && typeof FV.increment === "function") {
+        postRef.set({ commentsCount: FV.increment(1) }, { merge: true }).catch(() => {});
+        if (parentCommentId) {
+          postRef.collection("comments").doc(parentCommentId).set({ repliesCount: FV.increment(1) }, { merge: true }).catch(() => {});
+        }
+      }
+      return Object.assign({ id: addedRef.id }, docData);
+    },
+
+    async toggleExperienceCommentLike(postId, commentId, myUid) {
+      if (!init() || !postId || !commentId || !myUid) return null;
+      const uidStr = String(myUid);
+      const ref = db.collection("experience_posts").doc(String(postId)).collection("comments").doc(String(commentId));
+      return db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        const d = snap.data() || {};
+        const list = Array.isArray(d.likedBy) ? d.likedBy.map(String) : [];
+        const idx = list.indexOf(uidStr);
+        const liked = idx === -1;
+        if (liked) list.push(uidStr);
+        else list.splice(idx, 1);
+        tx.update(ref, { likedBy: list, likesCount: list.length });
+        return { liked, likesCount: list.length, likedBy: list };
+      });
+    },
+
+    async toggleExperienceCommentReaction(postId, commentId, myUid, emoji) {
+      if (!init() || !postId || !commentId || !myUid || !emoji) return null;
+      const uidStr = String(myUid);
+      const em = String(emoji).trim();
+      const ref = db.collection("experience_posts").doc(String(postId)).collection("comments").doc(String(commentId));
+      return db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        const d = snap.data() || {};
+        const reactions = Object.assign({}, d.reactions && typeof d.reactions === "object" ? d.reactions : {});
+        if (reactions[uidStr] === em) {
+          delete reactions[uidStr];
+        } else {
+          reactions[uidStr] = em;
+        }
+        const count = Object.keys(reactions).length;
+        tx.update(ref, { reactions, reactionsCount: count });
+        return { reactions, reactionsCount: count, mine: reactions[uidStr] || "" };
+      });
+    },
+
+    async uploadExperienceCommentMedia(postId, uid, file, mediaKind) {
+      if (!file || !postId) return "";
+      const mime = String(file.type || "").toLowerCase();
+      const readDataUrlFallback = () => new Promise((resolve, reject) => {
+        if (file.size > 1.5 * 1024 * 1024) {
+          return reject(new Error("Datei zu groß ohne Cloud Storage (max. 1,5 MB für lokalen Fallback)."));
+        }
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result || ""));
+        r.onerror = () => reject(new Error("Datei konnte nicht gelesen werden."));
+        r.readAsDataURL(file);
+      });
+      if (!init() || !storage) return readDataUrlFallback();
+      const isAudio = mediaKind === "audio" || mime.startsWith("audio/");
+      const nameExt = (file.name && file.name.includes(".")) ? file.name.split(".").pop().toLowerCase() : "";
+      const ext = isAudio
+        ? (mime.includes("mp4") || mime.includes("m4a") || nameExt === "m4a" ? "m4a" : mime.includes("ogg") ? "ogg" : "webm")
+        : (mime === "image/gif" || nameExt === "gif") ? "gif"
+        : (mime === "image/png" || nameExt === "png") ? "png"
+        : (mime === "image/webp" || nameExt === "webp") ? "webp" : "jpg";
+      const safePost = String(postId).replace(/[^a-z0-9_-]/gi, "_");
+      const safeUid = String(uid || "user").replace(/[^a-z0-9_-]/gi, "_");
+      const storagePath = `experience_comments/${safePost}/${safeUid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`;
+      const contentType = file.type || (isAudio ? (ext === "m4a" ? "audio/mp4" : "audio/webm") : (ext === "gif" ? "image/gif" : "image/jpeg"));
+      try {
+        const ref = storage.ref().child(storagePath);
+        await ref.put(file, { contentType });
+        return await ref.getDownloadURL();
+      } catch (err) {
+        if (file.size <= 1.5 * 1024 * 1024) {
+          return readDataUrlFallback();
+        }
+        throw err;
+      }
+    },
+
+    async reportExperienceComment(payload) {
+      if (!init() || !payload || !payload.postId || !payload.commentId) throw new Error("Cloud nicht bereit");
+      const nowMs = Date.now();
+      const reportData = {
+        postId: String(payload.postId),
+        postAuthorName: String(payload.postAuthorName || ""),
+        postCaption: String(payload.postCaption || "").slice(0, 160),
+        commentId: String(payload.commentId),
+        commentAuthorUid: String(payload.commentAuthorUid || ""),
+        commentAuthorName: String(payload.commentAuthorName || "Mitglied"),
+        commentText: String(payload.commentText || "").slice(0, 500),
+        commentMediaType: String(payload.commentMediaType || "none"),
+        commentMediaUrl: String(payload.commentMediaUrl || ""),
+        reporterUid: String(payload.reporterUid || ""),
+        reporterName: String(payload.reporterName || "Mitglied"),
+        reason: String(payload.reason || "Unangemessener Inhalt"),
+        note: String(payload.note || "").trim().slice(0, 300),
+        status: "open",
+        timestamp: nowMs,
+        resolvedAt: 0,
+        resolvedBy: ""
+      };
+      const added = await db.collection("experience_comment_reports").add(reportData);
+      const FV = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
+      if (FV && typeof FV.increment === "function") {
+        db.collection("experience_posts").doc(String(payload.postId))
+          .collection("comments").doc(String(payload.commentId))
+          .set({ reportedCount: FV.increment(1) }, { merge: true }).catch(() => {});
+      }
+      return Object.assign({ id: added.id }, reportData);
+    },
+
+    subscribeExperienceCommentReports(onUpdate, onError) {
+      if (!init()) {
+        if (typeof onError === "function") onError(new Error(lastError || "Cloud nicht verfügbar"));
+        return () => {};
+      }
+      const unsub = db.collection("experience_comment_reports")
+        .onSnapshot(snap => {
+          const rows = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            rows.push(Object.assign({}, d, {
+              id: doc.id,
+              status: String(d.status || "open"),
+              timestamp: Number(d.timestamp || 0)
+            }));
+          });
+          rows.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+          if (typeof onUpdate === "function") {
+            onUpdate(rows, { source: "Cloud (experience_comment_reports)", syncedAt: Date.now(), error: null });
+          }
+        }, err => {
+          console.warn("experience_comment_reports:", err);
+          if (typeof onError === "function") onError(err);
         });
+      return () => { try { unsub(); } catch (_) {} };
+    },
+
+    async resolveExperienceCommentReport(reportId, status, resolvedBy, removeCommentOpts) {
+      if (!init() || !reportId) throw new Error("Cloud nicht bereit");
+      const nextStatus = status === "removed" ? "removed" : "resolved";
+      if (nextStatus === "removed" && removeCommentOpts && removeCommentOpts.postId && removeCommentOpts.commentId) {
+        const postRef = db.collection("experience_posts").doc(String(removeCommentOpts.postId));
+        await postRef.collection("comments").doc(String(removeCommentOpts.commentId)).delete().catch(() => {});
+        const FV = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
+        if (FV && typeof FV.increment === "function") {
+          postRef.set({ commentsCount: FV.increment(-1) }, { merge: true }).catch(() => {});
+        }
+      }
+      await db.collection("experience_comment_reports").doc(String(reportId)).set({
+        status: nextStatus,
+        resolvedAt: Date.now(),
+        resolvedBy: String(resolvedBy || "Admin")
+      }, { merge: true });
       return true;
     },
 

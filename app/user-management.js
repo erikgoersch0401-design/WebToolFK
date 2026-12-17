@@ -395,11 +395,14 @@
   const state = {
     customers: [],
     internals: [],
+    commentReports: [],
+    commentReportsMeta: { source: "Cloud (experience_comment_reports)", syncedAt: 0, error: "" },
     loaded: false,
     loading: false,
     lastSyncAt: 0,
     unsubCustomers: null,
     unsubInternals: null,
+    unsubCommentReports: null,
     custFilter: "all",       // all | member | prospect | guest | conflict | blocked
     custStudio: "all",
     custSearch: "",
@@ -439,6 +442,7 @@
     if (!n) return "—";
     try {
       return new Date(n).toLocaleString("de-DE", {
+        timeZone: "Europe/Berlin",
         day: "2-digit", month: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit"
       });
@@ -677,6 +681,26 @@
           saveLocalCache();
           rerenderCurrent();
         }
+      });
+    }
+    if (!state.unsubCommentReports && typeof global.FKCloud.subscribeExperienceCommentReports === "function") {
+      state.unsubCommentReports = global.FKCloud.subscribeExperienceCommentReports((reports, meta) => {
+        state.commentReports = Array.isArray(reports) ? reports : [];
+        state.commentReportsMeta = {
+          source: (meta && meta.source) || "Cloud (experience_comment_reports)",
+          syncedAt: (meta && meta.syncedAt) || Date.now(),
+          error: ""
+        };
+        updateWarningBadge();
+        if (state.activeView === "warnungen") rerenderCurrent();
+      }, err => {
+        state.commentReportsMeta = {
+          source: "Cloud (experience_comment_reports)",
+          syncedAt: Date.now(),
+          error: err && err.message ? err.message : String(err || "Listener-Fehler")
+        };
+        state.unsubCommentReports = null;
+        if (state.activeView === "warnungen") rerenderCurrent();
       });
     }
   }
@@ -3261,12 +3285,13 @@
     else startRealtimeSubscriptions();
   }
 
-  // Warnstufen: rot = dringend (offene Zahlungen), gelb = anschauen
+  // Warnstufen: rot = dringend (offene Zahlungen & gemeldete Community-Kommentare), gelb = anschauen
   // (Status-Konflikte, z. B. doppelte E-Mail).
   function getWarningCounts() {
     const red = state.customers.filter(c => Number(c.openPayments || 0) > 0).length;
     const yellow = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated")).length;
-    return { red, yellow, total: red + yellow };
+    const reports = (state.commentReports || []).filter(r => !r.status || r.status === "open").length;
+    return { red, yellow, reports, total: red + yellow + reports };
   }
   function updateWarningBadge() {
     const el = document.getElementById("umWarnBadge");
@@ -3274,7 +3299,9 @@
     const w = getWarningCounts();
     el.textContent = w.total > 0 ? String(w.total) : "";
     el.style.display = w.total > 0 ? "inline-flex" : "none";
-    el.style.background = w.red > 0 ? "#dc2626" : "#eab308";
+    el.style.background = (w.red > 0 || w.reports > 0) ? "#dc2626" : "#eab308";
+    const ts = formatTs(Math.max(Number(state.lastSyncAt || 0), Number(state.commentReportsMeta.syncedAt || 0)));
+    el.title = `Warnungen gesamt: ${w.total} (Zahlungen: ${w.red}, Konflikte: ${w.yellow}, Kommentar-Meldungen: ${w.reports}) · Quelle: Cloud (users + experience_comment_reports) · Stand: ${ts}`;
   }
   function mailAge(dateStr) {
     const then = new Date(dateStr).getTime();
@@ -8762,7 +8789,12 @@
     const yellowList = state.customers
       .filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated"))
       .sort((a, b) => getFullName(a).localeCompare(getFullName(b), "de"));
+    const allReports = Array.isArray(state.commentReports) ? state.commentReports : [];
+    const openReports = allReports.filter(r => !r.status || r.status === "open");
+    const closedReports = allReports.filter(r => r.status && r.status !== "open").slice(0, 15);
     const mig = state.migration;
+    const usersSyncLbl = `Quelle: Cloud (users) · Stand: ${formatTs(state.lastSyncAt || Date.now())}`;
+    const reportsSyncLbl = `Quelle: ${state.commentReportsMeta.source || "Cloud (experience_comment_reports)"} · Stand: ${formatTs(state.commentReportsMeta.syncedAt || Date.now())}`;
 
     const buildWarnTableHtml = (tableId, wrapId, topScrollId, colAttr, resizeAttr, colDefs, rowsHtml) => `
       <div id="${topScrollId}" class="um-top-scroll" style="display:none;overflow-x:auto;overflow-y:hidden;margin-bottom:6px;"><div style="height:1px;"></div></div>
@@ -8797,21 +8829,65 @@
       { key: "kontakt", label: "Kontakt", width: 210 },
       { key: "verwalten", label: "Verwalten", width: 220 }
     ];
+    const reportCols = [
+      { key: "zeit", label: "Gemeldet am", width: 155 },
+      { key: "grund", label: "Grund & Melder", width: 210 },
+      { key: "kommentar", label: "Kommentar-Inhalt", width: 320 },
+      { key: "beitrag", label: "Beitrag / Autor", width: 200 },
+      { key: "verwalten", label: "Aktionen", width: 250 }
+    ];
+
+    const listenerErrorsHtml = [
+      state.live.error ? `<div class="um-empty-state" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (users):</strong> ${esc(state.live.error)} · Stand: ${esc(formatTs(Date.now()))}</div>` : "",
+      state.commentReportsMeta.error ? `<div class="um-empty-state" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (experience_comment_reports):</strong> ${esc(state.commentReportsMeta.error)} · Stand: ${esc(formatTs(state.commentReportsMeta.syncedAt || Date.now()))}</div>` : ""
+    ].join("");
 
     container.innerHTML = `
       <div class="webseite-view um-view">
         <div class="ac-hero-head">
           <div>
             <h2>Warnungen</h2>
-            <p class="webseite-subtitle">Rot = dringend bearbeiten (${redList.length}) · Gelb = anschauen, nicht dringend (${yellowList.length}).</p>
+            <p class="webseite-subtitle">Gemeldete Kommentare: ${openReports.length} offen (${reportsSyncLbl}) · Offene Zahlungen: ${redList.length} · Kontostatus-Konflikte: ${yellowList.length} (${usersSyncLbl}).</p>
           </div>
           <div class="ac-head-actions">
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umWarnRefreshBtn">↻ Aktualisieren</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umWarnRefreshBtn">Aktualisieren</button>
           </div>
         </div>
-        ${mig.summary ? `<p style="opacity:.8;">Migration: ${mig.summary.checked} User geprüft, ${mig.summary.migrated} angepasst · aktuell ${state.customers.length} User gesamt.</p>` : ""}
+        ${listenerErrorsHtml}
+        ${mig.summary ? `<p style="opacity:.8;">Migration: ${mig.summary.checked} User geprüft, ${mig.summary.migrated} angepasst · aktuell ${state.customers.length} User gesamt (${esc(usersSyncLbl)}).</p>` : ""}
 
-        <h3 style="color:#dc2626;margin:16px 0 8px;">🔺 Dringend (${redList.length})</h3>
+        <h3 style="color:#dc2626;margin:16px 0 8px;">Gemeldete Community-Kommentare (${openReports.length} offen / ${allReports.length} gesamt · ${esc(reportsSyncLbl)})</h3>
+        ${openReports.length ? buildWarnTableHtml("umWarnReportsTable", "umWarnReportsWrap", "umWarnReportsTopScroll", "data-um-wrepcol", "data-um-wrepresize", reportCols, openReports.map(r => `
+            <tr>
+              <td>
+                <div class="um-cell-strong">${esc(formatTs(r.timestamp))}</div>
+                <div class="um-cell-sub">Status: Offen</div>
+              </td>
+              <td>
+                <div class="um-cell-strong" style="color:#dc2626;">${esc(r.reason || "Unangemessener Inhalt")}</div>
+                <div class="um-cell-sub">Melder: ${esc(r.reporterName || r.reporterUid || "Mitglied")}</div>
+                ${r.note ? `<div class="um-cell-sub">Hinweis: ${esc(r.note)}</div>` : ""}
+              </td>
+              <td>
+                <div class="um-cell-strong">${esc(r.commentAuthorName || "Mitglied")}</div>
+                <div class="um-cell-sub" style="white-space:pre-wrap;word-break:break-word;">${esc(r.commentText || (r.commentMediaType && r.commentMediaType !== "none" ? `Medien-Kommentar (${r.commentMediaType})` : "(kein Text)"))}</div>
+                ${r.commentMediaUrl ? `<div class="um-cell-sub">Medium (${esc(r.commentMediaType || "media")}): <a href="${esc(r.commentMediaUrl)}" target="_blank" rel="noopener">Öffnen</a></div>` : ""}
+              </td>
+              <td>
+                <div class="um-cell-strong">${esc(r.postAuthorName || "Community-Beitrag")}</div>
+                <div class="um-cell-sub">${esc((r.postCaption || "").slice(0, 90) || `Beitrag-ID: ${r.postId || "—"}`)}</div>
+              </td>
+              <td class="um-col-actions" style="text-align:left;">
+                <div class="um-row-actions" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;">
+                  <button type="button" class="um-act-btn is-ok" data-um-rep-resolve="${esc(r.id)}">Als geprüft erledigen</button>
+                  <button type="button" class="um-act-btn is-danger" data-um-rep-remove="${esc(r.id)}">Kommentar entfernen</button>
+                </div>
+              </td>
+            </tr>
+          `).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine offenen Kommentar-Meldungen</strong></p><p>Aktuell liegen keine offenen Community-Meldungen vor (${esc(reportsSyncLbl)}).</p></div></div>`}
+        ${closedReports.length ? `<p style="opacity:.75;font-size:12px;margin:6px 0 0;">Zuletzt bearbeitete Meldungen: ${closedReports.length} (${esc(reportsSyncLbl)}).</p>` : ""}
+
+        <h3 style="color:#dc2626;margin:22px 0 8px;">Dringend – Offene Zahlungen (${redList.length} · ${esc(usersSyncLbl)})</h3>
         ${redList.length ? buildWarnTableHtml("umWarnRedTable", "umWarnRedWrap", "umWarnRedTopScroll", "data-um-wrcol", "data-um-wrresize", redCols, redList.map(c => {
           const cid = c.docId || c.uid;
           const st = getCustomerStatusKey(c);
@@ -8843,14 +8919,14 @@
               </td>
               <td class="um-col-actions" style="text-align:left;">
                 <div class="um-row-actions" style="justify-content:flex-start;">
-                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">✎ Öffnen</button>
+                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">Öffnen</button>
                 </div>
               </td>
             </tr>
           `;
-        }).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine dringenden Warnungen</strong></p><p>Alle Zahlungen sind ausgeglichen.</p></div></div>`}
+        }).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine dringenden Zahlungs-Warnungen</strong></p><p>Alle Zahlungen sind ausgeglichen.</p></div></div>`}
 
-        <h3 style="color:#a16207;margin:24px 0 8px;">🔺 Anschauen (${yellowList.length})</h3>
+        <h3 style="color:#a16207;margin:24px 0 8px;">Anschauen – Kontostatus-Konflikte (${yellowList.length} · ${esc(usersSyncLbl)})</h3>
         ${yellowList.length ? buildWarnTableHtml("umWarnYellowTable", "umWarnYellowWrap", "umWarnYellowTopScroll", "data-um-wycol", "data-um-wyresize", yellowCols, yellowList.map(c => {
           const cid = c.docId || c.uid;
           const st = getCustomerStatusKey(c);
@@ -8869,7 +8945,7 @@
               <td>
                 <div class="um-badge-stack">
                   <span class="um-status-pill is-${st}">${esc(getCustomerStatusLabel(st))}</span>
-                  <span class="um-status-pill is-conflict">⚠ Konflikt</span>
+                  <span class="um-status-pill is-conflict">Konflikt</span>
                 </div>
               </td>
               <td title="${esc(c.accountStatusConflictReason || "Konflikt prüfen")}">${esc(c.accountStatusConflictReason || "Konflikt prüfen")}</td>
@@ -8883,8 +8959,8 @@
               </td>
               <td class="um-col-actions" style="text-align:left;">
                 <div class="um-row-actions" style="justify-content:flex-start;">
-                  <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(cid)}" data-um-confirm-status="${confirmSt}">✓ Bestätigen</button>
-                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">✎ Korrigieren</button>
+                  <button type="button" class="um-act-btn is-ok" data-um-confirm-conflict="${esc(cid)}" data-um-confirm-status="${confirmSt}">Bestätigen</button>
+                  <button type="button" class="um-act-btn" data-um-cedit="${esc(cid)}">Korrigieren</button>
                 </div>
               </td>
             </tr>
@@ -8892,6 +8968,17 @@
         }).join("")) : `<div class="um-table-wrap"><div class="um-empty-state"><p><strong>Keine gelben Warnungen</strong></p><p>Alle Kontostatus-Einträge sind eindeutig.</p></div></div>`}
       </div>`;
     resolveAvatarImages(container);
+    if (openReports.length) {
+      bindTableResizeAndDualScroll({
+        tableId: "umWarnReportsTable",
+        wrapId: "umWarnReportsWrap",
+        topScrollId: "umWarnReportsTopScroll",
+        colAttr: "data-um-wrepcol",
+        resizeAttr: "data-um-wrepresize",
+        storageKey: "fk_um_wrepcol_widths",
+        minWidths: { zeit: 120, grund: 160, kommentar: 220, beitrag: 150, verwalten: 200 }
+      });
+    }
     if (redList.length) {
       bindTableResizeAndDualScroll({
         tableId: "umWarnRedTable",
@@ -8915,6 +9002,41 @@
       });
     }
     document.getElementById("umWarnRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    const adminName = (ctx && ctx.currentAdmin && (ctx.currentAdmin.name || ctx.currentAdmin.username)) || "Studiomanager";
+    container.querySelectorAll("[data-um-rep-resolve]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const rid = btn.getAttribute("data-um-rep-resolve");
+        if (!rid || !global.FKCloud || typeof global.FKCloud.resolveExperienceCommentReport !== "function") return;
+        btn.disabled = true;
+        try {
+          await global.FKCloud.resolveExperienceCommentReport(rid, "resolved", adminName);
+          showToast("Kommentar-Meldung als geprüft markiert.");
+          updateWarningBadge();
+        } catch (err) {
+          btn.disabled = false;
+          showToast("Fehler beim Bearbeiten der Meldung: " + ((err && err.message) || err), true);
+        }
+      });
+    });
+    container.querySelectorAll("[data-um-rep-remove]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const rid = btn.getAttribute("data-um-rep-remove");
+        const rep = (state.commentReports || []).find(x => x.id === rid);
+        if (!rep || !global.FKCloud || typeof global.FKCloud.resolveExperienceCommentReport !== "function") return;
+        btn.disabled = true;
+        try {
+          await global.FKCloud.resolveExperienceCommentReport(rid, "removed", adminName, {
+            postId: rep.postId,
+            commentId: rep.commentId
+          });
+          showToast("Gemeldeter Kommentar entfernt und Meldung abgeschlossen.");
+          updateWarningBadge();
+        } catch (err) {
+          btn.disabled = false;
+          showToast("Fehler beim Entfernen des Kommentars: " + ((err && err.message) || err), true);
+        }
+      });
+    });
     container.querySelectorAll("[data-um-cedit]").forEach(btn => {
       btn.addEventListener("click", () => {
         const found = state.customers.find(x => (x.docId || x.uid) === btn.getAttribute("data-um-cedit"));
