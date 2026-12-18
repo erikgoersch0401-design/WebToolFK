@@ -4284,6 +4284,17 @@
               <input type="checkbox" id="acWgWeatherFallback" ${apiCfg.weatherFallbackToOpenMeteo ? "checked" : ""}>
               Open-Meteo als automatischen Live-Fallback nutzen, falls kein OpenWeatherMap-Key hinterlegt ist
             </label>
+            <details style="margin:0 0 10px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:12px;line-height:1.45;color:#1e293b;">
+              <summary style="cursor:pointer;font-weight:700;color:#0f172a;">Wo finde ich den OpenWeatherMap API-Key? (Anleitung &amp; Direktlinks)</summary>
+              <ol style="margin:6px 0 5px 18px;padding:0;">
+                <li>Bei <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">OpenWeatherMap registrieren / anmelden</a>.</li>
+                <li>Direkt zu <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">My API keys</a> wechseln und den Standard-Key kopieren (oder neuen Namen eingeben → <strong>Generate</strong>).</li>
+                <li>Key oben eintragen und speichern (Hinweis: neue OpenWeatherMap-Keys brauchen bis zu 15–120 Minuten zur Aktivierung; solange springt Open-Meteo automatisch ein).</li>
+              </ol>
+              <div style="color:#475569;font-size:11.5px;">
+                <strong>Verlängerung &amp; Tarif:</strong> Der kostenlose Free-API-Key läuft nicht ab. Für höhere Abruf-Limits Tarif unter <a href="https://home.openweathermap.org/billing_plans" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">OpenWeatherMap Billing Plans</a> prüfen.
+              </div>
+            </details>
 
             <div class="ac-grid-2">
               <div class="wb-field">
@@ -5655,10 +5666,21 @@
             </div>
 
             <div class="ac-wg-test-row" style="margin-top:10px;">
-              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acCloudSaveApiBtn">☁ Modell &amp; API-Key in Cloud speichern</button>
-              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCloudTestWeatherBtn">⚡ Live-Wetter testen</button>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acCloudSaveApiBtn">Modell &amp; API-Key in Cloud speichern</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCloudTestWeatherBtn">Live-Wetter testen</button>
               <span id="acCloudWeatherMsg" class="ac-empty-hint">${esc(statusTestOut || (apiCfg.weatherApiKey ? "OpenWeatherMap API-Key hinterlegt." : "Noch kein API-Key hinterlegt (Open-Meteo Fallback aktiv)."))}</span>
             </div>
+            <details style="margin-top:10px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:12px;line-height:1.45;color:#1e293b;">
+              <summary style="cursor:pointer;font-weight:700;color:#0f172a;">Wo finde ich den OpenWeatherMap API-Key? (Anleitung &amp; Direktlinks)</summary>
+              <ol style="margin:6px 0 5px 18px;padding:0;">
+                <li>Bei <a href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">OpenWeatherMap anmelden / registrieren</a>.</li>
+                <li>Zu <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">My API keys</a> gehen, den Schlüssel kopieren und oben einfügen.</li>
+                <li>Auf <strong>Modell &amp; API-Key in Cloud speichern</strong> und danach auf <strong>Live-Wetter testen</strong> klicken (neue Keys brauchen bis zu 2 Stunden zur Aktivierung; Open-Meteo übernimmt solange automatisch).</li>
+              </ol>
+              <div style="color:#475569;font-size:11.5px;">
+                <strong>Verlängerung &amp; Tarif:</strong> Free-Keys laufen nicht ab. Für höhere Limits Tarif unter <a href="https://home.openweathermap.org/billing_plans" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">OpenWeatherMap Billing Plans</a> verwalten.
+              </div>
+            </details>
           </div>
 
           <div class="webseite-editor-card">

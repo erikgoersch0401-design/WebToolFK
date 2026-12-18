@@ -354,6 +354,18 @@
                 <button type="button" class="sys-secondary-btn" id="btnImportCloudConfigFile" style="display:none;">cloud-config.local.js laden…</button>
             </div>
             <div id="wtCloudKeyMsg" class="company-save-msg"></div>
+            <details class="fk-apikey-guide" style="margin-top:10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;font-size:12.5px;line-height:1.5;color:#1e293b;">
+                <summary style="cursor:pointer;font-weight:700;color:#0f172a;">Wo finde ich den Firebase Web API-Key? (Anleitung, Direktlinks &amp; Gültigkeit)</summary>
+                <ol style="margin:8px 0 6px 18px;padding:0;">
+                    <li>Firebase Console öffnen: <a href="https://console.firebase.google.com/project/fitnessapp-c2e81/settings/general" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">Projekteinstellungen (fitnessapp-c2e81)</a>.</li>
+                    <li>Im Reiter <strong>Allgemein</strong> nach unten zu <strong>Web-API-Schlüssel</strong> (oder unter „Meine Apps“ → Web-App → <code>apiKey</code>) scrollen.</li>
+                    <li>Den Schlüssel (beginnt mit <code>AIza...</code>) kopieren, oben einfügen und auf <strong>Key speichern &amp; verbinden</strong> klicken.</li>
+                    <li>Alternativ in der Windows-App direkt eine vorhandene <code>cloud-config.local.js</code> importieren.</li>
+                </ol>
+                <div style="color:#475569;font-size:12px;">
+                    <strong>Verlängerung &amp; Gültigkeit:</strong> Der Firebase Web API-Key läuft nicht automatisch ab. Bei Sperrung oder Rotation unter <a href="https://console.cloud.google.com/apis/credentials?project=fitnessapp-c2e81" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">Google Cloud Anmeldedaten</a> einen neuen Schlüssel prüfen/erstellen. Schlüssel werden ausschließlich lokal gespeichert (niemals im Git-Repo).
+                </div>
+            </details>
         </div>
 
         <div class="sys-section-box" style="margin-top:16px;">

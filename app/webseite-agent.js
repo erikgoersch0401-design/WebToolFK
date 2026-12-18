@@ -767,6 +767,17 @@ Gib nur die Aktionen zurück, die wirklich zum Auftrag passen.`;
               <button type="button" class="onboarding-btn-primary wt-preview-btn" id="wbGeminiSaveBtn">Speichern</button>
             </div>
           </div>
+          <details style="margin-top:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:12px;line-height:1.45;color:#1e293b;">
+            <summary style="cursor:pointer;font-weight:700;color:#0f172a;">Wo finde ich den Google Gemini API-Key? (Anleitung &amp; Direktlinks)</summary>
+            <ol style="margin:6px 0 5px 18px;padding:0;">
+              <li><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">Google AI Studio (API-Keys)</a> öffnen und mit deinem Google-Konto anmelden.</li>
+              <li>Auf <strong>Create API key</strong> klicken und ein Google-Cloud-Projekt auswählen.</li>
+              <li>Schlüssel (<code>AIza...</code>) kopieren, oben einfügen, auf <strong>Testen</strong> und <strong>Speichern</strong> klicken.</li>
+            </ol>
+            <div style="color:#475569;font-size:11.5px;">
+              <strong>Verlängerung &amp; Kontingent:</strong> Der Schlüssel läuft nicht ab. Bei Limit-Fehlern (HTTP 429) Kontingent/Abrechnung unter <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer" style="color:#dc2626;font-weight:600;">Google Cloud Abrechnung</a> prüfen oder neuen Key erzeugen.
+            </div>
+          </details>
         </div>
 
         <!-- Tabs -->
