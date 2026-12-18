@@ -22,3 +22,7 @@ Dieses Dokument hält dauerhafte Architektur-Entscheidungen und langfristige Pro
 ## 3. GitHub-First-Arbeitsweise & 10-Minuten-Monitoring-Reminder
 - **GitHub-First & Synchronität:** Änderungen werden über alle 4 Repositories hinweg synchron gehalten (`FitnessKindV6`, `WebToolFK`, `WebToolFKWindowsApp`, `WebAppFKWindowsApp`), nach jeder Änderung direkt auf GitHub gepusht, verifiziert und mit Datum + Uhrzeit in allen betreffenden `README.md` vermerkt.
 - **10-Minuten-WhatsApp-Reminder:** Alle 4 `README.md` werden alle 10 Minuten über GitHub ausgelesen, um den Betreiber im 10-Minuten-Takt über den aktuellen Status per WhatsApp-KI-Bot zu informieren.
+
+## 4. Agent-Historie Backup & PDF-Zusammenfassung (Pflicht ab 18.12.2026)
+- **Automatische PDF-Zusammenfassung:** Nach jeder abgeschlossenen Arbeit wird alles Getane als sauberes PDF zusammengefasst und in `FitnessKindTogetherCoding/agent-history/pdfs/` (inkl. Eintrag in `FitnessKindTogetherCoding/agent-history/index.json` für die Chat-Manager-Verlaufsansicht in Together Coding) auf GitHub (`main`) sowie in Eriks Google-Drive-Ordner (`1v0GTrlDL7IlYPs70mTGbwjk35cBqLTDz`) hochgeladen.
+
