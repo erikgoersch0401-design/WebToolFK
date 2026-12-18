@@ -424,80 +424,94 @@
     const backdrop = document.createElement("div");
     backdrop.id = "fkAcModalBackdrop";
     backdrop.className = "ext-modal-backdrop";
+    const renderVendorHintHtml = (v) => `
+      <div><strong>Protokoll:</strong> ${esc(v.protocol)} · <strong>Standard-Port:</strong> ${esc(v.defaultPort)}</div>
+      <div style="margin-top:4px;">${esc(v.summary)}</div>
+      <div style="margin-top:5px;opacity:.85;"><strong>Hinweis:</strong> ${esc(v.notes || "")}</div>
+    `;
     backdrop.innerHTML = `
-      <div class="ext-fixed-modal" role="dialog" aria-modal="true" aria-label="${isEdit ? "Drehkreuz bearbeiten" : "Neues Drehkreuz / RFID-Leser anlegen"}">
+      <div class="ext-fixed-modal" role="dialog" aria-modal="true" aria-label="${isEdit ? "Drehkreuz bearbeiten" : "Neues Drehkreuz / RFID-Leser einrichten"}">
         <div class="ext-modal-head">
-          <h3>${isEdit ? "Drehkreuz / Leser bearbeiten" : "Neues Drehkreuz / RFID-Leser"}</h3>
+          <div class="fk-ext-modal-head-txt">
+            <h3>${isEdit ? "Drehkreuz / RFID-Leser bearbeiten" : "Neues Drehkreuz / RFID-Leser einrichten"}</h3>
+            <p>Schrittweises Setup für Standort, RFID-Hersteller und ehrliche Heartbeat-Verbindung</p>
+          </div>
           <button type="button" class="ext-modal-close" id="fkAcTsClose" aria-label="Schließen">×</button>
         </div>
         <form class="ext-modal-body" id="fkAcTsForm">
-          <div class="ext-field-row">
+          <div class="fk-rfid-setup-section">
+            <div class="fk-rfid-setup-title">1. Studio &amp; Einbauort</div>
+            <div class="ext-field-row">
+              <label class="ext-field">
+                <span>Studio *</span>
+                <select id="fkAcTsStudio">
+                  ${studios.map(s => `<option value="${esc(s)}" ${s === curStudio ? "selected" : ""}>${esc(s)}</option>`).join("")}
+                </select>
+              </label>
+              <label class="ext-field">
+                <span>Eingang / Bereich *</span>
+                <input type="text" id="fkAcTsEntrance" required value="${esc(t.entrance || "Haupteingang")}" placeholder="z. B. Haupteingang, Wellness, Theke">
+              </label>
+            </div>
+            <div class="ext-field-row">
+              <label class="ext-field">
+                <span>Gerätename *</span>
+                <input type="text" id="fkAcTsName" required value="${esc(t.name || "Drehkreuz 1")}" placeholder="z. B. Drehkreuz Nord">
+              </label>
+              <label class="ext-field">
+                <span>Heartbeat-Intervall (Sek.)</span>
+                <input type="number" id="fkAcTsInterval" min="10" max="600" value="${Number(t.heartbeatIntervalSec || curVendor.defaultIntervalSec || 30)}">
+              </label>
+            </div>
+          </div>
+
+          <div class="fk-rfid-setup-section">
+            <div class="fk-rfid-setup-title">2. RFID-System &amp; Schnittstelle</div>
             <label class="ext-field">
-              <span>Studio *</span>
-              <select id="fkAcTsStudio">
-                ${studios.map(s => `<option value="${esc(s)}" ${s === curStudio ? "selected" : ""}>${esc(s)}</option>`).join("")}
+              <span>RFID-System / Hersteller *</span>
+              <select id="fkAcTsVendor">
+                ${RFID_SYSTEMS.map(v => `<option value="${esc(v.id)}" ${v.id === curVendor.id ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
               </select>
             </label>
-            <label class="ext-field">
-              <span>Eingang / Bereich *</span>
-              <input type="text" id="fkAcTsEntrance" required value="${esc(t.entrance || "Haupteingang")}" placeholder="z. B. Haupteingang, Wellness, Theke">
-            </label>
+            <div class="fk-rfid-vendor-hint" id="fkAcTsVendorHint">${renderVendorHintHtml(curVendor)}</div>
+            <div class="ext-field-row">
+              <label class="ext-field">
+                <span>Verbindungsart</span>
+                <select id="fkAcTsConnMode">
+                  <option value="rest_webhook" ${(t.connectionMode || curVendor.connectionMode) === "rest_webhook" ? "selected" : ""}>HTTP(S) Gateway / REST-Healthcheck</option>
+                  <option value="usb_hid" ${(t.connectionMode || curVendor.connectionMode) === "usb_hid" ? "selected" : ""}>USB-HID Tastatur-Leser (lokaler PC)</option>
+                  <option value="osdp_bridge" ${(t.connectionMode || curVendor.connectionMode) === "osdp_bridge" ? "selected" : ""}>OSDP / Wiegand IP-Bridge</option>
+                  <option value="tcp_bridge" ${(t.connectionMode || curVendor.connectionMode) === "tcp_bridge" ? "selected" : ""}>TCP-Controller Bridge</option>
+                </select>
+              </label>
+              <label class="ext-field">
+                <span>Port / Schnittstelle</span>
+                <input type="text" id="fkAcTsPort" value="${esc(t.readerPort || curVendor.defaultPort)}" placeholder="z. B. TCP 8000 / USB-HID">
+              </label>
+            </div>
           </div>
 
-          <div class="ext-field-row">
-            <label class="ext-field">
-              <span>Gerätename *</span>
-              <input type="text" id="fkAcTsName" required value="${esc(t.name || "Drehkreuz 1")}" placeholder="z. B. Drehkreuz Nord">
+          <div class="fk-rfid-setup-section">
+            <div class="fk-rfid-setup-title">3. Verbindung &amp; Aktivierung</div>
+            <label class="ext-field" id="fkAcTsEndpointWrap">
+              <span>Gateway- / Healthcheck-URL (bei Netzwerk-Anbindung)</span>
+              <input type="url" id="fkAcTsEndpoint" value="${esc(t.endpointUrl || "")}" placeholder="https://192.168.10.50:8443/health">
             </label>
             <label class="ext-field">
-              <span>Heartbeat-Intervall (Sek.)</span>
-              <input type="number" id="fkAcTsInterval" min="10" max="600" value="${Number(t.heartbeatIntervalSec || curVendor.defaultIntervalSec || 30)}">
+              <span>Hinweis / Einbauort</span>
+              <textarea id="fkAcTsNotes" rows="2" placeholder="Optionale Angaben zu Seriennummer, IP-Bereich oder Kabelweg (keine Passwörter)">${esc(t.notes || "")}</textarea>
             </label>
-          </div>
-
-          <label class="ext-field">
-            <span>RFID-System / Hersteller *</span>
-            <select id="fkAcTsVendor">
-              ${RFID_SYSTEMS.map(v => `<option value="${esc(v.id)}" ${v.id === curVendor.id ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
-            </select>
-          </label>
-
-          <div class="ext-field-row">
-            <label class="ext-field">
-              <span>Verbindungsart</span>
-              <select id="fkAcTsConnMode">
-                <option value="rest_webhook" ${(t.connectionMode || curVendor.connectionMode) === "rest_webhook" ? "selected" : ""}>HTTP(S) Gateway / REST-Healthcheck</option>
-                <option value="usb_hid" ${(t.connectionMode || curVendor.connectionMode) === "usb_hid" ? "selected" : ""}>USB-HID Tastatur-Leser (lokaler PC)</option>
-                <option value="osdp_bridge" ${(t.connectionMode || curVendor.connectionMode) === "osdp_bridge" ? "selected" : ""}>OSDP / Wiegand IP-Bridge</option>
-                <option value="tcp_bridge" ${(t.connectionMode || curVendor.connectionMode) === "tcp_bridge" ? "selected" : ""}>TCP-Controller Bridge</option>
-              </select>
-            </label>
-            <label class="ext-field">
-              <span>Port / Schnittstelle</span>
-              <input type="text" id="fkAcTsPort" value="${esc(t.readerPort || curVendor.defaultPort)}" placeholder="z. B. TCP 8000 / USB-HID">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input type="checkbox" id="fkAcTsEnabled" ${t.enabled !== false ? "checked" : ""}>
+              <span>Drehkreuz / Leser sofort aktivieren</span>
             </label>
           </div>
-
-          <label class="ext-field">
-            <span>Gateway- / Healthcheck-URL (bei Netzwerk-Anbindung)</span>
-            <input type="url" id="fkAcTsEndpoint" value="${esc(t.endpointUrl || "")}" placeholder="https://192.168.10.50:8443/health">
-          </label>
-
-          <label class="ext-field">
-            <span>Hinweis / Einbauort</span>
-            <textarea id="fkAcTsNotes" rows="2" placeholder="Optionale Angaben zu Seriennummer, IP-Bereich oder Kabelweg (keine Passwörter)">${esc(t.notes || "")}</textarea>
-          </label>
-
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
-            <input type="checkbox" id="fkAcTsEnabled" ${t.enabled !== false ? "checked" : ""}>
-            <span>Drehkreuz / Leser aktiv</span>
-          </label>
 
           <div id="fkAcTsMsg" style="font-size:12.5px;color:#dc2626;min-height:18px;"></div>
         </form>
         <div class="ext-modal-foot">
           <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkAcTsCancel">Abbrechen</button>
-          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkAcTsSave">Speichern</button>
+          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkAcTsSave">${isEdit ? "Änderungen speichern" : "Drehkreuz speichern"}</button>
         </div>
       </div>`;
     document.body.appendChild(backdrop);
@@ -508,11 +522,23 @@
     backdrop.querySelector("#fkAcTsCancel").onclick = close;
 
     const vendorSel = backdrop.querySelector("#fkAcTsVendor");
+    const connModeSel = backdrop.querySelector("#fkAcTsConnMode");
+    const endpointWrap = backdrop.querySelector("#fkAcTsEndpointWrap");
+    const syncEndpointVisibility = () => {
+      if (!endpointWrap || !connModeSel) return;
+      endpointWrap.style.display = connModeSel.value === "usb_hid" ? "none" : "flex";
+    };
+    syncEndpointVisibility();
+    if (connModeSel) connModeSel.onchange = syncEndpointVisibility;
+
     vendorSel.onchange = () => {
       const v = RFID_SYSTEMS.find(x => x.id === vendorSel.value) || RFID_SYSTEMS[0];
       backdrop.querySelector("#fkAcTsConnMode").value = v.connectionMode;
       backdrop.querySelector("#fkAcTsPort").value = v.defaultPort;
       backdrop.querySelector("#fkAcTsInterval").value = String(v.defaultIntervalSec || 30);
+      const hintBox = backdrop.querySelector("#fkAcTsVendorHint");
+      if (hintBox) hintBox.innerHTML = renderVendorHintHtml(v);
+      syncEndpointVisibility();
     };
 
     backdrop.querySelector("#fkAcTsSave").onclick = async e => {
