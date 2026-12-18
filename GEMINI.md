@@ -19,8 +19,8 @@ Dieses Dokument hält dauerhafte Architektur-Entscheidungen und langfristige Pro
 - **E-Mail-Hilfetexte neutral halten:** Alle Texte im E-Mail-Verbindungsassistenten (`app/email-providers.js` und `#umMailConnectWrap`) bleiben produkt- und portneutral.
 - **Desktop Layout-Schutzregel:** Inhalte im WebTool bleiben strikt innerhalb der oberen/unteren roten Trennlinien (`102 px`) und links vom rechten Menü (`252 px`).
 
-## 3. GitHub-First-Arbeitsweise & 10-Minuten-Monitoring-Reminder
-- **GitHub-First & Synchronität:** Änderungen werden über alle 4 Repositories hinweg synchron gehalten (`FitnessKindV6`, `WebToolFK`, `WebToolFKWindowsApp`, `WebAppFKWindowsApp`), nach jeder Änderung direkt auf GitHub gepusht, verifiziert und mit Datum + Uhrzeit in allen betreffenden `README.md` vermerkt.
+## 3. GitHub-First-Arbeitsweise & 10-Minuten-Monitoring-Reminder (Dauerhafte Pflichtregel)
+- **Grundsätzlich IMMER sofort auf GitHub hochladen:** Sobald irgendwo etwas Neues erstellt, geändert oder korrigiert wurde, wird es **grundsätzlich sofort und ohne Rückfrage** nach Branch-Prüfung (`FitnessKindV6` -> `master`, `WebToolFK` -> `master`, `WebToolFKWindowsApp` -> `main`, `WebAppFKWindowsApp` -> `main`, `FitnessKindTogetherCoding` -> `main`) auf GitHub gepusht, verifiziert und mit Datum + Uhrzeit (MEZ) in allen betroffenen `README.md` vermerkt. Bei Windows-Desktop-Änderungen werden bei Bedarf auch die Windows-Setup-Workflows (`build-windows-setup.yml`) für aktuelle GitHub-Releases angestoßen.
 - **10-Minuten-WhatsApp-Reminder:** Alle 4 `README.md` werden alle 10 Minuten über GitHub ausgelesen, um den Betreiber im 10-Minuten-Takt über den aktuellen Status per WhatsApp-KI-Bot zu informieren.
 
 ## 4. Agent-Historie Backup & PDF-Zusammenfassung (Pflicht ab 18.12.2026)
