@@ -42,14 +42,14 @@
       return global.FKCloud.normalizeBannerWidgets([]);
     }
     return [
-      { id: "w_weather", type: "weather", label: "Studio-Wetter", icon: "🌤️", title: "Studio-Wetter", subtitle: "Wetter & Trainings-Check für dein Studio", apiSource: "weather_api", enabled: true, order: 0, accentColor: "#F59E0B", customText: "", weeklyGoal: 3 },
-      { id: "w_occupancy", type: "studio_occupancy", label: "Studio-Auslastung", icon: "🏢", title: "Studio-Auslastung", subtitle: "Live-Status & Öffnungszeiten", apiSource: "firestore_studios", enabled: true, order: 1, accentColor: "#10B981", customText: "", weeklyGoal: 3 },
-      { id: "w_week", type: "weekly_training", label: "Diese Woche", icon: "🏋️", title: "Diese Woche", subtitle: "Geplante Workouts & Gym-Besuche", apiSource: "user_profile", enabled: true, order: 2, accentColor: "#3B82F6", customText: "", weeklyGoal: 3 },
-      { id: "w_last", type: "last_workout", label: "Letztes Training", icon: "💪", title: "Letztes Training", subtitle: "Deine letzte absolvierte Einheit", apiSource: "user_profile", enabled: true, order: 3, accentColor: "#8B5CF6", customText: "", weeklyGoal: 3 },
-      { id: "w_course", type: "next_course", label: "Nächster Kurs / Event", icon: "🗓️", title: "Nächster Studio-Kurs", subtitle: "Aktuelle Kurse & Termine aus der Cloud", apiSource: "firestore_courses", enabled: true, order: 4, accentColor: "#EC4899", customText: "", weeklyGoal: 3 },
-      { id: "w_discover", type: "discover_studio", label: "Studio entdecken", icon: "📍", title: "Studio entdecken", subtitle: "Weitere Standorte mit Adresse & Auslastung", apiSource: "firestore_studios", enabled: false, order: 5, accentColor: "#06B6D4", customText: "", weeklyGoal: 3 },
-      { id: "w_streak", type: "training_streak", label: "Wochenziel & Streak", icon: "🔥", title: "Wochenziel & Streak", subtitle: "Check-In-Fortschritt diese Woche", apiSource: "user_profile", enabled: false, order: 6, accentColor: "#EF4444", customText: "", weeklyGoal: 3 },
-      { id: "w_tip", type: "studio_tip", label: "Studio-Tipp", icon: "💡", title: "Studio-Tipp", subtitle: "Fitness-Hinweis aus dem Inhalts-Manager", apiSource: "cloud_config", enabled: false, order: 7, accentColor: "#EAB308", customText: "", weeklyGoal: 3 }
+      { id: "w_weather", type: "weather", label: "Studio-Wetter", icon: "", title: "Studio-Wetter", subtitle: "Wetter & Trainings-Check für dein Studio", apiSource: "weather_api", enabled: true, order: 0, accentColor: "#F59E0B", customText: "", weeklyGoal: 3 },
+      { id: "w_occupancy", type: "studio_occupancy", label: "Studio-Auslastung", icon: "", title: "Studio-Auslastung", subtitle: "Live-Status & Öffnungszeiten", apiSource: "firestore_studios", enabled: true, order: 1, accentColor: "#10B981", customText: "", weeklyGoal: 3 },
+      { id: "w_week", type: "weekly_training", label: "Diese Woche", icon: "", title: "Diese Woche", subtitle: "Geplante Workouts & Gym-Besuche", apiSource: "user_profile", enabled: true, order: 2, accentColor: "#3B82F6", customText: "", weeklyGoal: 3 },
+      { id: "w_last", type: "last_workout", label: "Letztes Training", icon: "", title: "Letztes Training", subtitle: "Deine letzte absolvierte Einheit", apiSource: "user_profile", enabled: true, order: 3, accentColor: "#8B5CF6", customText: "", weeklyGoal: 3 },
+      { id: "w_course", type: "next_course", label: "Nächster Kurs / Event", icon: "", title: "Nächster Studio-Kurs", subtitle: "Aktuelle Kurse & Termine aus der Cloud", apiSource: "firestore_courses", enabled: true, order: 4, accentColor: "#EC4899", customText: "", weeklyGoal: 3 },
+      { id: "w_discover", type: "discover_studio", label: "Studio entdecken", icon: "", title: "Studio entdecken", subtitle: "Weitere Standorte mit Adresse & Auslastung", apiSource: "firestore_studios", enabled: false, order: 5, accentColor: "#06B6D4", customText: "", weeklyGoal: 3 },
+      { id: "w_streak", type: "training_streak", label: "Wochenziel & Streak", icon: "", title: "Wochenziel & Streak", subtitle: "Check-In-Fortschritt diese Woche", apiSource: "user_profile", enabled: false, order: 6, accentColor: "#EF4444", customText: "", weeklyGoal: 3 },
+      { id: "w_tip", type: "studio_tip", label: "Studio-Tipp", icon: "", title: "Studio-Tipp", subtitle: "Fitness-Hinweis aus dem Inhalts-Manager", apiSource: "cloud_config", enabled: false, order: 7, accentColor: "#EAB308", customText: "", weeklyGoal: 3 }
     ];
   }
 
@@ -584,12 +584,12 @@
     // BANNER-STUDIO: Alle App-Banner-Plätze, Leer-Status & Mehrfach-Auswahl
     // =========================================================================
     const BANNER_SLOTS = [
-      { key: "top_hotbar",   label: "Obere Taskleiste",  short: "Top Hotbar",  screen: "home",          size: "44dp · 1dp rot",    icon: "🔝" },
-      { key: "login",        label: "Login-Screen",      short: "Login",       screen: "login",         size: "140dp · 2dp rot",   icon: "🔐" },
-      { key: "startup",      label: "App-Neustart",      short: "App-Start",   screen: "startup",       size: "Vollbild · Fade-In",icon: "⚡" },
-      { key: "home_hero",    label: "Home Hero-Banner",  short: "Home Hero",   screen: "home",          size: "150dp · 2dp rot",   icon: "🏠" },
-      { key: "home_rotator", label: "Home-Rotator News", short: "Home News",   screen: "home",          size: "160dp · 3dp rot",   icon: "📰" },
-      { key: "training",     label: "Training-Bereich",  short: "Training",    screen: "training_home", size: "140dp · 2dp rot",   icon: "🏋️" }
+      { key: "top_hotbar",   label: "Obere Taskleiste",  short: "Top Hotbar",  screen: "home",          size: "44dp · 1dp rot",    icon: "" },
+      { key: "login",        label: "Login-Screen",      short: "Login",       screen: "login",         size: "140dp · 2dp rot",   icon: "" },
+      { key: "startup",      label: "App-Neustart",      short: "App-Start",   screen: "startup",       size: "Vollbild · Fade-In",icon: "" },
+      { key: "home_hero",    label: "Home Hero-Banner",  short: "Home Hero",   screen: "home",          size: "150dp · 2dp rot",   icon: "" },
+      { key: "home_rotator", label: "Home-Rotator News", short: "Home News",   screen: "home",          size: "160dp · 3dp rot",   icon: "" },
+      { key: "training",     label: "Training-Bereich",  short: "Training",    screen: "training_home", size: "140dp · 2dp rot",   icon: "" }
     ];
 
     const bannerDraft = {
@@ -667,11 +667,11 @@
       });
       bannerDraft.selectedCourses.forEach(cid => {
         const co = state.courses.find(x => (x.id || x.docId) === cid);
-        slots.push({ key: "course:" + cid, label: "Kurs: " + ((co && co.title) || cid), icon: "🗓️", appOnly: false });
+        slots.push({ key: "course:" + cid, label: "Kurs: " + ((co && co.title) || cid), icon: "", appOnly: false });
       });
       bannerDraft.selectedChallenges.forEach(chid => {
         const ch = state.challenges.find(x => (x.id || x.docId) === chid);
-        slots.push({ key: "challenge:" + chid, label: "Wettkampf: " + ((ch && ch.title) || chid), icon: "🏆", appOnly: false });
+        slots.push({ key: "challenge:" + chid, label: "Wettkampf: " + ((ch && ch.title) || chid), icon: "", appOnly: false });
       });
 
       if (focusSlotKey && !slots.some(s => s.key === focusSlotKey)) {
@@ -679,7 +679,7 @@
         if (m) slots.unshift({ key: m.key, label: m.label, icon: m.icon, appOnly: APP_ONLY_SLOTS.has(m.key) });
       }
       if (!slots.length) {
-        slots.push({ key: "home_hero", label: "Home Hero-Banner", icon: "🏠", appOnly: false });
+        slots.push({ key: "home_hero", label: "Home Hero-Banner", icon: "", appOnly: false });
       }
 
       global.FKContentEditorTools.openBannerCropperModal({
@@ -928,7 +928,7 @@
       }
 
       const btn = document.getElementById("bsPublishBtn");
-      if (btn) { btn.disabled = true; btn.textContent = "☁ Veröffentlicht auf " + totalTargets + " Plätzen…"; }
+      if (btn) { btn.disabled = true; btn.textContent = "Veröffentlicht auf " + totalTargets + " Plätzen…"; }
 
       try {
         const tools = global.FKContentEditorTools;
@@ -1080,7 +1080,7 @@
         setToast("Cloud-Fehler: " + (err.message || err), true);
         if (btn) {
           btn.disabled = false;
-          btn.textContent = `☁ Auf ${getSelectedBannerTargetCount()} ausgewählten Plätzen veröffentlichen`;
+          btn.textContent = `Auf ${getSelectedBannerTargetCount()} ausgewählten Plätzen veröffentlichen`;
         }
       }
     }
@@ -1162,7 +1162,7 @@
             </div>
             <div class="ac-wg-mini-main">
               <div>
-                <div class="ac-wg-mini-title">🌤️ Studio-Wetter</div>
+                <div class="ac-wg-mini-title">Studio-Wetter</div>
                 <div class="ac-wg-mini-sub">${esc(sampleCond)}</div>
               </div>
               <div class="ac-wg-mini-kpi">${esc(sampleTemp)}</div>
@@ -1333,7 +1333,7 @@
             badgeClass: "is-amber",
             bg: d.tipOfTheDayBgColor || "#2D1E05",
             imageUrl: "",
-            title: d.tipOfTheDayTitle || "💡 Studio-Tipp",
+            title: d.tipOfTheDayTitle || "Studio-Tipp",
             text: d.tipOfTheDayContent || "",
             metaLeft: `Rotator: ${d.rotatorIntervalSec || 8}s`,
             facts: ["Bereich: HomeFragment (#cardTip)", "Dokument: admin_config/global_dashboard"]
@@ -1580,7 +1580,7 @@
               badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : (occ === "wenig besucht" ? "is-green" : "is-amber"),
               bg: "#1A1A1A",
               imageUrl: "",
-              title: "🏢 " + n,
+              title: "" + n,
               text: `${readVal("acStAddr") || "Adresse"}\n${readVal("acStHours") || ""}`.trim(),
               metaLeft: readVal("acStPhone") || "Studio-Standort",
               facts: [
@@ -1600,7 +1600,7 @@
             badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : (occ === "wenig besucht" ? "is-green" : "is-amber"),
             bg: "#1A1A1A",
             imageUrl: s.bannerImageUrl || "",
-            title: "🏢 " + (s.name || "Studio"),
+            title: "" + (s.name || "Studio"),
             text: `${s.address || ""}\n${s.openingHours || ""}`.trim(),
             metaLeft: s.phone || "Standort",
             facts: [
@@ -1622,7 +1622,7 @@
               badgeClass: "is-red",
               bg: "#1A1A1A",
               imageUrl: "",
-              title: "🏋️ " + n,
+              title: "" + n,
               text: readVal("acPlDesc") || "Offizieller Studio-Trainingsplan",
               metaLeft: `${readVal("acPlCreator") || "Studio"} · ${readVal("acPlLoc") || "Alle Studios"}`,
               facts: [
@@ -1641,7 +1641,7 @@
             badgeClass: "is-green",
             bg: "#1A1A1A",
             imageUrl: "",
-            title: "🏋️ " + (p.name || "Trainingsplan"),
+            title: "" + (p.name || "Trainingsplan"),
             text: p.description || "Offizieller FitnessKind Studio-Plan",
             metaLeft: `${p.creatorName || "Studio"} · ${p.location || "Alle Studios"}`,
             facts: [
@@ -1687,7 +1687,7 @@
             badgeClass: "is-amber",
             bg: "#141418",
             imageUrl: "",
-            title: `${w.icon || "🌤️"} ${w.title || "Studio-Wetter"}`,
+            title: `${w.icon || ""} ${w.title || "Studio-Wetter"}`,
             text: sub,
             kpiValue: kpi,
             kpiSub: firstStudio.name,
@@ -1708,7 +1708,7 @@
             badgeClass: occ === "voll" || occ === "stark besucht" ? "is-red" : "is-green",
             bg: "#12261E",
             imageUrl: firstStudio.bannerImageUrl || "",
-            title: `${w.icon || "🏢"} ${w.title || "Studio-Auslastung"}`,
+            title: `${w.icon || ""} ${w.title || "Studio-Auslastung"}`,
             text: `${firstStudio.name}${firstStudio.openingHours ? " · " + firstStudio.openingHours : ""}`,
             kpiValue: occ,
             kpiSub: firstStudio.name,
@@ -1727,7 +1727,7 @@
             badge: "Profil-Daten",
             bg: "#1B2A4A",
             imageUrl: "",
-            title: `${w.icon || "🏋️"} ${w.title || "Diese Woche"}`,
+            title: `${w.icon || ""} ${w.title || "Diese Woche"}`,
             text: w.subtitle || "Deine geplanten Workouts & Check-Ins dieser Woche",
             kpiValue: "Check-Ins",
             kpiSub: "Diese Woche",
@@ -1746,7 +1746,7 @@
             badge: "Historie",
             bg: "#261B2E",
             imageUrl: "",
-            title: `${w.icon || "💪"} ${w.title || "Letztes Training"}`,
+            title: `${w.icon || ""} ${w.title || "Letztes Training"}`,
             text: w.subtitle || "Zuletzt abgeschlossene Trainingseinheit",
             kpiValue: "Letzte Session",
             kpiSub: "Workout-Log",
@@ -1766,7 +1766,7 @@
             badgeClass: "is-green",
             bg: "#1E1630",
             imageUrl: firstCourse ? (firstCourse.bannerImageUrl || "") : "",
-            title: `${w.icon || "🗓️"} ${firstCourse ? firstCourse.title : (w.title || "Nächster Studio-Kurs")}`,
+            title: `${w.icon || ""} ${firstCourse ? firstCourse.title : (w.title || "Nächster Studio-Kurs")}`,
             text: firstCourse ? `${firstCourse.date || ""} ${firstCourse.time || ""} · ${firstCourse.studio || "Studio"}`.trim() : (w.subtitle || "Aktuelle Studio-Kurse"),
             kpiValue: firstCourse ? (firstCourse.time || "Kurs") : `${state.courses.length} Kurse`,
             kpiSub: firstCourse ? (firstCourse.instructor || "Coach") : "Cloud",
@@ -1785,7 +1785,7 @@
             badge: "Standort",
             bg: "#1F242B",
             imageUrl: otherStudio.bannerImageUrl || "",
-            title: `${w.icon || "📍"} ${w.title || "Studio entdecken"}`,
+            title: `${w.icon || ""} ${w.title || "Studio entdecken"}`,
             text: `${otherStudio.name}${otherStudio.address ? " · " + otherStudio.address : ""}`,
             kpiValue: otherStudio.occupancy || "Offen",
             kpiSub: otherStudio.name,
@@ -1806,7 +1806,7 @@
             badgeClass: "is-red",
             bg: "#2D1215",
             imageUrl: "",
-            title: `${w.icon || "🔥"} ${w.title || "Wochenziel & Streak"}`,
+            title: `${w.icon || ""} ${w.title || "Wochenziel & Streak"}`,
             text: w.subtitle || `Schaffe ${goal} Check-Ins diese Woche`,
             kpiValue: `0 / ${goal}`,
             kpiSub: "Diese Woche",
@@ -1826,7 +1826,7 @@
           badgeClass: "is-amber",
           bg: d.tipOfTheDayBgColor || "#2D1E05",
           imageUrl: "",
-          title: `${w.icon || "💡"} ${w.title || d.tipOfTheDayTitle || "Studio-Tipp"}`,
+          title: `${w.icon || ""} ${w.title || d.tipOfTheDayTitle || "Studio-Tipp"}`,
           text: tipTxt || "Im WebTool Inhalts-Manager anpassbar",
           kpiValue: "Studio-Info",
           kpiSub: "Cloud",
@@ -1856,7 +1856,7 @@
           badge: "Cloud",
           bg: "#1A1A1A",
           imageUrl: "",
-          title: "☁️ Keine Cloud-Banner aktiv",
+          title: "Keine Cloud-Banner aktiv",
           text: "Aktiviere News oder Banner-Widgets im WebTool Inhalts-Manager.",
           kpiValue: "0 aktiv",
           kpiSub: "Inhalts-Manager",
@@ -2224,7 +2224,7 @@
                 </div>
               </div>
               <div class="ac-and-login-giveaway">
-                <span style="font-size:22px;">🎁</span>
+                <span style="font-size:22px;"></span>
                 <span>GEWINNSPIEL</span>
               </div>
             </div>
@@ -2265,7 +2265,7 @@
             <div class="ac-and-startup-safezone" aria-hidden="true"><span>Safe-Zone · Handy-Vollbild (~9:19.5) · ${esc(stModeLabel)}</span></div>
             ${bsBadgeHtml("startup")}
             <div class="ac-and-startup-hud">
-              <span>⚡ Startup · ${durMs} ms · ${esc(stModeLabel)}</span>
+              <span>Startup · ${durMs} ms · ${esc(stModeLabel)}</span>
               <button type="button" class="ac-and-startup-replay" id="acAndStartupReplay">▶ Replay</button>
             </div>
           </div>
@@ -2343,7 +2343,7 @@
               </div>
             ` : (bsMode ? `
               <div class="ac-and-empty-hero-placeholder${bsSlotClass("home_hero")}" id="acAndHeroBanner" data-bs-toggle-slot="home_hero">
-                <strong>🏠 Home Hero-Banner (150dp)</strong>
+                <strong>Home Hero-Banner (150dp)</strong>
                 <span style="font-size:11px;">${bannerDraft.selectedSlots.has("home_hero") ? "✓ Ausgewählt – lade links ein Bild/GIF hoch" : "LEER · Anklicken zum Platzieren"}</span>
                 ${bsBadgeHtml("home_hero")}
               </div>
@@ -2441,7 +2441,7 @@
               </div>
             ` : (bsMode ? `
               <div class="ac-and-empty-train-placeholder${bsSlotClass("training")}" id="acAndTrainBan" data-bs-toggle-slot="training">
-                <strong>🏋️ Training-Bereich Banner (140dp)</strong>
+                <strong>Training-Bereich Banner (140dp)</strong>
                 <span style="font-size:11px;">${bannerDraft.selectedSlots.has("training") ? "✓ Ausgewählt – lade links ein Bild/GIF hoch" : "LEER · Anklicken zum Platzieren"}</span>
                 ${bsBadgeHtml("training")}
               </div>
@@ -2551,21 +2551,21 @@
           <div class="ac-and-ki-wrap">
             <div class="ac-and-ki-header">
               <div class="ac-and-ki-pill">Modell: Gemini 2.0 Flash</div>
-              <span class="ac-and-ki-del" aria-hidden="true">🗑</span>
+              <span class="ac-and-ki-del" aria-hidden="true"></span>
             </div>
             <div class="ac-and-ki-welcome">
               <h3>Hallo Sportler! Ich bin dein Crownbot.</h3>
               <h4>Womit fangen wir an?</h4>
-              <div class="ac-and-ki-chip">🗓️ Trainingsplan erstellen</div>
-              <div class="ac-and-ki-chip">🎯 Ziele setzen</div>
-              <div class="ac-and-ki-chip">✨ Hilf mir, effizienter zu sein</div>
-              <div class="ac-and-ki-chip">📄 Etwas schreiben</div>
-              <div class="ac-and-ki-chip">🥗 Gib mir Ernährungs-Tipps</div>
+              <div class="ac-and-ki-chip">Trainingsplan erstellen</div>
+              <div class="ac-and-ki-chip">Ziele setzen</div>
+              <div class="ac-and-ki-chip">Hilf mir, effizienter zu sein</div>
+              <div class="ac-and-ki-chip">Etwas schreiben</div>
+              <div class="ac-and-ki-chip">Gib mir Ernährungs-Tipps</div>
             </div>
             <div class="ac-and-ki-input-area" aria-hidden="true">
               <span class="ac-and-ki-circle">+</span>
               <div class="ac-and-ki-field">Nachricht senden...</div>
-              <span class="ac-and-ki-circle">🎤</span>
+              <span class="ac-and-ki-circle"></span>
             </div>
           </div>
           ${bottomNavHtml}
@@ -2714,7 +2714,7 @@
                     ${b.text ? `<p class="ac-pv-banner-text">${esc(b.text)}</p>` : ""}
                     <div class="ac-pv-banner-meta">
                       <span>${esc(b.metaLeft || "")}</span>
-                      <span class="ac-pv-open-cta">${pickActive ? "🎯 Im Editor wählen" : "Details ↗"}</span>
+                      <span class="ac-pv-open-cta">${pickActive ? "Im Editor wählen" : "Details ↗"}</span>
                     </div>
                   </div>
                 </button>
@@ -2812,7 +2812,7 @@
       bar.innerHTML = phones.map(p => `
         <button type="button" class="ac-inch-pill${previewPhoneKey === p.key ? " is-active" : ""}" data-phone-inch="${p.key}" title="${esc(p.name)} · ${p.w}×${p.h} dp">${esc(p.inch)}</button>
       `).join("") + (appOnly
-        ? `<span class="ac-inch-lock-hint" title="Reiner App-Banner (Top Hotbar / Login / App-Start) – Desktop/Web nicht verfügbar">🔒 Nur App</span>`
+        ? `<span class="ac-inch-lock-hint" title="Reiner App-Banner (Top Hotbar / Login / App-Start) – Desktop/Web nicht verfügbar">Nur App</span>`
         : "");
 
       bar.querySelectorAll("[data-phone-inch]").forEach(btn => {
@@ -2908,7 +2908,7 @@
       card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    // 🎯 2-Wege-Ziel-Sprung aus der Live-Vorschau direkt ins passende Editor-Element
+    // 2-Wege-Ziel-Sprung aus der Live-Vorschau direkt ins passende Editor-Element
     function jumpToPickedArea(catKey, itemId, label, itemTitle, focusDashScreen, focusFieldId) {
       if (!catKey || !CATEGORIES.some(c => c.key === catKey)) return;
       state.activeCat = catKey;
@@ -2944,7 +2944,7 @@
       }
 
       const catMeta = CATEGORIES.find(c => c.key === catKey);
-      setToast(`🎯 Direkt ausgewählt: ${label || (catMeta ? catMeta.label : catKey)} (Doppelklick in Vorschau = Detailansicht)`);
+      setToast(`Direkt ausgewählt: ${label || (catMeta ? catMeta.label : catKey)} (Doppelklick in Vorschau = Detailansicht)`);
     }
 
     function updateQuickBarStates() {
@@ -2959,7 +2959,7 @@
       if (bAi) bAi.classList.toggle("is-active", aiModeOpen);
       if (bPick) {
         bPick.classList.toggle("is-active", previewPickMode);
-        bPick.textContent = previewPickMode ? "🎯 2-Wege-Klick: AN" : "🎯 2-Wege-Klick: AUS";
+        bPick.textContent = previewPickMode ? "2-Wege-Klick: AN" : "2-Wege-Klick: AUS";
       }
       if (bPickMini) bPickMini.classList.toggle("is-active", previewPickMode);
     }
@@ -3098,7 +3098,7 @@
       androidRotatorIdx = 0;
       syncMiniPreview(true);
       flashEditorCard();
-      setToast("✨ KI hat alle erkannten Werte sauber ins Formular eingetragen – prüfen & in Cloud speichern!");
+      setToast("KI hat alle erkannten Werte sauber ins Formular eingetragen – prüfen & in Cloud speichern!");
     }
 
     function renderAiModePanel() {
@@ -3118,7 +3118,7 @@
         <div class="ac-ai-panel">
           <div class="ac-ai-head">
             <div>
-              <strong>✨ KI-Modus – Inhalte analysieren &amp; Werte automatisch eintragen</strong>
+              <strong>KI-Modus – Inhalte analysieren &amp; Werte automatisch eintragen</strong>
               <small>Text, Flyer-Infos, Preislisten oder Kurspläne einfügen – die KI erkennt Bereich, Preise, Zeiten, Daten &amp; Übungen automatisch (${hasGeminiKey ? "Google Gemini + Smart-Engine" : "Sofort-Analyse aktiv · Gemini optional"}).</small>
             </div>
             <button type="button" class="wb-mini-btn" id="acCloseAiBtn" aria-label="KI-Modus schließen">×</button>
@@ -3126,10 +3126,10 @@
 
           <div class="ac-ai-examples">
             <span>Schnell-Test:</span>
-            <button type="button" class="ac-mini-pill-btn" data-ai-demo="pricing">💳 Preis-Aktion</button>
-            <button type="button" class="ac-mini-pill-btn" data-ai-demo="courses">🗓️ 3 Kurse gleichzeitig</button>
-            <button type="button" class="ac-mini-pill-btn" data-ai-demo="banner">📰 Home-Banner</button>
-            <button type="button" class="ac-mini-pill-btn" data-ai-demo="plan">🏋️ Trainingsplan</button>
+            <button type="button" class="ac-mini-pill-btn" data-ai-demo="pricing">Preis-Aktion</button>
+            <button type="button" class="ac-mini-pill-btn" data-ai-demo="courses">3 Kurse gleichzeitig</button>
+            <button type="button" class="ac-mini-pill-btn" data-ai-demo="banner">Home-Banner</button>
+            <button type="button" class="ac-mini-pill-btn" data-ai-demo="plan">Trainingsplan</button>
           </div>
 
           <textarea id="acAiInput" rows="4" class="ac-ai-textarea" placeholder="Füge hier beliebigen Text ein – z. B.:&#10;Sommer-Tarif All-In: 34,90 € / Monat, 12 Monate Laufzeit, Startpaket 19,00 €, 2 Monate gratis! Gültig 01.06.2026 bis 31.08.2026.&#10;- Alle Studios inklusive&#10;- Getränke-Flatrate &amp; Kurse"></textarea>
@@ -3137,11 +3137,11 @@
           <div class="ac-ai-controls">
             <select id="acAiTargetCat">${catOpts}</select>
             <label class="ac-mini-pill-btn" style="cursor:pointer;">
-              📷 Flyer / Bild anhängen
+              Flyer / Bild anhängen
               <input type="file" id="acAiFileInput" accept="image/*" style="display:none;">
             </label>
             <span id="acAiFileBadge" class="ac-empty-hint" style="margin:0;">${aiFlyerDataUrl ? "✓ Bild angehängt" : ""}</span>
-            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acAiRunBtn" style="margin-left:auto;">✨ Analysieren &amp; Werte erkennen</button>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acAiRunBtn" style="margin-left:auto;">Analysieren &amp; Werte erkennen</button>
           </div>
 
           <div id="acAiResultBox"></div>
@@ -3198,7 +3198,7 @@
               <span><strong>Erkannt (${esc(lastAiResult.source)}):</strong> ${catMeta.icon} <b>${esc(catMeta.label)}</b> · ${items.length} ${items.length === 1 ? "Eintrag" : "Einträge"}</span>
               <div class="ac-ai-res-btns">
                 <button type="button" class="onboarding-btn-primary wt-preview-btn" id="acAiApplySingleBtn">✓ Werte ins Formular eintragen</button>
-                ${items.length > 1 && lastAiResult.category !== "dashboard" ? `<button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acAiApplyBatchBtn">📚 Alle ${items.length} im Mehrfach-Modus öffnen</button>` : ""}
+                ${items.length > 1 && lastAiResult.category !== "dashboard" ? `<button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acAiApplyBatchBtn">Alle ${items.length} im Mehrfach-Modus öffnen</button>` : ""}
               </div>
             </div>
             <div class="ac-ai-chips">${chips}</div>
@@ -3216,7 +3216,7 @@
           renderEditorPane();
           updateQuickBarStates();
           syncMiniPreview(true);
-          setToast(`📚 Alle ${items.length} erkannten Einträge im Mehrfach-Modus geladen – jetzt prüfen & zusammen speichern!`);
+          setToast(`Alle ${items.length} erkannten Einträge im Mehrfach-Modus geladen – jetzt prüfen & zusammen speichern!`);
         });
       }
 
@@ -3233,7 +3233,7 @@
           lastAiResult = await global.FKContentEditorTools.analyzeWithOptionalGemini(raw, aiFlyerDataUrl, forced);
           renderResultBox();
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = "✨ Analysieren & Werte erkennen"; }
+          if (btn) { btn.disabled = false; btn.textContent = "Analysieren & Werte erkennen"; }
         }
       });
 
@@ -3428,7 +3428,7 @@
               `).join("")}
             </div>
             <div class="ac-enlarged-actions">
-              <button type="button" class="wb-crop-btn-secondary" id="acExpThemeBtn">${previewTheme === "dark" ? "☀ Hell" : "☾ Dunkel"}</button>
+              <button type="button" class="wb-crop-btn-secondary" id="acExpThemeBtn">${previewTheme === "dark" ? "Hell" : "Dunkel"}</button>
               <button type="button" class="wb-crop-close-x" id="acExpCloseBtn" aria-label="Schließen">×</button>
             </div>
           </div>
@@ -3559,7 +3559,7 @@
 
       document.getElementById("acExpThemeBtn").addEventListener("click", e => {
         previewTheme = previewTheme === "dark" ? "light" : "dark";
-        e.target.textContent = previewTheme === "dark" ? "☀ Hell" : "☾ Dunkel";
+        e.target.textContent = previewTheme === "dark" ? "Hell" : "Dunkel";
         fitAndDrawEnlarged(false);
       });
 
@@ -3613,14 +3613,14 @@
       const ui = document.getElementById(urlInputId);
       const pi = document.getElementById(previewImgId);
       if (fi) {
-        // Direkt neben jedem Bild-Upload einen prominenten "✂ Zuschneiden & Skalieren"-Button einblenden
+        // Direkt neben jedem Bild-Upload einen prominenten "Zuschneiden & Skalieren"-Button einblenden
         const dropLabel = fi.closest("label");
         if (dropLabel && dropLabel.parentElement && !dropLabel.parentElement.querySelector(`[data-crop-for="${urlInputId}"]`)) {
           const cropBtn = document.createElement("button");
           cropBtn.type = "button";
           cropBtn.className = "ac-inline-crop-btn";
           cropBtn.setAttribute("data-crop-for", urlInputId);
-          cropBtn.textContent = "✂ Bild / GIF zuschneiden & skalieren";
+          cropBtn.textContent = "Bild / GIF zuschneiden & skalieren";
           cropBtn.addEventListener("click", () => {
             if (!global.FKContentEditorTools) return;
             global.FKContentEditorTools.openBannerCropperModal({
@@ -3650,7 +3650,7 @@
             if (ui) ui.value = url;
             if (pi) { pi.src = url; pi.style.display = "block"; }
             if (onUpdated) onUpdated(url);
-            setToast(`Bild „${file.name}“ bereit – bei Bedarf direkt auf „✂ Zuschneiden & skalieren“ klicken!`);
+            setToast(`Bild „${file.name}“ bereit – bei Bedarf direkt auf „ Zuschneiden & skalieren“ klicken!`);
           } catch (err) {
             setToast(err.message || "Upload-Fehler", true);
           }
@@ -3728,7 +3728,7 @@
           <div class="bs-studio">
             <div class="ac-pane-head">
               <div>
-                <h3>🎨 Banner-Studio (Alle App-Plätze)</h3>
+                <h3>Banner-Studio (Alle App-Plätze)</h3>
                 <p>Lege einen Banner an und wähle per <strong>Mehrfach-Auswahl</strong> in der Liste <strong>oder direkt in der 1:1 Vorschau</strong>, wo er erscheinen soll.</p>
               </div>
               <button type="button" class="onboarding-btn-primary wt-preview-btn" id="bsNewBannerBtn">+ Neuer Banner</button>
@@ -3746,7 +3746,7 @@
                 </div>
                 <div class="bs-status-actions">
                   <button type="button" class="bs-chip-btn${bannerDraft.onlyEmptyFilter ? " is-active" : ""}" id="bsFilterEmptyBtn">
-                    ${bannerDraft.onlyEmptyFilter ? "✓ Nur leere Plätze" : `⚠ Nur leere (${counts.emptyCount})`}
+                    ${bannerDraft.onlyEmptyFilter ? "✓ Nur leere Plätze" : `Nur leere (${counts.emptyCount})`}
                   </button>
                   <button type="button" class="bs-chip-btn" id="bsSelectAllEmptyBtn">Alle leeren wählen</button>
                   <button type="button" class="bs-chip-btn" id="bsClearSelBtn">Auswahl leeren</button>
@@ -3779,23 +3779,23 @@
                       </div>
                       <div class="bs-slot-name">${slot.icon} ${esc(slot.label)}</div>
                       <div class="bs-slot-meta">
-                        <span>${esc(slot.size)}${isAppOnly ? " · 📱" : ""}</span>
+                        <span>${esc(slot.size)}${isAppOnly ? " · " : ""}</span>
                         <span class="bs-slot-mini-btns">
-                          ${effThumbUrl ? `<button type="button" class="bs-slot-icon-btn" data-bs-scale="${slot.key}" title="Diesen Bereich einzeln skalieren">✂</button>` : ""}
-                          <button type="button" class="bs-slot-icon-btn" data-bs-eye="${slot.key}" title="In 1:1 Vorschau anzeigen">👁</button>
-                          ${st.status !== "empty" ? `<button type="button" class="bs-slot-icon-btn" data-bs-edit="${slot.key}" title="Aktuellen Banner bearbeiten">✎</button>` : ""}
+                          ${effThumbUrl ? `<button type="button" class="bs-slot-icon-btn" data-bs-scale="${slot.key}" title="Diesen Bereich einzeln skalieren">Zuschnitt</button>` : ""}
+                          <button type="button" class="bs-slot-icon-btn" data-bs-eye="${slot.key}" title="In 1:1 Vorschau anzeigen">Vorschau</button>
+                          ${st.status !== "empty" ? `<button type="button" class="bs-slot-icon-btn" data-bs-edit="${slot.key}" title="Aktuellen Banner bearbeiten">Bearbeiten</button>` : ""}
                           ${st.status !== "empty" ? `<button type="button" class="bs-slot-icon-btn" data-bs-clear="${slot.key}" title="Platz leeren">✕</button>` : ""}
                         </span>
                       </div>
                     </div>
                   `;
-                }).join("") : `<div class="ac-empty-hint" style="grid-column:1/-1;">🎉 Alle festen App-Banner-Plätze sind aktuell belegt!</div>`}
+                }).join("") : `<div class="ac-empty-hint" style="grid-column:1/-1;">Alle festen App-Banner-Plätze sind aktuell belegt!</div>`}
               </div>
 
               ${(state.courses.length || state.challenges.length) ? `
                 <details class="bs-extra-targets" ${(bannerDraft.selectedCourses.size || bannerDraft.selectedChallenges.size) ? "open" : ""}>
                   <summary>
-                    <span>🗓️ Auch auf Kurse &amp; Wettkämpfe legen ${counts.emptyCourses + counts.emptyChallenges > 0 ? `(⚠ ${counts.emptyCourses + counts.emptyChallenges} noch ohne Banner)` : "(alle belegt)"}</span>
+                    <span>Auch auf Kurse &amp; Wettkämpfe legen ${counts.emptyCourses + counts.emptyChallenges > 0 ? `(${counts.emptyCourses + counts.emptyChallenges} noch ohne Banner)` : "(alle belegt)"}</span>
                     <span>${bannerDraft.selectedCourses.size + bannerDraft.selectedChallenges.size} gewählt ▾</span>
                   </summary>
                   ${state.courses.length ? `
@@ -3805,7 +3805,7 @@
                         const cid = c.id || c.docId;
                         const hasBan = !!String(c.bannerImageUrl || c.imageUrl || "").trim();
                         const isSel = bannerDraft.selectedCourses.has(cid);
-                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-course="${esc(cid)}">${isSel ? "✓" : (!hasBan ? "⚠" : "●")} ${esc(c.title || "Kurs")}${!hasBan ? " (Leer)" : ""}</button>`;
+                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-course="${esc(cid)}">${isSel ? "✓" : (!hasBan ? "" : "●")} ${esc(c.title || "Kurs")}${!hasBan ? " (Leer)" : ""}</button>`;
                       }).join("")}
                     </div>
                   ` : ""}
@@ -3816,7 +3816,7 @@
                         const chid = c.id || c.docId;
                         const hasBan = !!String(c.bannerImageUrl || c.imageUrl || "").trim();
                         const isSel = bannerDraft.selectedChallenges.has(chid);
-                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-challenge="${esc(chid)}">${isSel ? "✓" : (!hasBan ? "⚠" : "●")} ${esc(c.title || "Wettkampf")}${!hasBan ? " (Leer)" : ""}</button>`;
+                        return `<button type="button" class="bs-extra-pill${!hasBan ? " is-empty" : ""}${isSel ? " is-selected" : ""}" data-bs-challenge="${esc(chid)}">${isSel ? "✓" : (!hasBan ? "" : "●")} ${esc(c.title || "Wettkampf")}${!hasBan ? " (Leer)" : ""}</button>`;
                       }).join("")}
                     </div>
                   ` : ""}
@@ -3841,8 +3841,8 @@
                 <div class="bs-media-controls">
                   <input type="text" id="acNewsImgUrl" placeholder="Bild- / GIF-URL (https://..., Base64 oder Upload)" value="${esc(bannerDraft.imageUrl)}">
                   <div class="bs-media-btn-row">
-                    <label class="wb-upload-chip" style="margin:0;">📁 Foto / GIF hochladen (bis 25 MB)<input type="file" id="acNewsImgFile" accept="image/*" style="display:none;"></label>
-                    <button type="button" class="bs-chip-btn" id="bsCropMediaBtn">✂ Jeden Bereich einzeln skalieren</button>
+                    <label class="wb-upload-chip" style="margin:0;">Foto / GIF hochladen (bis 25 MB)<input type="file" id="acNewsImgFile" accept="image/*" style="display:none;"></label>
+                    <button type="button" class="bs-chip-btn" id="bsCropMediaBtn">Jeden Bereich einzeln skalieren</button>
                   </div>
                 </div>
               </div>
@@ -3850,7 +3850,7 @@
               ${bannerDraft.selectedSlots.size > 0 ? `
                 <div class="bs-slot-fit-panel" id="bsSlotFitPanel">
                   <div class="bs-slot-fit-head">
-                    <strong>📐 Darstellungsmodus &amp; Hintergrund pro gewähltem Platz</strong>
+                    <strong>Darstellungsmodus &amp; Hintergrund pro gewähltem Platz</strong>
                     <small>App-Neustart nutzt standardmäßig <b>Ganz zeigen (Fit)</b> + <code>1080×2400</code>-Canvas für statische Bilder (GIFs bleiben animiert).</small>
                   </div>
                   <div class="bs-slot-fit-list">
@@ -3869,7 +3869,7 @@
                             <span>Rand</span>
                             <input type="color" data-bs-set-bg="${sk}" value="${esc(eff.bgColor || (sk === "startup" ? "#000000" : "#14141c"))}">
                           </label>
-                          <button type="button" class="bs-chip-btn" data-bs-panel-scale="${sk}" title="Im Vollbild-Skalierer mit Safe-Zone anpassen">✂</button>
+                          <button type="button" class="bs-chip-btn" data-bs-panel-scale="${sk}" title="Im Vollbild-Skalierer mit Safe-Zone anpassen">Zuschnitt</button>
                         </div>
                       `;
                     }).join("")}
@@ -3924,10 +3924,10 @@
 
               <div class="ac-form-actions">
                 <span class="ac-empty-hint">
-                  💡 Tipp: Klicke rechts in der <strong>1:1 Vorschau</strong> auf beliebige Banner-Plätze, um sie zur Mehrfach-Auswahl hinzuzufügen!
+                  Tipp: Klicke rechts in der <strong>1:1 Vorschau</strong> auf beliebige Banner-Plätze, um sie zur Mehrfach-Auswahl hinzuzufügen!
                 </span>
                 <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="bsPublishBtn" ${selCount === 0 ? "disabled" : ""}>
-                  ☁ Auf ${selCount} ausgewählten ${selCount === 1 ? "Platz" : "Plätzen"} veröffentlichen
+                  Auf ${selCount} ausgewählten ${selCount === 1 ? "Platz" : "Plätzen"} veröffentlichen
                 </button>
               </div>
             </form>
@@ -3937,7 +3937,7 @@
               <div class="bs-status-card">
                 <div class="bs-status-head">
                   <div class="bs-status-title-wrap">
-                    <h4>📰 Bestehende Home-Rotator News (${state.news.length})</h4>
+                    <h4>Bestehende Home-Rotator News (${state.news.length})</h4>
                   </div>
                 </div>
                 <div class="bs-news-list">
@@ -4229,7 +4229,7 @@
           <form class="ac-form-card" id="acWidgetsForm">
             <div class="ac-pane-head">
               <div>
-                <h3>🧩 Banner-Widgets &amp; APIs (Standard-Design)</h3>
+                <h3>Banner-Widgets &amp; APIs (Standard-Design)</h3>
                 <p>Lege ein einheitliches Standard-Banner-Design aus 4 Modellen fest und verknüpfe es mit API-Keys (z. B. Studio-Wetter) sowie fitnessrelevanten Studio-Widgets.</p>
               </div>
               <span class="ac-cloud-pill is-online">${widgets.filter(w => w.enabled).length} / ${widgets.length} Widgets aktiv</span>
@@ -4308,7 +4308,7 @@
             </div>
 
             <div class="ac-wg-test-row">
-              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acTestWeatherApiBtn">⚡ Wetter-API jetzt live testen</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acTestWeatherApiBtn">Wetter-API jetzt live testen</button>
               <span id="acWeatherTestOut" class="ac-empty-hint">${liveWeatherPreviewSample && liveWeatherPreviewSample.ok ? `✓ ${esc(liveWeatherPreviewSample.studio)}: ${esc(liveWeatherPreviewSample.tempLabel)} · ${esc(liveWeatherPreviewSample.condition)} (${esc(liveWeatherPreviewSample.provider)})` : "Prüft Live-Wetterdaten für das erste Studio mit deiner Cloud-Konfiguration."}</span>
             </div>
 
@@ -4351,7 +4351,7 @@
 
             <div class="ac-form-actions">
               <span class="ac-empty-hint">Version v${Number(d.contentVersion || 1)} · Gilt sofort für Android App &amp; WebApp</span>
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveWidgetsBtn">☁ Banner-Widgets, Design-Modell &amp; API-Keys in Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveWidgetsBtn">Banner-Widgets, Design-Modell &amp; API-Keys in Cloud speichern</button>
             </div>
           </form>
         `;
@@ -4396,12 +4396,12 @@
               renderEditorPane();
               syncMiniPreview(false);
             } else {
-              if (outEl) outEl.textContent = `⚠ Fehler: ${(res && res.error) || "Abruf fehlgeschlagen"}`;
+              if (outEl) outEl.textContent = `Fehler: ${(res && res.error) || "Abruf fehlgeschlagen"}`;
             }
           } catch (err) {
-            if (outEl) outEl.textContent = "⚠ Fehler: " + (err && err.message ? err.message : err);
+            if (outEl) outEl.textContent = "Fehler: " + (err && err.message ? err.message : err);
           } finally {
-            if (btn) { btn.disabled = false; btn.textContent = "⚡ Wetter-API jetzt live testen"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Wetter-API jetzt live testen"; }
           }
         });
 
@@ -4466,7 +4466,7 @@
           const cfg = Object.assign({}, state.dashboard, {
             contentVersion: Number(state.dashboard.contentVersion || 1) + 1
           });
-          if (btn) { btn.disabled = true; btn.textContent = "☁ Speichert in Cloud…"; }
+          if (btn) { btn.disabled = true; btn.textContent = "Speichert in Cloud…"; }
           try {
             state.dashboard = await global.FKCloud.saveAppDashboardConfig(cfg);
             await logCloudChange("Banner-Widgets & APIs", "Veröffentlicht", `Modell: ${state.dashboard.bannerWidgetDesignModel}`);
@@ -4476,7 +4476,7 @@
             setToast("✓ Banner-Widgets, Design-Modell & API-Keys in Firestore (admin_config) gespeichert!");
           } catch (err) {
             setToast("Cloud-Fehler: " + (err && err.message ? err.message : err), true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ Banner-Widgets, Design-Modell & API-Keys in Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Banner-Widgets, Design-Modell & API-Keys in Cloud speichern"; }
           }
         });
         return;
@@ -4523,31 +4523,31 @@
             <hr class="ac-divider">
             <div class="ac-form-title">🆕 App-Rahmen &amp; Start-Banner (Obere Taskleiste, Login-Screen &amp; App-Neustart)</div>
 
-            <label class="wb-check-row"><input type="checkbox" id="acTopHotbarOn" ${d.topHotbarBannerActive ? "checked" : ""}> 1. Obere Taskleiste (Top Hotbar · 44dp Foto/GIF statt Logo · 📱 Nur App) aktivieren</label>
+            <label class="wb-check-row"><input type="checkbox" id="acTopHotbarOn" ${d.topHotbarBannerActive ? "checked" : ""}> 1. Obere Taskleiste (Top Hotbar · 44dp Foto/GIF statt Logo · Nur App) aktivieren</label>
             <div class="ac-banner-upload-row">
               <img id="acTopHotbarPrev" class="ac-mini-banner-prev" src="${esc(d.topHotbarBannerUrl)}" style="${d.topHotbarBannerUrl ? "" : "display:none;"}" alt="">
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
                 <input type="text" id="acTopHotbarUrl" placeholder="https://..., GIF oder fkblob:// (topHotbarBannerUrl)" value="${esc(d.topHotbarBannerUrl)}">
                 <div class="bs-media-btn-row">
                   <label class="wb-upload-chip" style="margin:0;">Top-Hotbar Foto / GIF hochladen<input type="file" id="acTopHotbarFile" accept="image/*" style="display:none;"></label>
-                  <button type="button" class="bs-chip-btn" data-dash-scale="top_hotbar">✂ Einzeln skalieren</button>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="top_hotbar">Einzeln skalieren</button>
                 </div>
               </div>
             </div>
 
-            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acLoginBanOn" ${d.loginBannerActive ? "checked" : ""}> 2. Login-Screen Banner (140dp unter App-Version · 📱 Nur App) aktivieren</label>
+            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acLoginBanOn" ${d.loginBannerActive ? "checked" : ""}> 2. Login-Screen Banner (140dp unter App-Version · Nur App) aktivieren</label>
             <div class="ac-banner-upload-row">
               <img id="acLoginBanPrev" class="ac-mini-banner-prev" src="${esc(d.loginBannerUrl)}" style="${d.loginBannerUrl ? "" : "display:none;"}" alt="">
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
                 <input type="text" id="acLoginBanUrl" placeholder="https://..., GIF oder fkblob:// (loginBannerUrl)" value="${esc(d.loginBannerUrl)}">
                 <div class="bs-media-btn-row">
                   <label class="wb-upload-chip" style="margin:0;">Login-Banner Foto / GIF hochladen<input type="file" id="acLoginBanFile" accept="image/*" style="display:none;"></label>
-                  <button type="button" class="bs-chip-btn" data-dash-scale="login">✂ Einzeln skalieren</button>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="login">Einzeln skalieren</button>
                 </div>
               </div>
             </div>
 
-            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acStartupBanOn" ${d.startupBannerActive ? "checked" : ""}> 3. App-Neustart / Startup-Effekt (Handy-Vollbild ~9:19.5 + 300ms Fade-In · 📱 Nur App) aktivieren</label>
+            <label class="wb-check-row" style="margin-top:10px;"><input type="checkbox" id="acStartupBanOn" ${d.startupBannerActive ? "checked" : ""}> 3. App-Neustart / Startup-Effekt (Handy-Vollbild ~9:19.5 + 300ms Fade-In · Nur App) aktivieren</label>
             <div class="ac-banner-upload-row">
               <img id="acStartupBanPrev" class="ac-mini-banner-prev" src="${esc(d.startupBannerUrl)}" style="${d.startupBannerUrl ? "" : "display:none;"}" alt="">
               <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
@@ -4555,7 +4555,7 @@
                 <div class="ac-grid-3" style="align-items:end;">
                   <div class="bs-media-btn-row">
                     <label class="wb-upload-chip" style="margin:0;">Startup Foto / GIF hochladen<input type="file" id="acStartupBanFile" accept="image/*" style="display:none;"></label>
-                    <button type="button" class="bs-chip-btn" data-dash-scale="startup">✂ Einzeln skalieren</button>
+                    <button type="button" class="bs-chip-btn" data-dash-scale="startup">Einzeln skalieren</button>
                   </div>
                   <div class="wb-field" style="margin:0;">
                     <label>Darstellungsmodus</label>
@@ -4587,7 +4587,7 @@
                 <input type="text" id="acHomeHeroUrl" placeholder="https://... oder Bild hochladen" value="${esc(d.homeHeroBannerUrl)}">
                 <div class="bs-media-btn-row">
                   <label class="wb-upload-chip" style="margin:0;">Home-Banner hochladen<input type="file" id="acHomeHeroFile" accept="image/*" style="display:none;"></label>
-                  <button type="button" class="bs-chip-btn" data-dash-scale="home_hero">✂ Einzeln skalieren</button>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="home_hero">Einzeln skalieren</button>
                 </div>
               </div>
             </div>
@@ -4600,7 +4600,7 @@
                 <input type="text" id="acTrainBanTxt" placeholder="Kurzer Banner-Text (z. B. Neue Kurse ab Montag!)" value="${esc(d.trainingBannerText)}">
                 <div class="bs-media-btn-row">
                   <label class="wb-upload-chip" style="margin:0;">Training-Banner hochladen<input type="file" id="acTrainBanFile" accept="image/*" style="display:none;"></label>
-                  <button type="button" class="bs-chip-btn" data-dash-scale="training">✂ Einzeln skalieren</button>
+                  <button type="button" class="bs-chip-btn" data-dash-scale="training">Einzeln skalieren</button>
                 </div>
               </div>
             </div>
@@ -4622,7 +4622,7 @@
 
             <div class="ac-form-actions">
               <span class="ac-empty-hint">Version v${Number(d.contentVersion || 1)} · Zuletzt: ${formatTs(d.updatedAt)}</span>
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveDashBtn">☁ In Cloud veröffentlichen</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveDashBtn">In Cloud veröffentlichen</button>
             </div>
           </form>
         `;
@@ -4836,7 +4836,7 @@
             setToast("✓ Dashboard-Inhalte & In-App-Banner in Firestore (admin_config) veröffentlicht!");
           } catch (err) {
             setToast("Cloud-Fehler: " + (err.message || err), true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ In Cloud veröffentlichen"; }
+            if (btn) { btn.disabled = false; btn.textContent = "In Cloud veröffentlichen"; }
           }
         });
         return;
@@ -4890,7 +4890,7 @@
             <div class="wb-field"><label>Beschreibung</label><textarea id="acCoDesc" rows="3" placeholder="Was erwartet die Teilnehmer im Kurs?">${esc(cur ? cur.description : "")}</textarea></div>
             <div class="ac-form-actions">
               ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDelCourseBtn">Kurs löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveCourseBtn">☁ Kurs in Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveCourseBtn">Kurs in Cloud speichern</button>
             </div>
           </form>
         `;
@@ -4924,7 +4924,7 @@
             setToast(`✓ Kurs „${saved.title}“ in Firestore (courses) gespeichert – sofort für alle Kunden sichtbar!`);
           } catch (err) {
             setToast("Cloud-Fehler: " + err.message, true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ Kurs in Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Kurs in Cloud speichern"; }
           }
         });
         document.getElementById("acDelCourseBtn")?.addEventListener("click", async () => {
@@ -4992,7 +4992,7 @@
             <div class="wb-field"><label>Beschreibung &amp; Preise</label><textarea id="acChDesc" rows="3" placeholder="Regeln, Ziel &amp; Gewinne…">${esc(cur ? cur.description : "")}</textarea></div>
             <div class="ac-form-actions">
               ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDelChBtn">Wettkampf löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveChBtn">☁ In Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveChBtn">In Cloud speichern</button>
             </div>
           </form>
         `;
@@ -5025,7 +5025,7 @@
             setToast(`✓ Wettkampf „${saved.title}“ in Firestore (challenges) gespeichert!`);
           } catch (err) {
             setToast("Cloud-Fehler: " + err.message, true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ In Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "In Cloud speichern"; }
           }
         });
         document.getElementById("acDelChBtn")?.addEventListener("click", async () => {
@@ -5092,7 +5092,7 @@
             </div>
             <div class="ac-form-actions">
               ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDelMemBtn">Vertrag löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveMemBtn">☁ Vertrag in Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveMemBtn">Vertrag in Cloud speichern</button>
             </div>
           </form>
         `;
@@ -5128,7 +5128,7 @@
             setToast(`✓ Tarif „${saved.name}“ in Firestore (memberships) gespeichert – sofort in Android & WebApp aktiv!`);
           } catch (err) {
             setToast("Cloud-Fehler: " + err.message, true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ Vertrag in Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Vertrag in Cloud speichern"; }
           }
         });
         document.getElementById("acDelMemBtn")?.addEventListener("click", async () => {
@@ -5159,7 +5159,7 @@
           <div class="ac-items-strip">
             ${state.studios.length ? state.studios.map(s => `
               <button type="button" class="ac-item-pill${cur && cur.docId === s.docId ? " active" : ""}" data-edit-id="${esc(s.docId)}">
-                <span>🏢 ${esc(s.name)}</span>
+                <span>${esc(s.name)}</span>
               </button>
             `).join("") : `<span class="ac-empty-hint">Noch keine Studios in der Cloud.</span>`}
           </div>
@@ -5183,7 +5183,7 @@
             </div>
             <div class="ac-form-actions">
               ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDelStBtn">Studio löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveStBtn">☁ Studio in Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSaveStBtn">Studio in Cloud speichern</button>
             </div>
           </form>
         `;
@@ -5212,7 +5212,7 @@
             setToast(`✓ Studio „${saved.name}“ in Firestore (studios) aktualisiert!`);
           } catch (err) {
             setToast("Cloud-Fehler: " + err.message, true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ Studio in Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Studio in Cloud speichern"; }
           }
         });
         document.getElementById("acDelStBtn")?.addEventListener("click", async () => {
@@ -5243,7 +5243,7 @@
           <div class="ac-items-strip">
             ${state.plans.length ? state.plans.map(p => `
               <button type="button" class="ac-item-pill${cur && cur.docId === p.docId ? " active" : ""}" data-edit-id="${esc(p.docId)}">
-                <span>🏋️ ${esc(p.name)}</span>
+                <span>${esc(p.name)}</span>
               </button>
             `).join("") : `<span class="ac-empty-hint">Noch keine offiziellen Trainingspläne in der Cloud.</span>`}
           </div>
@@ -5269,7 +5269,7 @@
             </div>
             <div class="ac-form-actions">
               ${cur ? `<button type="button" class="wb-tpl-btn ac-btn-danger" id="acDelPlanBtn">Plan löschen</button>` : `<span></span>`}
-              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSavePlanBtn">☁ Plan in Cloud speichern</button>
+              <button type="submit" class="onboarding-btn-primary wt-preview-btn" id="acSavePlanBtn">Plan in Cloud speichern</button>
             </div>
           </form>
         `;
@@ -5308,7 +5308,7 @@
             setToast(`✓ Trainingsplan „${saved.name}“ in Firestore (training_plans) gespeichert!`);
           } catch (err) {
             setToast("Cloud-Fehler: " + err.message, true);
-            if (btn) { btn.disabled = false; btn.textContent = "☁ Plan in Cloud speichern"; }
+            if (btn) { btn.disabled = false; btn.textContent = "Plan in Cloud speichern"; }
           }
         });
         document.getElementById("acDelPlanBtn")?.addEventListener("click", async () => {
@@ -5348,10 +5348,10 @@
         <!-- Schnellaktionen-Leiste: Banner hinzufügen, skalieren, Mehrfach-Modus, KI-Modus, Vorschau-Klick-Tool -->
         <div class="ac-quick-bar" id="acQuickBar">
           <button type="button" class="ac-quick-btn is-primary" id="acQuickAddBannerBtn">+ Banner hinzufügen</button>
-          <button type="button" class="ac-quick-btn" id="acQuickScaleBannerBtn">✂ Banner skalieren</button>
-          <button type="button" class="ac-quick-btn" id="acQuickMultiBtn">📚 Mehrere bearbeiten</button>
-          <button type="button" class="ac-quick-btn is-ai" id="acQuickAiBtn">✨ KI-Modus</button>
-          <button type="button" class="ac-quick-btn is-active" id="acQuickPickBtn" title="2-Wege-Steuerung: Klick in der Vorschau wählt direkt das passende Element im Editor">🎯 2-Wege-Klick: AN</button>
+          <button type="button" class="ac-quick-btn" id="acQuickScaleBannerBtn">Banner skalieren</button>
+          <button type="button" class="ac-quick-btn" id="acQuickMultiBtn">Mehrere bearbeiten</button>
+          <button type="button" class="ac-quick-btn is-ai" id="acQuickAiBtn">KI-Modus</button>
+          <button type="button" class="ac-quick-btn is-active" id="acQuickPickBtn" title="2-Wege-Steuerung: Klick in der Vorschau wählt direkt das passende Element im Editor">2-Wege-Klick: AN</button>
         </div>
 
         <div class="wb-toast-bar" id="acToastBar" style="display:none;"></div>
@@ -5371,7 +5371,7 @@
             <div class="wb-panel-head">
               <span id="acPreviewTitle">1:1 Vorschau</span>
               <div class="ac-preview-head-btns">
-                <button type="button" class="ac-pick-toggle-btn is-active" id="acPreviewPickBtn" title="2-Wege-Klick in Vorschau ein-/ausschalten">🎯</button>
+                <button type="button" class="ac-pick-toggle-btn is-active" id="acPreviewPickBtn" title="2-Wege-Klick in Vorschau ein-/ausschalten">Klick-Auswahl</button>
                 <button type="button" class="ac-expand-btn" id="acExpandPreviewBtn" title="Live-Vorschau groß öffnen">⤢ Vergrößern</button>
               </div>
             </div>
@@ -5415,7 +5415,7 @@
       renderEditorPane();
       updateQuickBarStates();
       syncMiniPreview(true);
-      setToast("🎨 Neuer Banner gestartet – Foto/GIF laden & Plätze in der Liste oder 1:1 Vorschau mehrfach auswählen!");
+      setToast("Neuer Banner gestartet – Foto/GIF laden & Plätze in der Liste oder 1:1 Vorschau mehrfach auswählen!");
     });
 
     document.getElementById("acQuickScaleBannerBtn")?.addEventListener("click", openQuickBannerScaler);
@@ -5442,7 +5442,7 @@
       syncMiniPreview(false);
       setToast(
         previewPickMode
-          ? "🎯 2-Wege-Klick AKTIV: Klick auf Elemente in der Vorschau wählt sie sofort links im Editor aus (Doppelklick = Detailansicht)."
+          ? "2-Wege-Klick AKTIV: Klick auf Elemente in der Vorschau wählt sie sofort links im Editor aus (Doppelklick = Detailansicht)."
           : "Detail-Vorschau-Modus: Klick auf Banner öffnet jetzt direkt die Detailansicht."
       );
     };
@@ -5492,7 +5492,7 @@
       btn.addEventListener("click", () => {
         const nextSys = btn.getAttribute("data-sys") || "android";
         if (btn.disabled || (nextSys === "webapp" && isSelectionAppOnly())) {
-          setToast("📱 Reiner App-Banner – für diesen Bereich gibt es nur Smartphone-Größen (kein Desktop/Web).", true);
+          setToast("Reiner App-Banner – für diesen Bereich gibt es nur Smartphone-Größen (kein Desktop/Web).", true);
           return;
         }
         previewSystem = nextSys;
@@ -5566,15 +5566,15 @@
 
         <div class="ac-build-grid">
           <div class="webseite-editor-card">
-            <h3>🧩 Funktions-Module &amp; Feature-Flags</h3>
+            <h3>Funktions-Module &amp; Feature-Flags</h3>
             <p class="ac-empty-hint">Ein-/Ausschalten einzelner App-Bereiche (z. B. BitMe 3D, Community Map, CrownBot KI, Vitalwerte, Gewinnspiele) je Studio – geplant für Ausbaustufe 2.</p>
           </div>
           <div class="webseite-editor-card">
-            <h3>🛠️ Neue Screens &amp; Workflows</h3>
+            <h3>Neue Screens &amp; Workflows</h3>
             <p class="ac-empty-hint">Struktur-Editor für neue Funktionen in <strong>FitnessKindV6</strong> (Kotlin/Android + WebApp-Spiegelung) mit direkter GitHub-/Build-Vorbereitung.</p>
           </div>
           <div class="webseite-editor-card">
-            <h3>📦 App-Versionen &amp; Rollout</h3>
+            <h3>App-Versionen &amp; Rollout</h3>
             <p class="ac-empty-hint">Versionsverwaltung, Mindest-App-Version in Firestore und gestaffelte Freigabe für Studiomitglieder.</p>
           </div>
         </div>
@@ -5615,7 +5615,7 @@
           <div class="webseite-editor-card">
             <div class="ac-log-head">
               <div>
-                <h3>🧩 Standard-Banner-Widgets · Design-Modell &amp; API-Keys</h3>
+                <h3>Standard-Banner-Widgets · Design-Modell &amp; API-Keys</h3>
                 <p class="webseite-subtitle" style="margin:2px 0 0;">Einheitliches Design für alle dynamischen Fitness-Banner (${activeWgCount} / ${widgets.length} Widgets aktiv · Keine unnötigen Werte wie UV-Index).</p>
               </div>
               <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="acCloudJumpWidgetsBtn">→ Fitness-Widgets im Inhalts-Manager öffnen</button>
@@ -5636,7 +5636,7 @@
                     </div>
                     <div class="ac-wg-mini-main">
                       <div>
-                        <div class="ac-wg-mini-title">🌤️ Studio-Wetter</div>
+                        <div class="ac-wg-mini-title">Studio-Wetter</div>
                         <div class="ac-wg-mini-sub">Trainings-Check fürs Gym</div>
                       </div>
                       <div class="ac-wg-mini-kpi">18°C</div>
@@ -5745,7 +5745,7 @@
           draw();
         } catch (err) {
           statusTestOut = "Fehler: " + (err && err.message ? err.message : err);
-          if (b) { b.disabled = false; b.textContent = "☁ Modell & API-Key in Cloud speichern"; }
+          if (b) { b.disabled = false; b.textContent = "Modell & API-Key in Cloud speichern"; }
           const m = document.getElementById("acCloudWeatherMsg");
           if (m) m.textContent = statusTestOut;
         }
@@ -5762,7 +5762,7 @@
         });
         statusTestOut = res && res.ok
           ? `✓ ${res.studio}: ${res.emoji} ${res.tempLabel} · ${res.condition} (${res.provider})`
-          : `⚠ ${(res && res.error) || "Test fehlgeschlagen"}`;
+          : `${(res && res.error) || "Test fehlgeschlagen"}`;
         if (m) m.textContent = statusTestOut;
       });
 

@@ -739,7 +739,7 @@ Gib nur die Aktionen zurück, die wirklich zum Auftrag passen.`;
             </div>
           </div>
           <div class="wb-agent-head-btns">
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="wbAgentToggleCfg">⚙ Google-Anbindung</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="wbAgentToggleCfg">Google-Anbindung</button>
             <button type="button" class="wb-mini-btn" id="wbAgentCloseBtn" title="Schließen">×</button>
           </div>
         </div>
@@ -839,7 +839,7 @@ Gib nur die Aktionen zurück, die wirklich zum Auftrag passen.`;
       if (cfg.apiKey) {
         el.innerHTML = `<span class="wb-conn-dot is-on"></span> Google Gemini verbunden (${esc(cfg.model)})`;
       } else {
-        el.innerHTML = `<span class="wb-conn-dot"></span> Lokaler Smart-Modus (Google API optional unter ⚙)`;
+        el.innerHTML = `<span class="wb-conn-dot"></span> Lokaler Smart-Modus (Google API optional unter „Google-Anbindung“)`;
       }
     }
 

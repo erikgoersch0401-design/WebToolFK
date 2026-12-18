@@ -3741,10 +3741,10 @@ window.renderSubTabContent = function(username, subTab) {
                 <h3 style="color: red;">Zahlungsbelege</h3>
                 <ul style="list-style: none; padding: 0;">
                     <li style="margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px;">
-                        📄 Rechnung_Nov_2023.pdf <button class="mini-btn" style="float: right;">Download</button>
+                        Rechnung_Nov_2023.pdf <button class="mini-btn" style="float: right;">Download</button>
                     </li>
                     <li style="margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px;">
-                        📄 Rechnung_Okt_2023.pdf <button class="mini-btn" style="float: right;">Download</button>
+                        Rechnung_Okt_2023.pdf <button class="mini-btn" style="float: right;">Download</button>
                     </li>
                 </ul>
             </div>
