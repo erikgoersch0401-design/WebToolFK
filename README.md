@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
-> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 22:45 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** **WebTool-Feinschliff (Fußzeilen-Stand, Favicon & Emoji-Bereinigung):** Stand-Anzeige in `app/index.html` & `app/webapp.html` aktualisiert (`18.12.2026 22:45 Uhr`), FitnessKind-Favicon (`logo_webtool.png`) eingebunden (0× 404) und restliche dekorative UI-Emojis aus `app/script.js`, `app/webseite-agent.js` und `app/android-content-editor.js` entfernt.
+> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:28 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** CrownBot Tageszeit-Analyse, Vital-Zeitstempel/Sync-Lag & Opt-in Gemeinschaftswissen + Firestore-Regeln.
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`FitnessKindV6`](https://github.com/erikgoersch0401-design/FitnessKindV6), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -385,6 +385,10 @@ Jeder Banner-Slot kann ein optionales Objekt speichern:
 
 ## Update-Log (immer pflegen)
 
+- [x] **18.12.2026, 23:28 Uhr MEZ – CrownBot Zeitstempel/Sync-Lag-Analyse & Opt-in Gemeinschaftswissen + Firestore-Regeln (Goal erreicht):**
+  - `app/webapp.html`: Direkt im bestehenden Modal **CrownBot Verbindung** (`#s-model-picker`, kein neues Menue) 1-Klick-Opt-in (`#cbShareKnowledgeOptIn`, Standard: Aus) fuer anonymisiertes Gemeinschaftswissen (`crownbot_shared_knowledge`) inkl. transparenter Erklaerung, Cloud-Consent-Sync (`users/{uid}`) und Live-Zaehler (Quelle + Zeitstempel).
+  - `app/webapp.html` (Vitalwerte & CrownBot): Anzeige von Messzeitraum (`Zeitraum: HH:mm bis HH:mm Uhr`), Quellen-Aufschluesselung und Tracker-Sync-Lag-Warnung (> 45 Min. in Amber) direkt auf jeder Vital-Karte sowie Tageszeit-Soll-Bewertung (`Europe/Berlin`) in `evaluateRealVitalMetric()` & `buildRealVitalsChatPrompt()`. Einheitliche Schreibweise **CrownBot** (mit W).
+  - `firestore.rules` (1:1 gespiegelt in `FitnessKindV6`): Sichere Regeln fuer `crownbot_shared_knowledge` (streng anonymisiert ohne PII-Felder), `crownbot_config`, `crownbot_status`, `users/{uid}/vital_snapshots` & `assistant_chat`.
 Regel: Jede erledigte Arbeit hier eintragen und mit Zeitstempel abhaken.
 Format: - [x] YYYY-MM-DD HH:MM Beschreibung
 Offene Punkte: - [ ] Beschreibung
