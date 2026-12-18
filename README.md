@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
-> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 00:12 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: RFID-Drehkreuz-/Leser-Setup-Modal & einheitliches Modal-CSS (.ext-fixed-modal) im Studiomanager repariert + Member-WebApp Plandetails fixierter Header, Profilbildrahmen, Status & Kundenservice-Fallback.**
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 00:26 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Member-WebApp Trainingsplan-Erstellung 1:1 auf 3 kompakte Schritte mit Split-Vorlagen, Auswählen/Anpassen-Tabs & Live-Biomechanik-Prüfung vereinfacht.**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`FitnessKindV6`](https://github.com/erikgoersch0401-design/FitnessKindV6), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -384,6 +384,8 @@ Jeder Banner-Slot kann ein optionales Objekt speichern:
 ---
 
 ## Update-Log (immer pflegen)
+
+- **19.12.2026, 00:26 Uhr (MEZ) · Goal erreicht:** Member-WebApp (`app/webapp.html`) Trainingsplan-Erstellung 1:1 zu Android von 5 auf **3 kompakte Schritte** vereinfacht (1: Trainingsort + 1-Klick-Split-Vorlagen + Live-Muskel-Suche, 2: Übungen mit Auswählen/Anpassen-Tabs, 3: Details + Live-Übersicht + Biomechanik-Prüfung + Speichern).
 
 - **19.12.2026, 00:12 Uhr (MEZ) · Goal erreicht:** Einheitliches Modal-CSS (`.ext-modal-backdrop`, `.ext-fixed-modal`, `.ext-field-row`, `.ext-field`) in `app/style.css` nachgezogen und das Setup-Modal „Neues Drehkreuz / RFID-Leser einrichten“ in `app/access-control.js` als 3-Schritte-Setup mit Live-Hersteller-Hinweis neu aufgebaut; Member-WebApp (`app/webapp.html`) Plandetails-Header fixiert (nur Inhalt unter Info/Muskeln scrollt) inkl. Profilbildrahmen, Online-/Verifiziert-Status und Kundenservice-Profilbild-Fallback.
 
