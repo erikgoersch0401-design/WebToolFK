@@ -26,3 +26,9 @@ Dieses Dokument hält dauerhafte Architektur-Entscheidungen und langfristige Pro
 ## 4. Agent-Historie Backup & PDF-Zusammenfassung (Pflicht ab 18.12.2026)
 - **Automatische PDF-Zusammenfassung:** Nach jeder abgeschlossenen Arbeit wird alles Getane als sauberes PDF zusammengefasst und in `FitnessKindTogetherCoding/agent-history/pdfs/` (inkl. Eintrag in `FitnessKindTogetherCoding/agent-history/index.json` für die Chat-Manager-Verlaufsansicht in Together Coding) auf GitHub (`main`) sowie in Eriks Google-Drive-Ordner (`1v0GTrlDL7IlYPs70mTGbwjk35cBqLTDz`) hochgeladen.
 
+## 5. Trainingsplan-Backup in Memory (Rollback-Schutz ab 18.12.2026)
+- **Vollständige Original-Sicherung vor der Trainingsplan-Vereinheitlichung:**
+  - Android (`FitnessKindV6`): Vollkopien in `FitnessKindV6/docs/memory/trainingsplan-backup-2026-12-18/` + Rollback-Anleitung in `FitnessKindV6/docs/memory/TRAININGSPLAN_BACKUP_2026-12-18.md` (Pre-Refactor Commit `5b89c30`).
+  - WebApp & Windows-Apps: Rollback-Anleitung in `WebToolFK/docs/memory/TRAININGSPLAN_BACKUP_2026-12-18.md` (Pre-Refactor Commits: `WebToolFK` `9cace31`, `WebToolFKWindowsApp` `6196ca7`, `WebAppFKWindowsApp` `34925b2`).
+  - Falls Erik der vereinheitlichte Trainingsplan-Aufbau nicht gefällt, kann damit jederzeit in einem Schritt 1:1 auf den vorherigen Stand zurückgestellt werden.
+

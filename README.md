@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
-> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:28 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** CrownBot Tageszeit-Analyse, Vital-Zeitstempel/Sync-Lag & Opt-in Gemeinschaftswissen + Firestore-Regeln.
+> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:48 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** Trainingsplaner Dual-Codec, Geräte-Katalog & Live-Biomechanik-Check in Member-WebApp inkl. Memory-Backup.
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`FitnessKindV6`](https://github.com/erikgoersch0401-design/FitnessKindV6), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -385,6 +385,9 @@ Jeder Banner-Slot kann ein optionales Objekt speichern:
 
 ## Update-Log (immer pflegen)
 
+- [x] **18.12.2026, 23:48 Uhr MEZ – Trainingsplaner vereinheitlicht & Memory-Backup gesichert (Goal erreicht):**
+  - Rollback-Backup dokumentiert in `docs/memory/TRAININGSPLAN_BACKUP_2026-12-18.md` und `GEMINI.md` (Pre-Refactor Commit `9cace31`).
+  - `app/webapp.html`: Einheitlicher Dual-Parser `fkParseExercisesDual` (JSON & Legacy-Pipe aus Android), zentraler `FK_MACHINE_CONFIGS` Geräte-Katalog und Live-Biomechanik-Prüfung (`fkValidateTrainingPlan`: Einsteiger-Umfang, Home-vs.-Studio-Geräte, Push/Pull-Balance) direkt in der Schritt-5-Zusammenfassung.
 - [x] **18.12.2026, 23:28 Uhr MEZ – CrownBot Zeitstempel/Sync-Lag-Analyse & Opt-in Gemeinschaftswissen + Firestore-Regeln (Goal erreicht):**
   - `app/webapp.html`: Direkt im bestehenden Modal **CrownBot Verbindung** (`#s-model-picker`, kein neues Menue) 1-Klick-Opt-in (`#cbShareKnowledgeOptIn`, Standard: Aus) fuer anonymisiertes Gemeinschaftswissen (`crownbot_shared_knowledge`) inkl. transparenter Erklaerung, Cloud-Consent-Sync (`users/{uid}`) und Live-Zaehler (Quelle + Zeitstempel).
   - `app/webapp.html` (Vitalwerte & CrownBot): Anzeige von Messzeitraum (`Zeitraum: HH:mm bis HH:mm Uhr`), Quellen-Aufschluesselung und Tracker-Sync-Lag-Warnung (> 45 Min. in Amber) direkt auf jeder Vital-Karte sowie Tageszeit-Soll-Bewertung (`Europe/Berlin`) in `evaluateRealVitalMetric()` & `buildRealVitalsChatPrompt()`. Einheitliche Schreibweise **CrownBot** (mit W).
