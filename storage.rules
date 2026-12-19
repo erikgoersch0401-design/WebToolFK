@@ -96,5 +96,34 @@ service firebase.storage {
         && request.resource.size < 20 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
+
+    // BitMe gerenderte Nutzer-Avatare (PNG/GIF, strikt getrennt von profile_pics / Community-Fotos)
+    match /bitme_renders/{userId}/{fileName} {
+      allow read: if true;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && (
+          request.resource.contentType == 'image/png'
+          || request.resource.contentType == 'image/gif'
+          || request.resource.contentType == 'image/webp'
+        );
+    }
+
+    // BitMe Studio-Vorlagen aus dem WebTool Inhalt-Editor (PNG/GIF)
+    match /bitme_templates/{fileName} {
+      allow read: if true;
+      allow delete: if request.auth != null;
+      allow write: if request.auth != null
+        && request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && (
+          request.resource.contentType == 'image/png'
+          || request.resource.contentType == 'image/gif'
+          || request.resource.contentType == 'image/webp'
+        );
+    }
   }
 }

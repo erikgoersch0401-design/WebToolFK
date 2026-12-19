@@ -21,7 +21,8 @@
     { key: "challenges", label: "Wettkämpfe & Challenges", collection: "challenges", icon: "", desc: "Wettkämpfe, Challenges, Schwierigkeitsgrade & Banner" },
     { key: "memberships", label: "Preise & Verträge", collection: "memberships", icon: "", desc: "Tarife, Rabatt-Aktionen, Startpaket, Laufzeit & Leistungen" },
     { key: "studios", label: "Studios & Auslastung", collection: "studios", icon: "", desc: "Standorte, Live-Auslastung, Öffnungszeiten & Kontaktdaten" },
-    { key: "plans", label: "Trainingspläne", collection: "training_plans", icon: "", desc: "Offizielle Studio-Trainingspläne mit Übungen & Pausenzeiten" }
+    { key: "plans", label: "Trainingspläne", collection: "training_plans", icon: "", desc: "Offizielle Studio-Trainingspläne mit Übungen & Pausenzeiten" },
+    { key: "bitme", label: "BitMe Editor & Rendersystem", collection: "bitme_templates", icon: "", desc: "Manuelles BitMe-Erstellungssystem, Prompt-Renderer, Vorlagen-Bibliothek & KI-Setup" }
   ];
 
   const FALLBACK_DESIGN_MODELS = [
@@ -243,6 +244,8 @@
     memberships: [],
     studios: [],
     plans: [],
+    bitmeTemplates: [],
+    bitmeProvider: {},
     syncLog: []
   };
 
@@ -343,6 +346,7 @@
     if (key === "memberships") return state.memberships.length;
     if (key === "studios") return state.studios.length;
     if (key === "plans") return state.plans.length;
+    if (key === "bitme") return Array.isArray(state.bitmeTemplates) ? state.bitmeTemplates.length : 0;
     return 0;
   }
 
@@ -573,7 +577,8 @@
       challenges: { nav: "training", screenTitle: "Training · Wettkämpfe", url: "webapp.fitnesskind.de/#wettkaempfe" },
       memberships: { nav: "home", screenTitle: "Mitglied werden · Tarife", url: "webapp.fitnesskind.de/#tarife" },
       studios: { nav: "home", screenTitle: "Studios & Auslastung", url: "webapp.fitnesskind.de/#studios" },
-      plans: { nav: "training", screenTitle: "Training · Pläne", url: "webapp.fitnesskind.de/#plaene" }
+      plans: { nav: "training", screenTitle: "Training · Pläne", url: "webapp.fitnesskind.de/#plaene" },
+      bitme: { nav: "home", screenTitle: "BitMe · Editor & Vorlagen", url: "webapp.fitnesskind.de/#bitme" }
     };
 
     const resolvedMediaCache = new Map();
@@ -3709,6 +3714,66 @@
             await saveBatchItemsForCategory(cat, updatedRows);
           }
         });
+        return;
+      }
+
+      // ---- 0. BITME EDITOR, VORLAGEN & PROMPT-RENDERSYSTEM (Aufgaben 2, 3 & 4) ----
+      if (cat === "bitme") {
+        pane.innerHTML = `<div id="acBitMeStudioHost" style="padding:4px 0;"></div>`;
+        const host = document.getElementById("acBitMeStudioHost");
+        if (!host || !global.FKBitMe) {
+          pane.innerHTML = `<div role="alert" style="padding:14px;color:#dc2626;">BitMe-Engine nicht geladen.</div>`;
+          return;
+        }
+        const editorHandle = global.FKBitMe.renderEditor(host, {
+          mode: "studio",
+          templates: state.bitmeTemplates || [],
+          aiProviderCfg: state.bitmeProvider || {},
+          sourceLabel: "Cloud (bitme_templates & Storage bitme_templates/)",
+          onSave: async ({ config, blob, ext, templateName }) => {
+            if (!global.FKCloud || typeof global.FKCloud.uploadBitMeRender !== "function") {
+              throw new Error("Cloud-Sync nicht bereit.");
+            }
+            const up = await global.FKCloud.uploadBitMeRender("studio", blob, ext, true);
+            const saved = await global.FKCloud.saveBitMeTemplate({
+              name: templateName,
+              promptUsed: config.promptUsed || "",
+              imageUrl: up.url,
+              storagePath: up.storagePath,
+              ext: up.ext,
+              version: config.version,
+              config
+            });
+            state.bitmeTemplates = [saved].concat((state.bitmeTemplates || []).filter(x => x.id !== saved.id));
+            logCloudChange("BitMe", "Vorlage gespeichert", saved.name);
+            setToast(`BitMe-Vorlage „${saved.name}“ gerendert & in der Cloud gespeichert.`);
+          },
+          onDeleteTemplate: async id => {
+            const found = (state.bitmeTemplates || []).find(x => x.id === id);
+            if (global.FKCloud && typeof global.FKCloud.deleteBitMeTemplate === "function") {
+              await global.FKCloud.deleteBitMeTemplate(id, found && found.storagePath);
+            }
+            state.bitmeTemplates = (state.bitmeTemplates || []).filter(x => x.id !== id);
+            setToast("BitMe-Vorlage gelöscht.");
+          },
+          onSaveAiProvider: async cfg => {
+            if (!global.FKCloud || typeof global.FKCloud.saveBitMeRenderProvider !== "function") {
+              throw new Error("Cloud-Sync nicht bereit.");
+            }
+            const res = await global.FKCloud.saveBitMeRenderProvider(cfg);
+            state.bitmeProvider = res;
+            return res;
+          }
+        });
+        if (global.FKCloud && typeof global.FKCloud.subscribeBitMeTemplates === "function") {
+          global.FKCloud.subscribeBitMeTemplates(list => {
+            state.bitmeTemplates = list;
+            if (editorHandle && typeof editorHandle.setTemplates === "function") editorHandle.setTemplates(list);
+          });
+        }
+        if (global.FKCloud && typeof global.FKCloud.subscribeBitMeRenderProvider === "function") {
+          global.FKCloud.subscribeBitMeRenderProvider(cfg => { state.bitmeProvider = cfg || {}; });
+        }
         return;
       }
 
