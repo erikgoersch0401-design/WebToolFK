@@ -3787,12 +3787,13 @@ ${ELEMENT_APPLY_HELPER_SRC}
   ];
 
   function createEmptyLiveState() {
-    let legacy = { pricingBannerUrl: "", footerCategories: [] };
+    let legacy = { websiteDomainUrl: "", pricingBannerUrl: "", footerCategories: [] };
     try {
       const raw = localStorage.getItem(WEBSEITE_CONTENT_KEY);
       if (raw) legacy = JSON.parse(raw) || legacy;
     } catch (_) {}
     return {
+      websiteDomainUrl: String(legacy.websiteDomainUrl || "").trim(),
       gifBannerUrl: "",
       gifBannerCrop: normalizeBannerCrop(null),
       pricingBannerUrl: String(legacy.pricingBannerUrl || ""),
@@ -3807,6 +3808,7 @@ ${ELEMENT_APPLY_HELPER_SRC}
   function normalizeLiveState(st) {
     const base = st || createEmptyLiveState();
     return {
+      websiteDomainUrl: String(base.websiteDomainUrl || "").trim(),
       gifBannerUrl: String(base.gifBannerUrl || ""),
       gifBannerCrop: normalizeBannerCrop(base.gifBannerCrop),
       pricingBannerUrl: String(base.pricingBannerUrl || ""),
@@ -3996,6 +3998,7 @@ ${ELEMENT_APPLY_HELPER_SRC}
 
     try {
       localStorage.setItem(WEBSEITE_CONTENT_KEY, JSON.stringify({
+        websiteDomainUrl: String(livePayload.websiteDomainUrl || "").trim(),
         pricingBannerUrl: livePayload.pricingBannerUrl || "",
         pricingBannerCrop: livePayload.pricingBannerCrop || null,
         gifBannerCrop: livePayload.gifBannerCrop || null,
@@ -5180,12 +5183,25 @@ ${ELEMENT_APPLY_HELPER_SRC}
       }
 
       if (selectedSection === "secOverview") {
-        titleEl.textContent = "Footer & Kategorien";
+        titleEl.textContent = "Footer, Domain & Kategorien";
         insp.innerHTML = `
           ${tip}
+          <div class="wb-el-group" style="margin-bottom:12px;">
+            <div class="wb-el-group-title">Webseite (Domain/URL)</div>
+            <input type="url" id="wbLiveWebsiteDomainInput" value="${esc(draft.websiteDomainUrl || "")}" placeholder="z. B. https://dein-studio.de" style="width:100%;padding:7px 9px;border-radius:7px;border:1px solid #cbd5e1;font-size:12.5px;">
+            <div class="wb-char-hint" style="margin-top:5px;">Wird beim Speichern in die Cloud übertragen und in „Mein Fitnessstudio“ als erkannte Website-Quelle angezeigt (keine Domain wird geraten).</div>
+          </div>
           <div class="wb-subhead"><span>Footer-Kategorien</span><button type="button" class="wb-add-inline" id="wbLiveAddCat">+ Kategorie</button></div>
           <div id="wbLiveCatsBox"></div>
         `;
+        const domInp = document.getElementById("wbLiveWebsiteDomainInput");
+        if (domInp) {
+          domInp.addEventListener("input", () => {
+            draft.websiteDomainUrl = domInp.value.trim();
+            syncDraftToLivePreview();
+            refreshTopbarState();
+          });
+        }
         const box = document.getElementById("wbLiveCatsBox");
         const cats = draft.footerCategories || [];
         if (!cats.length) {
@@ -5635,6 +5651,7 @@ ${ELEMENT_APPLY_HELPER_SRC}
         if (global.FKCloud && global.FKCloud.saveWebseiteConfig) {
           const pUrl = String(project.current.pricingBannerUrl || "");
           await global.FKCloud.saveWebseiteConfig({
+            websiteDomainUrl: String(project.current.websiteDomainUrl || "").trim(),
             pricingBannerUrl: pUrl,
             footerCategories: project.current.footerCategories || []
           });

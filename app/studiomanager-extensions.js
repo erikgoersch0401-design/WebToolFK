@@ -15,6 +15,7 @@
     companyName: "FitnessKind Studiomanagement",
     department: "Kundenservice",
     street: "",
+    houseNumber: "",
     zipCode: "",
     city: "",
     country: "Deutschland",
@@ -942,19 +943,37 @@
     return Object.assign({}, DEFAULT_COMPANY_PROFILE);
   }
 
+  function normalizeBriefkopfAddress(p) {
+    const out = Object.assign({}, DEFAULT_COMPANY_PROFILE, p || {});
+    let st = String(out.street || "").trim();
+    let hnr = String(out.houseNumber || "").trim();
+    if (st && !hnr) {
+      const m = st.match(/^([A-Za-zÄÖÜäöüß.\-\s]{2,}?)\s+(\d+[a-zA-Z]?(?:\s*[-/]\s*\d+[a-zA-Z]?)?)$/);
+      if (m) {
+        st = m[1].trim();
+        hnr = m[2].replace(/\s+/g, "").trim();
+      }
+    }
+    out.street = st;
+    out.houseNumber = hnr;
+    out.zipCode = String(out.zipCode || "").trim();
+    out.city = String(out.city || "").trim();
+    return out;
+  }
+
   function renderBriefkopfEditor(container) {
     if (!container) return;
-    let profile = readLocalCompanyProfile();
+    let profile = normalizeBriefkopfAddress(readLocalCompanyProfile());
     let sourceLabel = "Lokaler Cache";
     let syncedAt = Date.now();
     let listenerError = "";
     let unsubComp = null;
 
     const buildPreviewHtml = p => {
-      const cName = String(p.companyName || "FitnessKind Studiomanagement").trim() || "FitnessKind Studiomanagement";
+      const cName = String(p.companyName || "Studio (in Briefkopf / Mein Fitnessstudio eintragen)").trim();
       const cDept = String(p.department || "").trim();
-      const cStreet = String(p.street || "Musterstraße 1").trim();
-      const cZipCity = [p.zipCode, p.city].filter(Boolean).join(" ").trim() || "50127 Bergheim";
+      const cStreet = [String(p.street || "").trim(), String(p.houseNumber || "").trim()].filter(Boolean).join(" ").trim() || "Straße & Hausnummer noch offen";
+      const cZipCity = [p.zipCode, p.city].filter(Boolean).join(" ").trim() || "PLZ & Stadt noch offen";
       const cCountry = String(p.country || "Deutschland").trim() || "Deutschland";
       const cPhone = String(p.phone || "").trim();
       const cEmail = String(p.email || "").trim();
@@ -1003,14 +1022,18 @@
         return;
       }
       const timeLbl = formatTimeShort(syncedAt);
-      const isIncomplete = !String(profile.companyName || "").trim() || !String(profile.street || "").trim();
+      const isIncomplete = !String(profile.companyName || "").trim()
+        || !String(profile.street || "").trim()
+        || !String(profile.houseNumber || "").trim()
+        || !/^\d{5}$/.test(String(profile.zipCode || "").trim())
+        || !String(profile.city || "").trim();
 
       container.innerHTML = `
         <div class="webseite-view um-view">
           <div class="ac-hero-head">
             <div>
               <h2>Briefkopf (PDF)</h2>
-              <p class="webseite-subtitle">Zentrale Pflege der Unternehmensanschrift für alle Ticket-PDFs und Compliance-Exporte. Änderungen wirken sich sofort auf jedes neu erzeugte Ticket-PDF aus.</p>
+              <p class="webseite-subtitle">Zentrale Pflege der Unternehmensanschrift (immer getrennt: Straße, Hausnummer, PLZ, Stadt) für alle Ticket-PDFs und Compliance-Exporte. Änderungen wirken sich sofort auf jedes neu erzeugte Ticket-PDF aus.</p>
             </div>
             <div class="ac-head-actions">
               <span class="fk-ext-pill ${isIncomplete ? "is-warn" : "is-ok"}">${isIncomplete ? "Anschrift unvollständig" : "Briefkopf vollständig"}</span>
@@ -1037,21 +1060,27 @@
                   <input type="text" id="fkBkCompanyName" value="${esc(profile.companyName)}" placeholder="z. B. FitnessKind GmbH &amp; Co. KG">
                 </label>
                 <label class="fk-ext-field">
-                  <span>Abteilung / Zusatz</span>
+                  <span>Abteilung / Zusatz (optional)</span>
                   <input type="text" id="fkBkDept" value="${esc(profile.department)}" placeholder="z. B. Kundenservice &amp; Verwaltung">
-                </label>
-                <label class="fk-ext-field">
-                  <span>Straße &amp; Hausnummer *</span>
-                  <input type="text" id="fkBkStreet" value="${esc(profile.street)}" placeholder="z. B. Musterstraße 123">
                 </label>
                 <div class="fk-ext-form-row-2">
                   <label class="fk-ext-field">
-                    <span>PLZ *</span>
-                    <input type="text" id="fkBkZip" value="${esc(profile.zipCode)}" placeholder="50127">
+                    <span>Straße *</span>
+                    <input type="text" id="fkBkStreet" value="${esc(profile.street)}" placeholder="z. B. Am Berg">
                   </label>
                   <label class="fk-ext-field">
-                    <span>Ort *</span>
-                    <input type="text" id="fkBkCity" value="${esc(profile.city)}" placeholder="Bergheim">
+                    <span>Hausnummer *</span>
+                    <input type="text" id="fkBkHouseNo" value="${esc(profile.houseNumber)}" placeholder="z. B. 3 oder 3a">
+                  </label>
+                </div>
+                <div class="fk-ext-form-row-2">
+                  <label class="fk-ext-field">
+                    <span>PLZ *</span>
+                    <input type="text" id="fkBkZip" maxlength="5" inputmode="numeric" value="${esc(profile.zipCode)}" placeholder="z. B. 56070">
+                  </label>
+                  <label class="fk-ext-field">
+                    <span>Stadt *</span>
+                    <input type="text" id="fkBkCity" value="${esc(profile.city)}" placeholder="z. B. Koblenz">
                   </label>
                 </div>
                 <div class="fk-ext-form-row-2">
@@ -1060,13 +1089,13 @@
                     <input type="text" id="fkBkCountry" value="${esc(profile.country || "Deutschland")}" placeholder="Deutschland">
                   </label>
                   <label class="fk-ext-field">
-                    <span>Telefon</span>
+                    <span>Telefon (optional)</span>
                     <input type="text" id="fkBkPhone" value="${esc(profile.phone)}" placeholder="z. B. 02271 7552597">
                   </label>
                 </div>
                 <label class="fk-ext-field">
-                  <span>E-Mail</span>
-                  <input type="email" id="fkBkEmail" value="${esc(profile.email)}" placeholder="kundenservice@fitnesskind.de">
+                  <span>E-Mail (optional)</span>
+                  <input type="email" id="fkBkEmail" value="${esc(profile.email)}" placeholder="kundenservice@dein-studio.de">
                 </label>
                 <label class="fk-ext-field">
                   <span>Fußzeile (PDF)</span>
@@ -1092,6 +1121,7 @@
         companyName: (container.querySelector("#fkBkCompanyName")?.value || "").trim(),
         department: (container.querySelector("#fkBkDept")?.value || "").trim(),
         street: (container.querySelector("#fkBkStreet")?.value || "").trim(),
+        houseNumber: (container.querySelector("#fkBkHouseNo")?.value || "").trim(),
         zipCode: (container.querySelector("#fkBkZip")?.value || "").trim(),
         city: (container.querySelector("#fkBkCity")?.value || "").trim(),
         country: (container.querySelector("#fkBkCountry")?.value || "").trim() || "Deutschland",
@@ -1104,7 +1134,7 @@
         const prevEl = container.querySelector("#fkBkLivePreview");
         if (prevEl) prevEl.innerHTML = buildPreviewHtml(readForm());
       };
-      container.querySelectorAll("#fkBkCompanyName,#fkBkDept,#fkBkStreet,#fkBkZip,#fkBkCity,#fkBkCountry,#fkBkPhone,#fkBkEmail,#fkBkFooter")
+      container.querySelectorAll("#fkBkCompanyName,#fkBkDept,#fkBkStreet,#fkBkHouseNo,#fkBkZip,#fkBkCity,#fkBkCountry,#fkBkPhone,#fkBkEmail,#fkBkFooter")
         .forEach(inp => inp.addEventListener("input", refreshPreviewOnly));
 
       container.querySelector("#fkBkJumpPdfBtn")?.addEventListener("click", () => {
@@ -1121,13 +1151,17 @@
           if (msgEl) { msgEl.className = "fk-ext-form-msg is-err"; msgEl.textContent = "Bitte einen Unternehmensnamen angeben."; }
           return;
         }
+        if (payload.zipCode && !/^\d{5}$/.test(payload.zipCode)) {
+          if (msgEl) { msgEl.className = "fk-ext-form-msg is-err"; msgEl.textContent = "Die PLZ muss genau 5 Ziffern enthalten (z. B. 56070)."; }
+          return;
+        }
         profile = Object.assign({}, profile, payload, { updatedAt: Date.now() });
         try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(profile)); } catch (_) {}
         if (btn) { btn.disabled = true; btn.textContent = "Speichere…"; }
         try {
           if (global.FKCloud && typeof global.FKCloud.saveCompanyProfile === "function") {
             const saved = await global.FKCloud.saveCompanyProfile(payload);
-            profile = Object.assign({}, DEFAULT_COMPANY_PROFILE, saved);
+            profile = normalizeBriefkopfAddress(saved);
             try { localStorage.setItem(COMPANY_PROFILE_LS_KEY, JSON.stringify(profile)); } catch (_) {}
             sourceLabel = "Cloud (webtool_config/company_profile)";
             syncedAt = Date.now();
@@ -1158,7 +1192,7 @@
             if (typeof unsubComp === "function") { try { unsubComp(); } catch (_) {} unsubComp = null; }
             return;
           }
-          if (data) profile = Object.assign({}, DEFAULT_COMPANY_PROFILE, data);
+          if (data) profile = normalizeBriefkopfAddress(data);
           sourceLabel = (meta && meta.source) || "Cloud (webtool_config/company_profile)";
           syncedAt = (meta && meta.syncedAt) || Date.now();
           listenerError = "";

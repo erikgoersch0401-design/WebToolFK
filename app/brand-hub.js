@@ -110,6 +110,7 @@
     audits: [],
     auditsMeta: { source: "Cloud (brand_audit_log)", syncedAt: 0, error: "" },
     detectedWebsite: { url: "", source: "", foundAt: 0 },
+    cloudWebseiteConfig: { websiteDomainUrl: "", updatedAt: 0 },
     imprintScan: {
       status: "idle", // idle | loading | ok | mismatch | error
       domain: "",
@@ -169,10 +170,16 @@
     } catch (_) { return ""; }
   }
 
+  const STRICT_ADMIN_ROLES = new Set(["admin", "studio_admin", "owner", "superadmin", "inhaber", "geschaeftsfuehrer", "leitung"]);
+
   function isAdminUser(ctx) {
     const cu = ctx && ctx.currentUser;
-    if (!cu) return false;
-    return cu.role !== "staff" || !!(cu.permissions && cu.permissions.admin);
+    if (!cu || typeof cu !== "object") return false;
+    if (cu.isAdmin === true) return true;
+    if (cu.permissions && cu.permissions.admin === true) return true;
+    const role = String(cu.role || "").trim().toLowerCase();
+    if (role === "staff" || role === "member" || role === "user" || role === "kunde" || role === "guest") return false;
+    return STRICT_ADMIN_ROLES.has(role);
   }
 
   // =========================================================================
@@ -348,32 +355,55 @@
     // 1. Feld Website in Mein Fitnessstudio
     const brandWeb = normalizeUrl(state.profile.website);
     if (brandWeb) {
-      state.detectedWebsite = { url: brandWeb, source: "Mein Fitnessstudio (Website-Feld)", foundAt: now };
+      state.detectedWebsite = { url: brandWeb, source: "Mein Fitnessstudio (Website-Feld)", foundAt: state.meta.syncedAt || now };
       return state.detectedWebsite;
     }
-    // 2. Webseite-Editor-Konfiguration (Cloud / localStorage)
+    // 2. Echte Cloud-Webseiten-Konfiguration (webtool_config/webseite -> websiteDomainUrl)
+    const cloudWeb = normalizeUrl(state.cloudWebseiteConfig && state.cloudWebseiteConfig.websiteDomainUrl);
+    if (cloudWeb) {
+      state.detectedWebsite = {
+        url: cloudWeb,
+        source: "Webseiten-Editor (Cloud webtool_config/webseite)",
+        foundAt: Number(state.cloudWebseiteConfig.updatedAt || now)
+      };
+      return state.detectedWebsite;
+    }
+    // 3. Echter lokaler Cache des Webseiten-Editors (fk_webseite_content / fk_webseite_live_project)
     try {
-      const wsKeys = ["fk_webseite_config", "webseiteConfig", "fk_website_builder_state"];
-      for (const k of wsKeys) {
-        const raw = localStorage.getItem(k);
-        if (!raw) continue;
-        const m = raw.match(/https?:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[^\s"'<>]*)?/g);
-        if (m) {
-          const hit = m.find(u => !/firebase|google|gstatic|openstreetmap|cartocdn|github|qrserver|w3\.org/i.test(u));
-          if (hit) {
-            state.detectedWebsite = { url: normalizeUrl(hit), source: "Editor-Verlinkung (Webseite-Editor)", foundAt: now };
-            return state.detectedWebsite;
-          }
-        }
+      const wsContent = JSON.parse(localStorage.getItem("fk_webseite_content") || "null");
+      const contentUrl = normalizeUrl(wsContent && wsContent.websiteDomainUrl);
+      if (contentUrl) {
+        state.detectedWebsite = {
+          url: contentUrl,
+          source: "Webseiten-Editor (fk_webseite_content)",
+          foundAt: Number(wsContent.updatedAt || now)
+        };
+        return state.detectedWebsite;
       }
     } catch (_) {}
-    // 3. Studio-Daten (falls Website hinterlegt)
+    try {
+      const wsLive = JSON.parse(localStorage.getItem("fk_webseite_live_project") || "null");
+      const liveUrl = normalizeUrl(wsLive && wsLive.current && wsLive.current.websiteDomainUrl);
+      if (liveUrl) {
+        state.detectedWebsite = {
+          url: liveUrl,
+          source: "Webseiten-Editor (fk_webseite_live_project)",
+          foundAt: Number(wsLive.savedAt || now)
+        };
+        return state.detectedWebsite;
+      }
+    } catch (_) {}
+    // 4. Echte Studio-Daten (window.CLOUD_STUDIOS aus Firestore studios)
     try {
       if (Array.isArray(global.CLOUD_STUDIOS)) {
         for (const st of global.CLOUD_STUDIOS) {
-          const u = normalizeUrl(st && (st.website || st.homepage));
+          const u = normalizeUrl(st && st.website);
           if (u) {
-            state.detectedWebsite = { url: u, source: `Studio-Daten (${st.name || "Studio"})`, foundAt: now };
+            state.detectedWebsite = {
+              url: u,
+              source: `Studio-Daten (${st.name || "Studio"} · Cloud studios)`,
+              foundAt: Number(st.lastUpdate || now)
+            };
             return state.detectedWebsite;
           }
         }
@@ -628,29 +658,18 @@
     const suggested = String(state.imprintScan.suggestions[fieldKey] || "").trim();
     if (!suggested) return "";
 
-    const dismissKey = `${state.imprintScan.sourceUrl}::${fieldKey}::${suggested}`;
+    const cur = String(currentValue || "").trim();
+    // Erik-Regel: Feld gefuellt = Vorschlag KOMPLETT weg (auch kein Abweichungs-Hinweis mit Uebernehmen!)
+    if (cur) return "";
+
+    const fullSourceUrl = String(state.imprintScan.sourceUrl || state.imprintScan.domain || "Webseite").trim();
+    const dismissKey = `${fullSourceUrl}::${fieldKey}::${suggested}`;
     if (state.dismissed[dismissKey]) return "";
 
-    const cur = String(currentValue || "").trim();
     const foundLbl = formatBerlinDateTime(state.imprintScan.checkedAt);
-    const domain = state.imprintScan.domain || "Webseite";
-
-    // Feld gefuellt = Vorschlag weg! Bei Abweichung hoechstens dezenter Hinweis ohne Ueberschreiben
-    if (cur) {
-      if (cur.toLowerCase() === suggested.toLowerCase()) return "";
-      return `
-        <div class="fk-br-sugg is-diff" data-sugg-wrap="${esc(fieldKey)}">
-          <span>Hinweis: Impressum (${esc(domain)}) weicht ab: <strong>${esc(suggested)}</strong></span>
-          <div class="fk-br-sugg-acts">
-            <button type="button" class="um-act-btn" data-sugg-apply="${esc(fieldKey)}" data-sugg-input="${esc(inputId)}" data-sugg-val="${esc(suggested)}">Übernehmen</button>
-            <button type="button" class="um-act-btn" data-sugg-dismiss="${esc(dismissKey)}">Ausblenden</button>
-          </div>
-        </div>`;
-    }
-
     return `
       <div class="fk-br-sugg" data-sugg-wrap="${esc(fieldKey)}">
-        <span><strong>Vorschlag</strong> aus Impressum von ${esc(domain)} (${esc(foundLbl)}): <b>${esc(suggested)}</b></span>
+        <span><strong>Vorschlag</strong> (Quelle: <code>${esc(fullSourceUrl)}</code> · gefunden am ${esc(foundLbl)}): <b>${esc(suggested)}</b></span>
         <div class="fk-br-sugg-acts">
           <button type="button" class="um-act-btn is-primary" data-sugg-apply="${esc(fieldKey)}" data-sugg-input="${esc(inputId)}" data-sugg-val="${esc(suggested)}">Übernehmen</button>
           <button type="button" class="um-act-btn" data-sugg-dismiss="${esc(dismissKey)}">Verwerfen</button>
@@ -659,10 +678,23 @@
   }
 
   // =========================================================================
-  // CLOUD LISTENER (brand_profile, legal_texts, brand_audit_log)
+  // CLOUD LISTENER (brand_profile, legal_texts, brand_audit_log, webseite)
   // =========================================================================
   function startListeners() {
     if (state.unsubs.length || !global.FKCloud || typeof global.FKCloud.init !== "function" || !global.FKCloud.init()) return;
+
+    if (typeof global.FKCloud.getWebseiteConfig === "function") {
+      global.FKCloud.getWebseiteConfig().then(cfg => {
+        if (cfg && typeof cfg === "object") {
+          state.cloudWebseiteConfig = {
+            websiteDomainUrl: String(cfg.websiteDomainUrl || "").trim(),
+            updatedAt: Number(cfg.updatedAt || Date.now())
+          };
+          detectWebsiteSource();
+          if (!state.dirtyBrand && !state.dirtyLegal) rerenderIfActive();
+        }
+      }).catch(() => {});
+    }
 
     if (typeof global.FKCloud.subscribeBrandProfile === "function") {
       state.unsubs.push(global.FKCloud.subscribeBrandProfile(
@@ -861,10 +893,10 @@
         ${(() => {
           const mst = (global.FKMapApiSettings && typeof global.FKMapApiSettings.getStatusSummary === "function")
             ? global.FKMapApiSettings.getStatusSummary()
-            : { active: false, label: "Karten-API: nicht eingerichtet – im Studio Manager unter Einstellungen → Karten & API einrichten" };
+            : { active: false, label: "Karten-API: nicht eingerichtet – unten im Bereich „6. Karten und API“ einrichten" };
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:10px;margin-bottom:12px;font-size:12.5px;border:1px solid ${mst.active ? "#86efac" : "#fca5a5"};background:${mst.active ? "#f0fdf4" : "#fef2f2"};color:${mst.active ? "#166534" : "#991b1b"};">
             <span><strong>C.Map Karten-Status:</strong> ${esc(mst.label)}</span>
-            ${canEdit ? `<button type="button" class="toggle-btn" id="fkBrJumpMapApiBtn" style="padding:4px 10px;font-size:12px;">Einstellungen → Karten &amp; API öffnen</button>` : ""}
+            ${canEdit ? `<button type="button" class="toggle-btn" id="fkBrJumpMapApiBtn" style="padding:4px 10px;font-size:12px;">Zu Bereich „Karten und API“ springen</button>` : ""}
           </div>`;
         })()}
 
@@ -877,7 +909,7 @@
             <div style="font-size:12.5px;color:#374151;margin-bottom:8px;">
               ${state.detectedWebsite.url
                 ? `Website erkannt aus <strong>${esc(state.detectedWebsite.source)}</strong> (Stand: ${esc(formatBerlinDateTime(state.detectedWebsite.foundAt))}): <code>${esc(state.detectedWebsite.url)}</code>`
-                : `Noch keine Website erkannt. Trage unten deine Website-URL ein (oder verlinke sie im Webseite-Editor) — es wird niemals eine fremde Domain geraten.`}
+                : `Noch keine Website erkannt. Trage unten deine Website-URL ein (oder im Webseiten-Editor unter „Webseite (Domain/URL)“) — es wird niemals eine fremde Domain geraten.`}
             </div>
             ${state.imprintScan.message ? `
               <div style="padding:8px 10px;border-radius:9px;font-size:12px;margin-bottom:8px;background:${state.imprintScan.status === "ok" ? "#eff6ff" : (state.imprintScan.status === "error" || state.imprintScan.status === "mismatch" ? "#fef3c7" : "#f3f4f6")};border:1px solid ${state.imprintScan.status === "ok" ? "#93c5fd" : "#f59e0b"};color:#1f2937;">
@@ -920,6 +952,7 @@
                 <label for="fkBrLegalCustom">Rechtsform (bei Sonstige)<span class="fk-br-opt">Optional</span></label>
                 <input type="text" id="fkBrLegalCustom" value="${esc(p.legalFormCustom || "")}" placeholder="z. B. OHG / e.V." ${!canEdit ? "disabled" : ""}>
                 <div class="fk-br-help">Nur ausfüllen, wenn links „Sonstige“ gewählt wurde.</div>
+                ${canEdit ? renderFieldSuggestionHtml("legalFormCustom", p.legalFormCustom, "fkBrLegalCustom") : ""}
               </div>
               <div class="wb-field">
                 <label for="fkBrShort">Kurzbezeichnung<span class="fk-br-req">Pflicht</span></label>
@@ -1104,7 +1137,7 @@
           <div class="home-dash-panel-head" style="margin-bottom:8px;">
             <div>
               <h3 style="margin:0;">5. Rechtstexte (Datenschutz, AGB, Impressum, Widerruf, Hausordnung)</h3>
-              <div style="font-size:12px;color:#4b5563;">Quelle: ${esc(state.legalMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.legalMeta.syncedAt))} · Alle Member-Apps lesen diese Texte live (kein Hardcoding mehr).</div>
+              <div style="font-size:12px;color:#4b5563;">Quelle: ${esc(state.legalMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.legalMeta.syncedAt))} · Alle Member-Apps und die Webseite lesen diese Texte live (kein Hardcoding mehr).</div>
             </div>
             ${canEdit ? `<button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkBrSaveLegalBtn">Rechtstexte in Cloud speichern</button>` : ""}
           </div>
@@ -1119,10 +1152,21 @@
           ${canEdit ? `<div style="margin-top:8px;"><button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkBrSaveLegalBtnBottom">Alle Rechtstexte speichern</button></div>` : ""}
         </div>
 
-        <!-- SCHRITT 6: ÄNDERUNGS-PROTOKOLL -->
+        <!-- SCHRITT 6: KARTEN UND API (EINE ZENTRALE EINRICHTUNG DIREKT IN MEIN FITNESSSTUDIO) -->
+        <div class="home-dash-panel" id="fkBrMapApiSection" style="margin-bottom:16px;">
+          <div class="home-dash-panel-head" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">6. Karten und API (Community Map, Home-Studios-Map &amp; Studio-Karten)</h3>
+              <div style="font-size:12px;color:#4b5563;">Einzige zentrale Einrichtung für alle Plattformen (Browser, Windows &amp; Android) · Quelle: <code>admin_config/map_config</code> · Nur Administratoren sichtbar &amp; änderbar.</div>
+            </div>
+          </div>
+          <div id="fkBrEmbeddedMapApiHost"></div>
+        </div>
+
+        <!-- SCHRITT 7: ÄNDERUNGS-PROTOKOLL -->
         <div class="home-dash-panel">
           <div class="home-dash-panel-head">
-            <h3>6. Änderungs-Protokoll (${state.audits.length})</h3>
+            <h3>7. Änderungs-Protokoll (${state.audits.length})</h3>
             <span style="font-size:12px;color:#4b5563;">Quelle: ${esc(state.auditsMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.auditsMeta.syncedAt))}</span>
           </div>
           <div class="um-table-wrap">
@@ -1143,6 +1187,16 @@
           </div>
         </div>
       </div>`;
+
+    // Eingebetteten Bereich "Karten und API" direkt in Mein Fitnessstudio rendern
+    const mapApiHost = container.querySelector("#fkBrEmbeddedMapApiHost");
+    if (mapApiHost && global.FKMapApiSettings && typeof global.FKMapApiSettings.renderSettingsView === "function") {
+      global.FKMapApiSettings.renderSettingsView(mapApiHost, {
+        currentUser: ctx && ctx.currentUser,
+        embedded: true,
+        onNavigate: (view) => { if (typeof global.showView === "function") global.showView(view); }
+      });
+    }
 
     // =========================================================================
     // EVENT-HANDLER & LIVE-VALIDIERUNG
@@ -1166,10 +1220,12 @@
       if (typeof global.showView === "function") global.showView("home");
     });
     container.querySelector("#fkBrJumpMapApiBtn")?.addEventListener("click", () => {
-      if (hasUnsavedChanges() && !global.confirm("Es gibt ungespeicherte Änderungen in „Mein Fitnessstudio“. Trotzdem zu Einstellungen → Karten & API wechseln?")) return;
-      state.dirtyBrand = false; state.dirtyLegal = false;
-      if (typeof global.selectPlatform === "function") global.selectPlatform("einstellungen", "einstellungen-karten-api");
-      else if (typeof global.showView === "function") global.showView("einstellungen-karten-api");
+      const sec = container.querySelector("#fkBrMapApiSection");
+      if (sec) {
+        sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        sec.classList.add("fk-br-highlight");
+        setTimeout(() => sec.classList.remove("fk-br-highlight"), 1600);
+      }
     });
 
     // Direkt-Sprung aus "Fehlt noch"-Checkliste

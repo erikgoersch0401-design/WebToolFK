@@ -800,22 +800,38 @@ function startCloudSubscriptions() {
         window.FKCloud.subscribeStudios((studioMap, meta) => {
             const list = Object.values(studioMap || {})
                 .filter(s => s && s.name)
-                .map(s => ({
-                    docId: String(s.docId || s.name),
-                    name: String(s.name),
-                    address: String(s.address || ''),
-                    phone: String(s.phone || ''),
-                    occupancy: String(s.occupancy || 'gut besucht'),
-                    openingHours: String(s.openingHours || ''),
-                    latitude: Number(s.latitude != null ? s.latitude : (s.lat || 0)) || 0,
-                    longitude: Number(s.longitude != null ? s.longitude : (s.lng || 0)) || 0,
-                    reviewUrl: String(s.reviewUrl || ''),
-                    googleMapsUrl: String(s.googleMapsUrl || ''),
-                    bannerImageUrl: String(s.bannerImageUrl || ''),
-                    lastUpdate: Number(s.lastUpdate || 0)
-                }))
+                .map(s => {
+                    const parsed = (!s.street && !s.houseNumber && !s.zipCode && !s.city && s.address)
+                        ? parseStudioAddressParts(s.address)
+                        : null;
+                    const street = String(s.street || (parsed && parsed.street) || '').trim();
+                    const houseNumber = String(s.houseNumber || (parsed && parsed.houseNo) || '').trim();
+                    const zipCode = String(s.zipCode || (parsed && parsed.zip) || '').trim();
+                    const city = String(s.city || (parsed && parsed.city) || '').trim();
+                    const composed = [[street, houseNumber].filter(Boolean).join(' ').trim(), [zipCode, city].filter(Boolean).join(' ').trim()].filter(Boolean).join(', ');
+                    return {
+                        docId: String(s.docId || s.name),
+                        name: String(s.name),
+                        street,
+                        houseNumber,
+                        zipCode,
+                        city,
+                        address: composed || String(s.address || ''),
+                        phone: String(s.phone || ''),
+                        website: String(s.website || ''),
+                        occupancy: String(s.occupancy || 'gut besucht'),
+                        openingHours: String(s.openingHours || ''),
+                        latitude: Number(s.latitude != null ? s.latitude : (s.lat || 0)) || 0,
+                        longitude: Number(s.longitude != null ? s.longitude : (s.lng || 0)) || 0,
+                        reviewUrl: String(s.reviewUrl || ''),
+                        googleMapsUrl: String(s.googleMapsUrl || ''),
+                        bannerImageUrl: String(s.bannerImageUrl || ''),
+                        lastUpdate: Number(s.lastUpdate || 0)
+                    };
+                })
                 .sort((a, b) => a.name.localeCompare(b.name, 'de'));
             CLOUD_STUDIOS = list;
+            window.CLOUD_STUDIOS = list;
             STUDIOS = list.map(s => s.name);
             studiosSyncMeta = {
                 source: (meta && meta.source) || 'Cloud (studios)',
@@ -1636,13 +1652,14 @@ function getLocalWebseiteConfig() {
         if (raw) {
             const parsed = JSON.parse(raw);
             return {
+                websiteDomainUrl: String(parsed.websiteDomainUrl || '').trim(),
                 pricingBannerUrl: String(parsed.pricingBannerUrl || ''),
                 footerCategories: Array.isArray(parsed.footerCategories) ? parsed.footerCategories : [],
                 updatedAt: parsed.updatedAt || null
             };
         }
     } catch (_) {}
-    return { pricingBannerUrl: '', footerCategories: [], updatedAt: null };
+    return { websiteDomainUrl: '', pricingBannerUrl: '', footerCategories: [], updatedAt: null };
 }
 
 function setLocalWebseiteConfig(cfg) {
@@ -1657,6 +1674,7 @@ async function syncWebseiteConfigFromCloud() {
         const cloudCfg = await window.FKCloud.getWebseiteConfig();
         if (cloudCfg) {
             setLocalWebseiteConfig({
+                websiteDomainUrl: String(cloudCfg.websiteDomainUrl || '').trim(),
                 pricingBannerUrl: String(cloudCfg.pricingBannerUrl || ''),
                 footerCategories: Array.isArray(cloudCfg.footerCategories) ? cloudCfg.footerCategories : [],
                 updatedAt: cloudCfg.updatedAt || null
@@ -1679,7 +1697,7 @@ function renderWebseiteDataSummary() {
     const catCount = cfg.footerCategories.length;
     const totalLinks = cfg.footerCategories.reduce((sum, c) => sum + (Array.isArray(c.items) ? c.items.length : 0), 0);
     const updatedLabel = cfg.updatedAt
-        ? new Date(cfg.updatedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        ? new Date(cfg.updatedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr'
         : 'Noch nicht bearbeitet';
 
     placeholderText.innerHTML = `
@@ -1687,8 +1705,8 @@ function renderWebseiteDataSummary() {
             <h2 class="webseite-view-title">Webseite – Daten Zusammenfassung</h2>
             <div class="dashboard-grid">
                 <div class="dash-card">
-                    <div class="user-info-label">Webseite Status</div>
-                    <div class="dash-value" style="color:#16a34a;">Aktiv</div>
+                    <div class="user-info-label">Webseite (Domain/URL)</div>
+                    <div class="dash-value" style="font-size:1rem;word-break:break-all;">${cfg.websiteDomainUrl ? escapeHtmlSafe(cfg.websiteDomainUrl) : 'Noch nicht eingetragen'}</div>
                 </div>
                 <div class="dash-card">
                     <div class="user-info-label">Foto-Banner (Preise &amp; Leistung)</div>
@@ -1703,6 +1721,15 @@ function renderWebseiteDataSummary() {
                     <div class="dash-value">${totalLinks}</div>
                 </div>
             </div>
+            <div class="home-dash-panel" style="margin:14px 0;text-align:left;">
+                <label for="wtSummaryWebsiteUrlInput" style="display:block;font-weight:700;font-size:13px;margin-bottom:4px;">Webseite (Domain/URL) — zentrale Cloud-Quelle</label>
+                <div style="font-size:12px;color:#475569;margin-bottom:8px;">Erscheint in „Mein Fitnessstudio“ als erkannte Website-Quelle für die Impressum-Prüfung (es wird niemals eine fremde Domain geraten).</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <input id="wtSummaryWebsiteUrlInput" type="url" value="${escapeHtmlSafe(cfg.websiteDomainUrl)}" placeholder="z. B. https://dein-studio.de" style="flex:1;min-width:240px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+                    <button type="button" class="onboarding-btn-primary" id="wtSummaryWebsiteUrlSaveBtn">Domain in Cloud speichern</button>
+                </div>
+                <div id="wtSummaryWebsiteUrlMsg" style="margin-top:6px;font-size:12px;font-weight:700;"></div>
+            </div>
             <div class="webseite-meta-row">
                 <span>Letzte Aktualisierung: <strong>${escapeHtmlSafe(updatedLabel)}</strong></span>
                 <div class="webseite-quick-actions">
@@ -1712,6 +1739,37 @@ function renderWebseiteDataSummary() {
             </div>
         </div>
     `;
+
+    const saveUrlBtn = document.getElementById('wtSummaryWebsiteUrlSaveBtn');
+    if (saveUrlBtn) {
+        saveUrlBtn.onclick = async () => {
+            const inp = document.getElementById('wtSummaryWebsiteUrlInput');
+            const msgEl = document.getElementById('wtSummaryWebsiteUrlMsg');
+            let val = String(inp ? inp.value : '').trim();
+            if (val && !/^https?:\/\//i.test(val) && /^[a-z0-9.-]+\.[a-z]{2,}/i.test(val)) val = 'https://' + val;
+            if (val) {
+                try {
+                    const u = new URL(val);
+                    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad');
+                    val = u.href;
+                } catch (_) {
+                    if (msgEl) { msgEl.style.color = '#b91c1c'; msgEl.textContent = 'Bitte eine gültige Web-Adresse eingeben (z. B. https://dein-studio.de).'; }
+                    return;
+                }
+            }
+            const nextCfg = Object.assign({}, getLocalWebseiteConfig(), { websiteDomainUrl: val, updatedAt: Date.now() });
+            setLocalWebseiteConfig(nextCfg);
+            if (inp) inp.value = val;
+            try {
+                if (window.FKCloud && typeof window.FKCloud.saveWebseiteConfig === 'function') {
+                    await window.FKCloud.saveWebseiteConfig(nextCfg);
+                }
+                if (msgEl) { msgEl.style.color = '#15803d'; msgEl.textContent = val ? 'Webseite (Domain/URL) in der Cloud gespeichert – in „Mein Fitnessstudio“ ab sofort als Quelle erkennbar.' : 'Webseite (Domain/URL) geleert und in der Cloud gespeichert.'; }
+            } catch (err) {
+                if (msgEl) { msgEl.style.color = '#b91c1c'; msgEl.textContent = 'Cloud-Speichern fehlgeschlagen: ' + String((err && err.message) || err); }
+            }
+        };
+    }
 }
 
 function renderWebseiteContentEditor() {
@@ -2366,7 +2424,18 @@ window.showView = function(target) {
     } else if (target === 'einstellungen-karten-api') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        if (window.FKMapApiSettings && typeof window.FKMapApiSettings.renderSettingsView === 'function') {
+        // Einstellungen -> Karten & API verweist direkt auf den einzigen Bereich "Karten und API" in "Mein Fitnessstudio" (keine doppelte Einrichtung)
+        if (window.FKBrandHub && typeof window.FKBrandHub.renderBrandHubView === 'function') {
+            window.FKBrandHub.renderBrandHubView(placeholderText, { currentUser });
+            setTimeout(() => {
+                const sec = document.getElementById('fkBrMapApiSection');
+                if (sec) {
+                    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    sec.classList.add('fk-br-highlight');
+                    setTimeout(() => sec.classList.remove('fk-br-highlight'), 1800);
+                }
+            }, 60);
+        } else if (window.FKMapApiSettings && typeof window.FKMapApiSettings.renderSettingsView === 'function') {
             window.FKMapApiSettings.renderSettingsView(placeholderText, {
                 currentUser,
                 onNavigate: nextTarget => showView(nextTarget)
@@ -3146,6 +3215,7 @@ window.refreshStudiosFromCloud = async function() {
         }
         const list = await window.FKCloud.getAllStudiosAdmin();
         CLOUD_STUDIOS = Array.isArray(list) ? list : [];
+        window.CLOUD_STUDIOS = CLOUD_STUDIOS;
         STUDIOS = CLOUD_STUDIOS.map(s => s.name);
         studiosSyncMeta = {
             source: 'Cloud (studios)',
@@ -3319,6 +3389,7 @@ window.deleteStudioEntry = async function(docId) {
         }
         await window.FKCloud.deleteStudioAdmin(docId);
         CLOUD_STUDIOS = CLOUD_STUDIOS.filter(s => s.docId !== docId);
+        window.CLOUD_STUDIOS = CLOUD_STUDIOS;
         STUDIOS = CLOUD_STUDIOS.map(s => s.name);
         studiosSyncMeta.syncedAt = Date.now();
         studiosSyncMeta.error = '';
@@ -3557,9 +3628,14 @@ window.saveStudioFormSubmission = async function(ev) {
     const saveBtn = document.getElementById('studioFormSaveBtn');
     const docIdInput = document.getElementById('studioDocIdInput');
     const name = String(document.getElementById('studioNameInput')?.value || '').trim();
+    const street = String(document.getElementById('studioStreetInput')?.value || '').trim();
+    const houseNumber = String(document.getElementById('studioHouseNoInput')?.value || '').trim();
+    const zipCode = String(document.getElementById('studioZipInput')?.value || '').trim();
+    const city = String(document.getElementById('studioCityInput')?.value || '').trim();
     const address = buildStudioAddressString();
-    const zipVal = String(document.getElementById('studioZipInput')?.value || '').trim();
+    const zipVal = zipCode;
     const phone = String(document.getElementById('studioPhoneInput')?.value || '').trim();
+    const website = String(document.getElementById('studioWebsiteInput')?.value || '').trim();
     const openingHours = String(document.getElementById('studioHoursInput')?.value || '').trim();
     const existingDocId = String(docIdInput?.value || '').trim();
     const existingStudio = existingDocId ? CLOUD_STUDIOS.find(s => s.docId === existingDocId) : null;
@@ -3643,8 +3719,13 @@ window.saveStudioFormSubmission = async function(ev) {
         const saved = await window.FKCloud.saveStudioAdmin({
             docId: existingDocId || undefined,
             name,
+            street,
+            houseNumber,
+            zipCode,
+            city,
             address,
             phone,
+            website,
             openingHours: openingHours || 'Mo–So: 06:00 – 23:00',
             occupancy,
             latitude,
@@ -3657,6 +3738,7 @@ window.saveStudioFormSubmission = async function(ev) {
         if (idx >= 0) CLOUD_STUDIOS[idx] = saved;
         else CLOUD_STUDIOS.push(saved);
         CLOUD_STUDIOS.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        window.CLOUD_STUDIOS = CLOUD_STUDIOS;
         STUDIOS = CLOUD_STUDIOS.map(s => s.name);
         studiosSyncMeta.syncedAt = Date.now();
         studiosSyncMeta.error = '';
@@ -3849,7 +3931,14 @@ function renderStudioFormView(editDocId) {
     const existing = editDocId ? CLOUD_STUDIOS.find(s => s.docId === editDocId) : null;
     const isEdit = !!existing;
     const hrsState = parseOpeningHoursToState(existing ? existing.openingHours : 'Mo–So: 06:00 – 23:00');
-    const addrParts = parseStudioAddressParts(existing ? existing.address : '');
+    const parsedFallback = parseStudioAddressParts(existing ? existing.address : '');
+    const addrParts = {
+        street: (existing && existing.street) ? String(existing.street) : parsedFallback.street,
+        houseNo: (existing && existing.houseNumber) ? String(existing.houseNumber) : parsedFallback.houseNo,
+        zip: (existing && existing.zipCode) ? String(existing.zipCode) : parsedFallback.zip,
+        city: (existing && existing.city) ? String(existing.city) : parsedFallback.city
+    };
+    const healedFromLegacy = !!(existing && existing.address && !existing.street && !existing.houseNumber && !existing.zipCode && !existing.city);
     studioHoursRules = hrsState.rules.slice();
 
     const dayOpts = (selected) => STUDIO_WEEKDAYS.map(d => `<option value="${d}" ${d === selected ? 'selected' : ''}>${d}</option>`).join('');
@@ -3860,25 +3949,30 @@ function renderStudioFormView(editDocId) {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
                 <div>
                     <h2 style="margin:0 0 4px;font-size:22px;">${isEdit ? 'Studio bearbeiten' : 'Studio hinzufügen'}</h2>
-                    <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — Adresse &amp; Google-Maps-Pin landen automatisch in Studiomanager, WebApp und Android Community-Map.</div>
+                    <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — getrennte Adresse &amp; Google-Maps-Pin landen automatisch in Studiomanager, WebApp und Android Community-Map.</div>
                 </div>
                 <button type="button" class="toggle-btn" onclick="showView('studios')">Zurück zu Studios</button>
             </div>
 
             <div id="studioFormStatus" role="alert" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;"></div>
+            ${healedFromLegacy ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;font-size:12px;font-weight:600;">Alte einzeilige Adresse („${escapeHomeHtml(existing.address)}“) wurde bestmöglich auf Straße, Hausnummer, PLZ und Stadt aufgeteilt — bitte kurz prüfen und speichern.</div>` : ''}
 
             <form id="studioCreateEditForm" class="studio-form-card" onsubmit="saveStudioFormSubmission(event)">
                 <input type="hidden" id="studioDocIdInput" value="${escapeHomeHtml(existing ? existing.docId : '')}">
                 <input type="hidden" id="studioHoursInput" value="${escapeHomeHtml(existing ? (existing.openingHours || 'Mo–So: 06:00 – 23:00') : 'Mo–So: 06:00 – 23:00')}">
 
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
                     <div>
                         <label for="studioNameInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Name *</label>
                         <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
                     </div>
                     <div>
-                        <label for="studioPhoneInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Telefonnummer</label>
+                        <label for="studioPhoneInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Telefonnummer (optional)</label>
                         <input id="studioPhoneInput" type="text" placeholder="z. B. +49 221 123456" value="${escapeHomeHtml(existing ? existing.phone : '')}" style="width:100%;">
+                    </div>
+                    <div>
+                        <label for="studioWebsiteInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Webseite (optional)</label>
+                        <input id="studioWebsiteInput" type="url" placeholder="z. B. https://dein-studio.de" value="${escapeHomeHtml(existing ? (existing.website || '') : '')}" style="width:100%;">
                     </div>
                 </div>
 

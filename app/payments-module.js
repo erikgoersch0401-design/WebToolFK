@@ -252,6 +252,17 @@
         }
       ));
     }
+    if (typeof global.FKCloud.subscribeBrandProfile === "function") {
+      state.unsubs.push(global.FKCloud.subscribeBrandProfile(
+        (doc) => {
+          if (doc && typeof doc === "object") {
+            state.brandProfile = doc;
+            rerenderIfActive();
+          }
+        },
+        () => {}
+      ));
+    }
     if (typeof global.FKCloud.subscribePaymentAuditLogs === "function") {
       state.unsubs.push(global.FKCloud.subscribePaymentAuditLogs(
         (list, meta) => {
@@ -279,20 +290,46 @@
   }
 
   function getBriefkopfInfo() {
-    try {
-      const raw = localStorage.getItem("fk_company_briefkopf") || localStorage.getItem("companyAddressInfo");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return parsed;
-      }
-    } catch (_) {}
+    // 1. Primaerquelle: Live admin_config/brand_profile ueber FKBrandHub oder eigenen Listener (keine doppelte Pflege, kein Hardcode)
+    const bp = (state.brandProfile && typeof state.brandProfile === "object")
+      ? state.brandProfile
+      : ((global.FKBrandHub && typeof global.FKBrandHub.getBrandDisplay === "function") ? global.FKBrandHub.getBrandDisplay() : null);
+    if (bp && (bp.fullLegalName || bp.companyName || bp.street || bp.city || bp.address)) {
+      const street = String(bp.street || "").trim();
+      const houseNumber = String(bp.houseNumber || "").trim();
+      const zipCode = String(bp.zipCode || "").trim();
+      const city = String(bp.city || "").trim();
+      const streetLine = [street, houseNumber].filter(Boolean).join(" ").trim();
+      const zipCityLine = [zipCode, city].filter(Boolean).join(" ").trim();
+      const composed = [streetLine, zipCityLine].filter(Boolean).join(", ").trim() || String(bp.address || "").trim();
+      return {
+        companyName: String(bp.fullLegalName || bp.companyName || bp.shortName || "").trim() || "Studio (in „Mein Fitnessstudio“ eintragen)",
+        street,
+        houseNumber,
+        zipCode,
+        city,
+        streetLine,
+        zipCity: zipCityLine,
+        address: composed,
+        email: String(bp.email || "").trim(),
+        phone: String(bp.phone || "").trim(),
+        taxId: String(bp.vatId || bp.taxId || "").trim(),
+        missingBrand: !(bp.companyName || bp.fullLegalName) || !composed
+      };
+    }
     return {
-      companyName: "FitnessKind Studio GmbH",
-      street: "Hauptstraße 1",
-      zipCity: "50126 Bergheim",
-      email: "kundenservice@fitnesskind.de",
+      companyName: "Studio (noch nicht in „Mein Fitnessstudio“ hinterlegt)",
+      street: "",
+      houseNumber: "",
+      zipCode: "",
+      city: "",
+      streetLine: "",
+      zipCity: "",
+      address: "",
+      email: "",
       phone: "",
-      taxId: ""
+      taxId: "",
+      missingBrand: true
     };
   }
 
@@ -300,6 +337,9 @@
     const bk = getBriefkopfInfo();
     const win = window.open("", "_blank", "width=840,height=920");
     if (!win) { alert("Popup-Blocker aktiv – bitte Popup für Rechnung/Quittung erlauben."); return; }
+    const addrHtml = (bk.streetLine || bk.zipCity)
+      ? `${esc(bk.streetLine)}${bk.streetLine && bk.zipCity ? "<br>" : ""}${esc(bk.zipCity)}`
+      : (bk.address ? esc(bk.address) : "Anschrift noch nicht in „Mein Fitnessstudio“ hinterlegt");
     const html = `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>${esc(tx.invoiceNumber || "Rechnung")}</title>
       <style>
         body{font-family:system-ui,-apple-system,sans-serif;color:#111827;margin:36px 44px;line-height:1.5;}
@@ -313,8 +353,8 @@
       </style></head><body>
       <div class="head">
         <div>
-          <div class="brand">${esc(bk.companyName || "FitnessKind")}</div>
-          <div style="font-size:12.5px;">${esc(bk.street || "")}<br>${esc(bk.zipCity || "")}<br>${esc(bk.email || "")} ${bk.phone ? "· " + esc(bk.phone) : ""}</div>
+          <div class="brand">${esc(bk.companyName)}</div>
+          <div style="font-size:12.5px;">${addrHtml}<br>${esc(bk.email || "")} ${bk.phone ? "· " + esc(bk.phone) : ""}</div>
         </div>
         <div class="meta">
           <strong>${tx.status === "bezahlt" ? "QUITTUNG / RECHNUNG" : "RECHNUNG"}</strong><br>
