@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
-> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 01:42 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: „Anrufbeantworter“ aus Nutzerverwaltung unter „Studio verwalten → Studios“ direkt als Unterkategorie unter „Studio hinzufügen“ verschoben.**
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 02:11 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Alle hart einprogrammierten Alt-Studios & Fallbacks aus Member WebApp (`app/webapp.html`, `app/webapp-studios-map.js`) komplett entfernt – Studios kommen ab sofort zu 100 % live aus Firestore (`studios`) inkl. sauberem Leerzustand bei 0 Studios.**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`FitnessKindV6`](https://github.com/erikgoersch0401-design/FitnessKindV6), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
