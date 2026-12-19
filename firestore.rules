@@ -126,7 +126,8 @@ rules_version = '2';
 //   - timestamp, action, providerId, ticketId, actorUid (required, == auth.uid), actorName, details
 //
 // Collection: admin_config/{docId}  (EXPLICIT PER-DOCUMENT RULES ONLY; NO WILDCARD)
-//   - brand_profile: central studio identity, legal name, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
+//   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
+//   - legal_texts: centrally managed legal documents map (texts <= 15 keys, updatedAt, updatedBy, createdAt; standard user read, admin write; createdAt immutable; delete denied)
 //   - studio_bank: masked studio bank account & SEPA creditor metadata (FINANCE-ADMIN ONLY read/write; createdAt immutable; delete denied; forbids full IBAN/card/secrets)
 //   - global_dashboard / app_content: app banner & dashboard config (standard user read, admin write; delete denied)
 //
@@ -1400,17 +1401,19 @@ service cloud.firestore {
         isValidOptionalString(data, 'details', 0, 1500);
     }
 
-    // 17. Admin Config (Brand Profile & Studio Bank) + Brand Audit Log
+    // 17. Admin Config (Brand Profile, Legal Texts & Studio Bank) + Brand Audit Log
     function isValidBrandProfile(data) {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasNoRawSecretFields(data) &&
         hasNoFullIbanField(data) &&
         hasOnlyAllowedFields([
           'companyName', 'legalForm', 'legalFormCustom', 'effectiveLegalForm',
-          'fullLegalName', 'shortName', 'address', 'phone', 'email', 'website',
-          'openingHours', 'socialInstagram', 'socialTiktok', 'socialFacebook',
-          'socialYoutube', 'syncToBriefkopf', 'mediaItems', 'primaryMediaId',
-          'primaryMediaUrl', 'updatedAt', 'updatedBy', 'createdAt'
+          'fullLegalName', 'shortName', 'street', 'houseNumber', 'zipCode', 'city',
+          'address', 'phone', 'email', 'website', 'managingDirector',
+          'commercialRegister', 'vatId', 'openingHours', 'socialInstagram',
+          'socialTiktok', 'socialFacebook', 'socialYoutube', 'syncToBriefkopf',
+          'mediaItems', 'primaryMediaId', 'primaryMediaUrl', 'primaryMediaType',
+          'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['shortName', 'updatedAt']) &&
         validStringLength(data, 'shortName', 1, 120) &&
@@ -1420,10 +1423,17 @@ service cloud.firestore {
         isValidOptionalString(data, 'legalFormCustom', 0, 80) &&
         isValidOptionalString(data, 'effectiveLegalForm', 0, 80) &&
         isValidOptionalString(data, 'fullLegalName', 0, 240) &&
+        isValidOptionalString(data, 'street', 0, 160) &&
+        isValidOptionalString(data, 'houseNumber', 0, 24) &&
+        isValidOptionalString(data, 'zipCode', 0, 20) &&
+        isValidOptionalString(data, 'city', 0, 120) &&
         isValidOptionalString(data, 'address', 0, 300) &&
         isValidOptionalString(data, 'phone', 0, 64) &&
         isValidOptionalEmailOrEmpty(data, 'email') &&
         isValidOptionalUrlOrEmpty(data, 'website') &&
+        isValidOptionalString(data, 'managingDirector', 0, 160) &&
+        isValidOptionalString(data, 'commercialRegister', 0, 160) &&
+        isValidOptionalString(data, 'vatId', 0, 64) &&
         isValidOptionalString(data, 'openingHours', 0, 1000) &&
         isValidOptionalString(data, 'socialInstagram', 0, 200) &&
         isValidOptionalString(data, 'socialTiktok', 0, 200) &&
@@ -1433,6 +1443,23 @@ service cloud.firestore {
         isValidOptionalList(data, 'mediaItems', 200) &&
         isValidOptionalString(data, 'primaryMediaId', 0, 128) &&
         isValidOptionalUrlOrEmpty(data, 'primaryMediaUrl') &&
+        isValidOptionalString(data, 'primaryMediaType', 0, 32) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidLegalTextsConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
+        hasRequiredFields(['texts', 'updatedAt']) &&
+        data.texts is map &&
+        data.texts.keys().size() <= 15 &&
+        hasNoForbiddenPaymentCardFields(data.texts) &&
+        hasNoRawSecretFields(data.texts) &&
+        hasNoFullIbanField(data.texts) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
         isValidOptionalString(data, 'updatedBy', 0, 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
@@ -2917,6 +2944,16 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidBrandProfile(request.resource.data);
       allow update: if isAdmin() &&
         isValidBrandProfile(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if false;
+    }
+
+    match /admin_config/legal_texts {
+      // Signed-in studio members/apps read central legal texts; only Admins write.
+      allow read: if isStandardUser();
+      allow create: if isAdmin() && isValidLegalTextsConfig(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidLegalTextsConfig(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt']);
       allow delete: if false;
     }

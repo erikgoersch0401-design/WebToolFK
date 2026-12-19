@@ -966,9 +966,10 @@ const studioSubNav = document.getElementById('studioSubNav');
 const rightMenuEl = document.getElementById('rightMenu');
 const brandLogoHome = document.getElementById('brandLogoHome');
 
-let activePlatform = null; // null = Home Startscreen | 'anwendungen' | 'inhalte' | 'nutzer' | 'studios'
+let activePlatform = null; // null = Home Startscreen | 'mein-studio' | 'anwendungen' | 'inhalte' | 'nutzer' | 'studios'
 
 const PLATFORM_LABELS = {
+    'mein-studio': 'Mein Fitnessstudio',
     anwendungen: 'Anwendungen Übersicht',
     inhalte: 'Inhalte',
     nutzer: 'Nutzer verwalten',
@@ -976,6 +977,7 @@ const PLATFORM_LABELS = {
 };
 
 function normalizePlatformKey(platform) {
+    if (platform === 'mein-studio' || platform === 'anwendungen-mein-studio') return { platform: 'mein-studio', defaultTarget: 'anwendungen-mein-studio' };
     if (platform === 'webapp') return { platform: 'anwendungen', defaultTarget: 'anwendungen-webapp' };
     if (platform === 'android') return { platform: 'anwendungen', defaultTarget: 'android-daten' };
     if (platform === 'ios') return { platform: 'anwendungen', defaultTarget: 'anwendungen-ios' };
@@ -1021,16 +1023,29 @@ function escapeHomeHtml(v) {
 function updateRightMenuForPlatform(platform) {
     if (!rightMenuEl) return;
     if (!platform) {
-        // Die 4 Hauptbereiche wandern im Startscreen nach rechts in die Reiter
+        const bd = (window.FKBrandHub && typeof window.FKBrandHub.getBrandDisplay === 'function')
+            ? window.FKBrandHub.getBrandDisplay()
+            : { fullLegalName: 'FitnessKind', shortName: 'FitnessKind', mediaCount: 0, missingLegalCount: 0 };
+        const missingTotal = (window.FKBrandHub && typeof window.FKBrandHub.getMissingChecklist === 'function')
+            ? window.FKBrandHub.getMissingChecklist().length : 0;
+        const brandWarn = bd.missingLegalCount > 0 ? ` · Fehlt: ${bd.missingLegalCount} Rechtstext(e)` : '';
+        // Eigener Reiter „Mein Fitnessstudio“ direkt ueber „Anwendungen Übersicht“
         rightMenuEl.innerHTML = `
             <div class="right-menu-header">
                 <div class="right-menu-platform-label">Startscreen · Bereiche</div>
             </div>
             <div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>
             <div style="padding:4px 10px 12px;display:flex;flex-direction:column;gap:4px;">
+                <button type="button" class="rm-home-tab" data-home-platform="mein-studio">
+                    <span class="rm-home-tab-title" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <span>Mein Fitnessstudio</span>
+                        <span id="rmBrandMissingBadge" style="display:${missingTotal > 0 ? 'inline-flex' : 'none'};align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;">${missingTotal}</span>
+                    </span>
+                    <span class="rm-home-tab-sub" id="rmBrandTabSub">${escapeHomeHtml(bd.fullLegalName)} · ${Number(bd.mediaCount || 0)} Medien${escapeHomeHtml(brandWarn)}</span>
+                </button>
                 <button type="button" class="rm-home-tab" data-home-platform="anwendungen">
                     <span class="rm-home-tab-title">Anwendungen Übersicht</span>
-                    <span class="rm-home-tab-sub">Mein Fitnessstudio, Web App, Android, iOS &amp; Webseite</span>
+                    <span class="rm-home-tab-sub">Web App, Android, iOS &amp; Webseite</span>
                 </button>
                 <button type="button" class="rm-home-tab" data-home-platform="inhalte">
                     <span class="rm-home-tab-title">Inhalte</span>
@@ -1059,12 +1074,28 @@ function updateRightMenuForPlatform(platform) {
     const label = PLATFORM_LABELS[resolvedPlatform] || resolvedPlatform;
     const greyDivider = '<div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>';
     let itemsHtml = '';
-    if (resolvedPlatform === 'anwendungen') {
+    if (resolvedPlatform === 'mein-studio') {
+        const bd = (window.FKBrandHub && typeof window.FKBrandHub.getBrandDisplay === 'function')
+            ? window.FKBrandHub.getBrandDisplay()
+            : { fullLegalName: 'FitnessKind', shortName: 'FitnessKind', mediaCount: 0, syncedAt: 0 };
         itemsHtml = `
             ${greyDivider}
-            <div class="right-menu-item active" data-target="anwendungen-uebersicht">Übersicht</div>
-            <div class="right-menu-item is-sub" data-target="anwendungen-mein-studio">Mein Fitnessstudio</div>
+            <div class="right-menu-item active" data-target="anwendungen-mein-studio">Mein Fitnessstudio</div>
+            <div style="padding:6px 14px 10px;font-size:11.5px;color:#64748b;line-height:1.4;">
+                <div><strong>${escapeHomeHtml(bd.fullLegalName)}</strong></div>
+                <div>Kurzname: ${escapeHomeHtml(bd.shortName)}</div>
+                <div>Medien: ${Number(bd.mediaCount || 0)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(bd.syncedAt))}</div>
+            </div>
             ${greyDivider}
+            <div class="right-menu-item" data-target="inhalte-briefkopf">Briefkopf (PDF)</div>
+            <div class="right-menu-item" data-target="anwendungen-uebersicht">Anwendungen Übersicht</div>
+        `;
+    } else if (resolvedPlatform === 'anwendungen') {
+        itemsHtml = `
+            ${greyDivider}
+            <div class="right-menu-item" data-target="anwendungen-mein-studio">Mein Fitnessstudio</div>
+            ${greyDivider}
+            <div class="right-menu-item active" data-target="anwendungen-uebersicht">Übersicht</div>
             <div class="right-menu-item" data-target="anwendungen-webapp">Web App</div>
             <div class="right-menu-item" data-target="android-daten">Android App</div>
             <div class="right-menu-item is-sub" data-target="android-build">App Build-Editor</div>
@@ -2219,6 +2250,13 @@ window.saveBankDetails = async function() {
 };
 
 window.showView = function(target) {
+    if (target !== 'anwendungen-mein-studio' && target !== 'mein-studio' && window.FKBrandHub && typeof window.FKBrandHub.hasUnsavedChanges === 'function' && window.FKBrandHub.hasUnsavedChanges()) {
+        if (!window.confirm('In „Mein Fitnessstudio“ gibt es ungespeicherte Änderungen. Wirklich verlassen ohne zu speichern?')) {
+            return;
+        }
+        if (typeof window.FKBrandHub.clearUnsavedFlags === 'function') window.FKBrandHub.clearUnsavedFlags();
+    }
+
     const staleMailModal = document.getElementById('umMailConnectWrap');
     if (staleMailModal) staleMailModal.remove();
 
@@ -2234,7 +2272,8 @@ window.showView = function(target) {
         return;
     }
 
-    const appTargets = ['anwendungen-uebersicht', 'anwendungen-mein-studio', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
+    if (target === 'mein-studio') target = 'anwendungen-mein-studio';
+    const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
     const paymentSubMap = {
         'bezahlung': 'uebersicht',
         'bezahlung-uebersicht': 'uebersicht',
@@ -2266,7 +2305,10 @@ window.showView = function(target) {
         'nutzer-archiv': 'archiv'
     };
     const nutzerTargets = ['nutzer-uebersicht', 'nutzer-warnungen', 'nutzer-kunden', 'nutzer-intern', ...Object.keys(ticketSubMap)];
-    if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
+    if (target === 'anwendungen-mein-studio' && activePlatform !== 'mein-studio') {
+        activePlatform = 'mein-studio';
+        updateRightMenuForPlatform('mein-studio');
+    } else if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
     } else if (studioTargets.includes(target) && activePlatform !== 'studios') {
@@ -3726,10 +3768,15 @@ window.openStudioManagerMap = function openStudioManagerMap() {
     if (host && window.FKUnifiedMap && typeof window.FKUnifiedMap.init === 'function') {
         window.FKUnifiedMap.init({
             hostEl: host,
+            getBrandProfile: () => (window.FKBrandHub && typeof window.FKBrandHub.getBrandDisplay === 'function' ? window.FKBrandHub.getBrandDisplay() : null),
             getStudiosData: () => CLOUD_STUDIOS.map(s => ({
                 docId: s.docId,
                 name: s.name,
                 address: s.address,
+                street: s.street || '',
+                houseNumber: s.houseNumber || '',
+                zipCode: s.zipCode || '',
+                city: s.city || '',
                 phone: s.phone,
                 occupancy: s.occupancy,
                 openingHours: s.openingHours,
