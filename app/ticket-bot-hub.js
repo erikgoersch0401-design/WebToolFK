@@ -142,7 +142,7 @@
 
   function rerenderIfActive() {
     if (!state.activeContainer || !state.activeContainer.isConnected) return;
-    if (["email", "chat", "wiedervorlagen"].includes(state.activeSub)) return; // eigene Sub-Views rendern selbst live
+    if (["email", "chat", "wiedervorlagen", "anruf", "systemmails", "rueckrufe"].includes(state.activeSub)) return; // eigene Sub-Views rendern selbst live
     renderTicketManagementView(state.activeContainer, state.activeCtx, state.activeSub);
   }
 
@@ -151,6 +151,7 @@
     if (m === "email") return "E-Mail";
     if (m === "whatsapp") return "WhatsApp";
     if (m === "telegram") return "Telegram";
+    if (m === "anruf") return "Anruf";
     return "App-Chat";
   }
 
@@ -899,13 +900,21 @@
     state.activeContainer = container;
     state.activeCtx = ctx || {};
     startListeners();
+    if (global.FKVoicemail && typeof global.FKVoicemail.startListeners === "function") {
+      global.FKVoicemail.startListeners();
+    }
 
-    const activeTickets = state.tickets.filter(t => !t.archived);
-    const countAll = activeTickets.length;
+    const activeTickets = state.tickets.filter(t => !t.archived && t.status !== "erledigt");
+    const archivedTickets = state.tickets.filter(t => t.archived || t.status === "erledigt");
+    const unassignedTickets = activeTickets.filter(t => !t.assignedToName && !t.assignedToUid);
+    const countAll = state.tickets.filter(t => !t.archived).length;
     const countWa = activeTickets.filter(t => t.medium === "whatsapp").length;
     const countTg = activeTickets.filter(t => t.medium === "telegram").length;
     const pendingDrafts = state.drafts.filter(d => d.status === "pending").length;
     const activeSurveys = state.surveys.filter(s => s.status === "active").length;
+    const vmStats = (global.FKVoicemail && typeof global.FKVoicemail.getDashboardStats === "function")
+      ? global.FKVoicemail.getDashboardStats()
+      : { total: 0, totalOpen: 0, callbacksDue: 0 };
     const followStats = (global.FKStudioExtensions && typeof global.FKStudioExtensions.getFollowUpStats === "function")
       ? global.FKStudioExtensions.getFollowUpStats()
       : { due: 0, total: 0 };
@@ -915,7 +924,7 @@
         <div class="ac-hero-head">
           <div>
             <h2>Ticket Management</h2>
-            <p class="webseite-subtitle">Einheitliche cloudbasierte Verwaltung für Alle Tickets, E-Mail, App-Chat, WhatsApp, Telegram, Wiedervorlagen, Bot &amp; Umfragen.</p>
+            <p class="webseite-subtitle">Einheitliche cloudbasierte Verwaltung fuer Alle Tickets, E-Mail, Chat, WhatsApp, Telegram, Anrufbeantworter, Wiedervorlagen, System-Mails, Bot &amp; Freigaben, Umfragen, Rueckrufe, Unzugeordnet und Archiv. Quelle: ${esc(state.ticketsMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.ticketsMeta.syncedAt))}</p>
           </div>
         </div>
 
@@ -925,10 +934,15 @@
           <button type="button" class="um-filter-pill${state.activeSub === "chat" ? " active" : ""}" data-tm-sub="chat">Chat</button>
           <button type="button" class="um-filter-pill${state.activeSub === "whatsapp" ? " active" : ""}" data-tm-sub="whatsapp">WhatsApp (${countWa})</button>
           <button type="button" class="um-filter-pill${state.activeSub === "telegram" ? " active" : ""}" data-tm-sub="telegram">Telegram (${countTg})</button>
-          <button type="button" class="um-filter-pill${state.activeSub === "wiedervorlagen" ? " active" : ""}" data-tm-sub="wiedervorlagen">Wiedervorlagen (${Number(followStats.due || 0)} fällig)</button>
-          <button type="button" class="um-filter-pill${state.activeSub === "verbindungen" ? " active" : ""}" data-tm-sub="verbindungen">WhatsApp &amp; Telegram Verbindung</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "anruf" ? " active" : ""}" data-tm-sub="anruf">Anrufbeantworter (${vmStats.totalOpen})</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "wiedervorlagen" ? " active" : ""}" data-tm-sub="wiedervorlagen">Wiedervorlagen (${Number(followStats.due || 0)} faellig)</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "systemmails" ? " active" : ""}" data-tm-sub="systemmails">System-Mails</button>
           <button type="button" class="um-filter-pill${state.activeSub === "bot" ? " active" : ""}" data-tm-sub="bot">Bot &amp; Freigaben (${pendingDrafts})</button>
           <button type="button" class="um-filter-pill${state.activeSub === "umfragen" ? " active" : ""}" data-tm-sub="umfragen">Umfragen (${activeSurveys})</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "rueckrufe" ? " active" : ""}" data-tm-sub="rueckrufe">Rueckrufe (${vmStats.callbacksDue})</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "unzugeordnet" ? " active" : ""}" data-tm-sub="unzugeordnet">Unzugeordnet (${unassignedTickets.length})</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "archiv" ? " active" : ""}" data-tm-sub="archiv">Archiv (${archivedTickets.length})</button>
+          <button type="button" class="um-filter-pill${state.activeSub === "verbindungen" ? " active" : ""}" data-tm-sub="verbindungen">Kanaele verbinden</button>
         </div>
 
         <div id="fkTicketManagementBody"></div>
@@ -953,8 +967,104 @@
       global.FKUserManagement.renderTickets(body, ctx, "chat");
       return;
     }
+    if (state.activeSub === "anruf" && global.FKVoicemail && typeof global.FKVoicemail.renderVoicemailView === "function") {
+      global.FKVoicemail.renderVoicemailView(body, ctx);
+      return;
+    }
+    if (state.activeSub === "rueckrufe" && global.FKVoicemail && typeof global.FKVoicemail.renderCallbacksSubView === "function") {
+      global.FKVoicemail.renderCallbacksSubView(body, ctx);
+      return;
+    }
     if (state.activeSub === "wiedervorlagen" && global.FKStudioExtensions && typeof global.FKStudioExtensions.renderFollowUpsView === "function") {
       global.FKStudioExtensions.renderFollowUpsView(body, ctx);
+      return;
+    }
+    if (state.activeSub === "systemmails" && global.FKStudioExtensions && typeof global.FKStudioExtensions.renderSystemMailsView === "function") {
+      global.FKStudioExtensions.renderSystemMailsView(body, ctx);
+      return;
+    }
+
+    if (state.activeSub === "unzugeordnet") {
+      const actor = getActor(ctx);
+      body.innerHTML = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <h3>Unzugeordnete Tickets (${unassignedTickets.length})</h3>
+            <span style="font-size:12px;color:#4b5563;">Quelle: ${esc(state.ticketsMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.ticketsMeta.syncedAt))}</span>
+          </div>
+          ${unassignedTickets.length ? `
+            <div class="um-table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Ticket</th><th>Medium</th><th>Kunde</th><th>Nachricht</th><th>Erstellt</th><th>Aktion</th></tr></thead>
+                <tbody>
+                  ${unassignedTickets.map(t => `
+                    <tr>
+                      <td><strong>${esc(t.ticketNumber || t.id)}</strong></td>
+                      <td>${esc(mediumLabel(t.medium))}</td>
+                      <td>${esc(t.customerName || "Unbekannt")}</td>
+                      <td>${esc((t.lastMessage || "—").slice(0, 80))}</td>
+                      <td>${esc(formatBerlinDateTime(t.createdAt))}</td>
+                      <td style="white-space:nowrap;">
+                        <button type="button" class="um-act-btn is-ok" data-unass-take="${esc(t.id)}">Ich uebernehme</button>
+                        <button type="button" class="um-act-btn" data-open-unified-ticket="${esc(t.id)}">Oeffnen</button>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `<div class="um-empty-state"><p>Alle offenen Tickets sind aktuell zugeordnet.</p></div>`}
+        </div>`;
+      body.querySelectorAll("[data-unass-take]").forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute("data-unass-take");
+          if (global.FKCloud && typeof global.FKCloud.updateUnifiedTicket === "function") {
+            await global.FKCloud.updateUnifiedTicket(id, { assignedToUid: actor.staffUid, assignedToName: actor.staffName, status: "in_bearbeitung" });
+          }
+        };
+      });
+      body.querySelectorAll("[data-open-unified-ticket]").forEach(btn => {
+        btn.onclick = () => {
+          const found = state.tickets.find(t => t.id === btn.getAttribute("data-open-unified-ticket"));
+          if (found) openTicketDetailModal(found, ctx);
+        };
+      });
+      return;
+    }
+
+    if (state.activeSub === "archiv") {
+      body.innerHTML = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <h3>Archiv &amp; erledigte Tickets (${archivedTickets.length})</h3>
+            <span style="font-size:12px;color:#4b5563;">Historischer Bestand (kein Live-Offen-Zaehler) · Quelle: ${esc(state.ticketsMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.ticketsMeta.syncedAt))}</span>
+          </div>
+          ${archivedTickets.length ? `
+            <div class="um-table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Ticket</th><th>Medium</th><th>Kunde</th><th>Status</th><th>Geaendert</th><th>Aktion</th></tr></thead>
+                <tbody>
+                  ${archivedTickets.map(t => `
+                    <tr>
+                      <td><strong>${esc(t.ticketNumber || t.id)}</strong></td>
+                      <td>${esc(mediumLabel(t.medium))}</td>
+                      <td>${esc(t.customerName || "Unbekannt")}</td>
+                      <td>${esc(statusLabel(t.status))}</td>
+                      <td>${esc(formatBerlinDateTime(t.updatedAt || t.createdAt))}</td>
+                      <td><button type="button" class="um-act-btn" data-open-unified-ticket="${esc(t.id)}">Ansehen</button></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `<div class="um-empty-state"><p>Noch keine archivierten oder erledigten Tickets vorhanden.</p></div>`}
+        </div>`;
+      body.querySelectorAll("[data-open-unified-ticket]").forEach(btn => {
+        btn.onclick = () => {
+          const found = state.tickets.find(t => t.id === btn.getAttribute("data-open-unified-ticket"));
+          if (found) openTicketDetailModal(found, ctx);
+        };
+      });
       return;
     }
 
@@ -1223,6 +1333,14 @@
     startListeners,
     stopListeners,
     renderTicketManagementView,
-    openTicketDetailModal
+    openTicketDetailModal,
+    getConnections: () => Object.assign({}, state.connections || {}),
+    getTicketStats: () => ({
+      total: state.tickets.length,
+      open: state.tickets.filter(t => !t.archived && t.status !== "erledigt").length,
+      source: state.ticketsMeta.source,
+      syncedAt: state.ticketsMeta.syncedAt,
+      error: state.ticketsMeta.error || ""
+    })
   };
 })(window);

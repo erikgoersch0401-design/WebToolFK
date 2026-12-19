@@ -404,6 +404,12 @@ function enterWebToolDashboard(userObj, loginInputUser) {
     if (window.FKPayments && typeof window.FKPayments.startListeners === 'function') {
         window.FKPayments.startListeners();
     }
+    if (window.FKVoicemail && typeof window.FKVoicemail.startListeners === 'function') {
+        window.FKVoicemail.startListeners();
+    }
+    if (window.FKBrandHub && typeof window.FKBrandHub.startListeners === 'function') {
+        window.FKBrandHub.startListeners();
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -1024,7 +1030,7 @@ function updateRightMenuForPlatform(platform) {
             <div style="padding:4px 10px 12px;display:flex;flex-direction:column;gap:4px;">
                 <button type="button" class="rm-home-tab" data-home-platform="anwendungen">
                     <span class="rm-home-tab-title">Anwendungen Übersicht</span>
-                    <span class="rm-home-tab-sub">Web App, Android App, iOS App &amp; Webseite</span>
+                    <span class="rm-home-tab-sub">Mein Fitnessstudio, Web App, Android, iOS &amp; Webseite</span>
                 </button>
                 <button type="button" class="rm-home-tab" data-home-platform="inhalte">
                     <span class="rm-home-tab-title">Inhalte</span>
@@ -1032,11 +1038,11 @@ function updateRightMenuForPlatform(platform) {
                 </button>
                 <button type="button" class="rm-home-tab" data-home-platform="nutzer">
                     <span class="rm-home-tab-title">Nutzer verwalten</span>
-                    <span class="rm-home-tab-sub">Kunden, Intern, Chips, E-Mail, Chat &amp; Warnungen</span>
+                    <span class="rm-home-tab-sub">Übersicht, Warnungen, Ticket Management &amp; Nutzer</span>
                 </button>
                 <button type="button" class="rm-home-tab" data-home-platform="studios">
                     <span class="rm-home-tab-title">Studio verwalten</span>
-                    <span class="rm-home-tab-sub">Studios, RFID-Zugang, Live-Historie &amp; Verträge</span>
+                    <span class="rm-home-tab-sub">Studios, Dashboard Themen, RFID &amp; Bezahlung</span>
                 </button>
             </div>
         `;
@@ -1057,6 +1063,7 @@ function updateRightMenuForPlatform(platform) {
         itemsHtml = `
             ${greyDivider}
             <div class="right-menu-item active" data-target="anwendungen-uebersicht">Übersicht</div>
+            <div class="right-menu-item is-sub" data-target="anwendungen-mein-studio">Mein Fitnessstudio</div>
             ${greyDivider}
             <div class="right-menu-item" data-target="anwendungen-webapp">Web App</div>
             <div class="right-menu-item" data-target="android-daten">Android App</div>
@@ -1079,26 +1086,47 @@ function updateRightMenuForPlatform(platform) {
         itemsHtml = `
             ${greyDivider}
             <div class="right-menu-item active" data-target="nutzer-uebersicht">Übersicht</div>
-            ${greyDivider}
             <div class="right-menu-item" data-target="nutzer-warnungen">Warnungen <span id="umWarnBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
-            <div class="right-menu-item" data-target="nutzer-tickets">Ticket Management <span id="umFollowUpRightBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
             ${greyDivider}
-            <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
-            <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
-            <div class="right-menu-item" data-target="nutzer-systemmails">System-Mails</div>
+            <div class="right-menu-item" data-target="nutzer-tickets">Ticket Management <span id="umFollowUpRightBadge" style="display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:6px;"></span></div>
+            <div class="right-menu-item is-sub" data-target="nutzer-tickets">Alle Tickets</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-email">E-Mail</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-chat">Chat</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-whatsapp">WhatsApp</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-telegram">Telegram</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-anruf">Anrufbeantworter</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-wiedervorlagen">Wiedervorlagen</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-systemmails">System-Mails</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-bot">Bot &amp; Freigaben</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-umfragen">Umfragen</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-rueckrufe">Rückrufe</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-unzugeordnet">Unzugeordnet</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-archiv">Archiv</div>
+            ${greyDivider}
+            <div class="right-menu-item" data-target="nutzer-kunden">Nutzer</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
         `;
     } else {
         itemsHtml = `
             <div class="right-menu-item active" data-target="studios">Studios</div>
             <div class="right-menu-item is-sub" data-target="studio-hinzufuegen">Studio hinzufügen</div>
-            <div class="right-menu-item is-sub" data-target="nutzer-anruf">Anrufbeantworter</div>
+            <div class="right-menu-item is-sub" data-target="dashboard">Dashboard Themen</div>
+            <div class="right-menu-item is-sub" data-target="daten">Daten zusammenfassen</div>
+            ${greyDivider}
             <div class="right-menu-item" data-target="zugangskontrolle">Zugangskontrolle &amp; RFID</div>
             <div class="right-menu-item" data-target="checkin-historie">Check-in Live-Historie</div>
+            ${greyDivider}
             <div class="right-menu-item" data-target="bezahlung">Bezahlung &amp; Finanzen</div>
-            <div class="right-menu-item" data-target="dashboard">Dashboard Themen</div>
-            <div class="right-menu-item" data-target="daten">Daten Zusammenfassung</div>
-            <div class="right-menu-item" data-target="vertraege">Verträge verwalten</div>
-            <div class="right-menu-item" data-target="bankverbindung">Bankverbindung</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-uebersicht">Übersicht</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-anbieter">Zahlungsanbieter einrichten</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-vertraege">Verträge-Verwaltung</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-bankverbindungen">Bankverbindungen</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-sepa">SEPA-Lastschriften</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-rechnungen">Rechnungen</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-mahnwesen">Offene Posten &amp; Mahnwesen</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-kasse">Kasse &amp; manuelle Zahlungen</div>
+            <div class="right-menu-item is-sub" data-target="bezahlung-berichte">Berichte &amp; Export</div>
         `;
     }
 
@@ -1125,6 +1153,9 @@ function updateRightMenuForPlatform(platform) {
 
     if (window.FKStudioExtensions && typeof window.FKStudioExtensions.updateGlobalReminderUi === 'function') {
         window.FKStudioExtensions.updateGlobalReminderUi();
+    }
+    if (window.FKUserManagement && typeof window.FKUserManagement.updateWarningBadge === 'function') {
+        window.FKUserManagement.updateWarningBadge();
     }
 }
 
@@ -1165,6 +1196,13 @@ function renderHomeStartScreen() {
     const followStats = (window.FKStudioExtensions && typeof window.FKStudioExtensions.getFollowUpStats === 'function')
         ? window.FKStudioExtensions.getFollowUpStats()
         : { due: 0, today: 0, later: 0, total: 0, source: 'Nicht geladen', syncedAt: 0, error: '' };
+    const vmStats = (window.FKVoicemail && typeof window.FKVoicemail.getDashboardStats === 'function')
+        ? window.FKVoicemail.getDashboardStats()
+        : { newCalls: 0, missedCalls: 0, callbacksDue: 0, totalCalls: 0, onlineProviders: 0, statusLabel: 'Bereit, Live-Verbindung braucht Einrichtung', source: 'Cloud (voicemail_tickets)', syncedAt: 0, error: '' };
+    const payStats = (window.FKPayments && typeof window.FKPayments.getDashboardStats === 'function')
+        ? window.FKPayments.getDashboardStats()
+        : { openCount: 0, openAmount: 0, failedCount: 0, activeProviders: 0, source: 'Cloud (payment_transactions)', syncedAt: 0, error: '' };
+    const hasFinance = !!(window.FKCloud && typeof window.FKCloud.hasFinanceRight === 'function' && window.FKCloud.hasFinanceRight(currentUser));
 
     const totalCustomers = Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS.length : 0;
     const activeMembers = Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS.filter(m => m.isMember).length : 0;
@@ -1182,8 +1220,9 @@ function renderHomeStartScreen() {
     if (acSummary.turnstilesError) listenerErrors.push(`Drehkreuze (access_turnstiles): ${acSummary.turnstilesError}`);
     if (acSummary.eventsError) listenerErrors.push(`Check-in-Historie (access_checkin_events): ${acSummary.eventsError}`);
     if (followStats.error) listenerErrors.push(`Wiedervorlagen (webtool_followups): ${followStats.error}`);
+    if (vmStats.error) listenerErrors.push(`Anrufbeantworter (voicemail_tickets): ${vmStats.error}`);
+    if (payStats.error) listenerErrors.push(`Bezahlung (payment_transactions): ${payStats.error}`);
 
-    const recentRows = (acSummary.recentCheckIns || []).slice(0, 6);
     const turnstileList = (acSummary.turnstiles || []).slice(0, 8);
 
     placeholderText.innerHTML = `
@@ -1191,12 +1230,13 @@ function renderHomeStartScreen() {
             <div class="home-dash-head">
                 <div>
                     <h2>Startscreen Dashboard</h2>
-                    <p class="home-dash-sub">Zentrale Live-Übersicht über Betrieb, Zugangskontrolle, Mitglieder und Aufgaben. Die 4 Hauptbereiche befinden sich rechts in den Reitern.</p>
+                    <p class="home-dash-sub">Zentrale Live-Übersicht über Betrieb, Zugangskontrolle, Anrufbeantworter, Mitglieder und Aufgaben. Die 4 Hauptbereiche befinden sich rechts in den Reitern.</p>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                     <span class="ac-cloud-pill ${cloudReady ? 'is-online' : 'is-offline'}">
                         ${cloudReady ? 'Cloud verbunden (fitnessapp-c2e81)' : 'Offline (lokaler Stand)'} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(nowMs))}
                     </span>
+                    <button type="button" class="onboarding-btn-primary wt-preview-btn" data-dash-nav="studios:dashboard">Dashboard Themen (Studios)</button>
                     <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="homeDashRefreshBtn">Aktualisieren</button>
                 </div>
             </div>
@@ -1208,11 +1248,18 @@ function renderHomeStartScreen() {
             ` : ''}
 
             <div class="home-dash-kpi-grid">
-                <button type="button" class="home-dash-kpi" data-dash-nav="studios:checkin-historie">
-                    <span class="home-dash-kpi-lbl">Check-ins heute (Erlaubt)</span>
-                    <span class="home-dash-kpi-val">${acSummary.checkInsTodayAllowed}</span>
-                    <span class="home-dash-kpi-meta">Abgelehnt heute: ${acSummary.checkInsTodayDenied}</span>
-                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_checkin_events) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}</span>
+                <button type="button" class="home-dash-kpi" data-dash-nav="studios:dashboard">
+                    <span class="home-dash-kpi-lbl">Studios &amp; Daten zusammenfassen</span>
+                    <span class="home-dash-kpi-val">${Array.isArray(CLOUD_STUDIOS) ? CLOUD_STUDIOS.length : 0}</span>
+                    <span class="home-dash-kpi-meta">Live-Auswertung pro Studio oder gesamt</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))}</span>
+                </button>
+
+                <button type="button" class="home-dash-kpi" data-dash-nav="nutzer:nutzer-anruf">
+                    <span class="home-dash-kpi-lbl">Anrufbeantworter &amp; Rückrufe</span>
+                    <span class="home-dash-kpi-val" style="color:${(vmStats.newCalls + vmStats.callbacksDue) > 0 ? '#dc2626' : 'inherit'};">${vmStats.newCalls} neu</span>
+                    <span class="home-dash-kpi-meta">Verpasst: ${vmStats.missedCalls} · Rückruf fällig: ${vmStats.callbacksDue} · ${escapeHomeHtml(vmStats.onlineProviders > 0 ? 'Online' : 'Einrichtung nötig')}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(vmStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(vmStats.syncedAt))}</span>
                 </button>
 
                 <button type="button" class="home-dash-kpi" data-dash-nav="studios:zugangskontrolle">
@@ -1236,66 +1283,37 @@ function renderHomeStartScreen() {
                     <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(followStats.source || 'Cloud (webtool_followups)')} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(followStats.syncedAt))}</span>
                 </button>
 
-                <button type="button" class="home-dash-kpi" data-dash-nav="studios:studios">
-                    <span class="home-dash-kpi-lbl">Offene Service-Anfragen</span>
-                    <span class="home-dash-kpi-val">${openServiceCount}</span>
-                    <span class="home-dash-kpi-meta">Studios aktiv: ${Array.isArray(STUDIOS) ? STUDIOS.length : 0}</span>
-                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.requestsSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.requestsSyncedAt))}</span>
+                ${hasFinance ? `
+                <button type="button" class="home-dash-kpi" data-dash-nav="studios:bezahlung-mahnwesen">
+                    <span class="home-dash-kpi-lbl">Offene Posten (Finanzen)</span>
+                    <span class="home-dash-kpi-val" style="color:${payStats.openCount > 0 ? '#dc2626' : '#15803d'};">${payStats.openCount}</span>
+                    <span class="home-dash-kpi-meta">Fehlgeschlagen: ${payStats.failedCount} · Anbieter aktiv: ${payStats.activeProviders}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(payStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(payStats.syncedAt))}</span>
                 </button>
-
+                ` : `
                 <button type="button" class="home-dash-kpi" data-dash-nav="nutzer:nutzer-chat">
-                    <span class="home-dash-kpi-lbl">Offene Service-Chats</span>
-                    <span class="home-dash-kpi-val">${unreadChatCount}</span>
-                    <span class="home-dash-kpi-meta">Chats gesamt: ${Array.isArray(ALL_CHATS) ? ALL_CHATS.length : 0}</span>
+                    <span class="home-dash-kpi-lbl">Offene Service-Chats &amp; Anfragen</span>
+                    <span class="home-dash-kpi-val">${unreadChatCount + openServiceCount}</span>
+                    <span class="home-dash-kpi-meta">Chats: ${unreadChatCount} · Service-Anfragen: ${openServiceCount}</span>
                     <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.chatsSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.chatsSyncedAt))}</span>
                 </button>
+                `}
             </div>
 
             <div class="home-dash-panels">
                 <div class="home-dash-panel">
                     <div class="home-dash-panel-head">
-                        <h3>Letzte Check-ins (Live-Historie)</h3>
-                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="studios:checkin-historie">Live-Historie öffnen</button>
+                        <h3>Dashboard Themen &amp; Check-in Vorschau</h3>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="studios:checkin-historie">Check-in Tabelle öffnen</button>
                     </div>
                     <div class="home-dash-kpi-meta" style="margin-bottom:10px;">
-                        Quelle: Cloud (access_checkin_events) · Aktualisiert: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}
+                        Die Check-in Live-Historie ist als visuelle Tabellen-Vorbereitung bereit (ohne Cloud-Anbindung). Studio-Auswertungen liegen zentral unter „Studio verwalten &rarr; Studios &rarr; Dashboard Themen“.
                     </div>
-                    ${recentRows.length ? `
-                        <div class="table-scroll-wrapper">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Foto</th>
-                                        <th>Nutzer</th>
-                                        <th>Studio / Methode</th>
-                                        <th>Ergebnis</th>
-                                        <th>Zeit</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${recentRows.map(ev => {
-                                        const allowed = ev.result === 'allowed';
-                                        const methodLabel = ev.method === 'chip' ? 'Chip' : (ev.method === 'manual' ? 'Manuell' : 'QR');
-                                        const photoHtml = ev.studioPhotoUrl
-                                            ? `<img src="${escapeHomeHtml(ev.studioPhotoUrl)}" alt="Studiofoto" style="width:32px;height:32px;border-radius:50%;object-fit:cover;display:block;">`
-                                            : `<span style="display:inline-flex;width:32px;height:32px;border-radius:50%;align-items:center;justify-content:center;background:#e5e7eb;color:#374151;font-size:11px;font-weight:700;">${escapeHomeHtml((ev.userName || '?').slice(0, 2).toUpperCase())}</span>`;
-                                        return `
-                                            <tr>
-                                                <td>${photoHtml}</td>
-                                                <td><strong>${escapeHomeHtml(ev.userName || 'Unbekannt')}</strong></td>
-                                                <td>${escapeHomeHtml(ev.studio || '—')} · ${methodLabel}</td>
-                                                <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${allowed ? '#dcfce7' : '#fee2e2'};color:${allowed ? '#15803d' : '#b91c1c'};">${allowed ? 'Erlaubt' : 'Abgelehnt'}</span></td>
-                                                <td style="white-space:nowrap;font-size:12px;">${escapeHomeHtml(formatBerlinTimestamp(ev.timestamp))}</td>
-                                            </tr>`;
-                                    }).join('')}
-                                </tbody>
-                            </table>
-                        </div>
-                    ` : `
-                        <div style="padding:14px;border-radius:10px;background:#f9fafb;border:1px solid #e5e7eb;font-size:13px;color:#4b5563;">
-                            Noch keine Live-Check-in-Ereignisse vorhanden. Sobald ein Drehkreuz oder der Check-in-Prüfer einen QR- oder Chip-Scan meldet, erscheint der Eintrag hier sofort.
-                        </div>
-                    `}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="onboarding-btn-primary wt-preview-btn" data-dash-nav="studios:daten">Daten zusammenfassen</button>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="studios:bezahlung-anbieter">Bezahlungstool einrichten</button>
+                        <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-dash-nav="anwendungen:anwendungen-mein-studio">Mein Fitnessstudio</button>
+                    </div>
                 </div>
 
                 <div class="home-dash-panel">
@@ -1362,18 +1380,37 @@ function renderApplicationsOverview() {
     const cloudReady = !!(window.FKCloud && window.FKCloud.isReady && window.FKCloud.isReady());
     const webCfg = getLocalWebseiteConfig();
     const totalLinks = webCfg.footerCategories.reduce((sum, c) => sum + (Array.isArray(c.items) ? c.items.length : 0), 0);
+    const brandInfo = (window.FKBrandHub && typeof window.FKBrandHub.getBrandDisplay === 'function')
+        ? window.FKBrandHub.getBrandDisplay()
+        : { shortName: 'FitnessKind', fullLegalName: 'FitnessKind', mediaCount: 0, primaryMediaUrl: '', source: 'Standard', syncedAt: 0 };
 
     placeholderText.innerHTML = `
         <div class="webseite-view ac-summary-view">
             <div class="ac-hero-head">
                 <div>
                     <h2>Anwendungen Übersicht</h2>
-                    <p class="webseite-subtitle">Alle digitalen Anwendungen zentral verwalten: Web App, Android App, iOS App und öffentliche Webseite.</p>
+                    <p class="webseite-subtitle">Zentrale Studio-Identität („Mein Fitnessstudio“) und alle digitalen Anwendungen: Web App, Android App, iOS App und Webseite.</p>
                 </div>
                 <div class="ac-head-actions">
                     <span class="ac-cloud-pill ${cloudReady ? 'is-online' : 'is-offline'}">
-                        ${cloudReady ? '● Cloud verbunden (fitnessapp-c2e81)' : '○ Offline (lokaler Cache)'}
+                        ${cloudReady ? 'Cloud verbunden (fitnessapp-c2e81)' : 'Offline (lokaler Cache)'}
                     </span>
+                </div>
+            </div>
+
+            <div style="margin:12px 0 18px;padding:18px 20px;border-radius:14px;border:2px solid #dc2626;background:linear-gradient(135deg,rgba(220,38,38,0.06),rgba(15,23,42,0.02));display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:14px;min-width:260px;">
+                    ${brandInfo.primaryMediaUrl
+                        ? `<img src="${escapeHomeHtml(brandInfo.primaryMediaUrl)}" alt="Studio-Logo" style="width:54px;height:54px;border-radius:12px;object-fit:cover;border:1px solid rgba(0,0,0,0.1);">`
+                        : `<div style="width:54px;height:54px;border-radius:12px;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;">${escapeHomeHtml((brandInfo.shortName || 'FK').slice(0, 2).toUpperCase())}</div>`}
+                    <div>
+                        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#dc2626;">Zentrale Marken- &amp; Firmendaten</div>
+                        <div style="font-size:19px;font-weight:800;margin:2px 0;">Mein Fitnessstudio · ${escapeHomeHtml(brandInfo.fullLegalName || brandInfo.shortName)}</div>
+                        <div style="font-size:13px;opacity:.8;">Kurzname: <strong>${escapeHomeHtml(brandInfo.shortName)}</strong> · Medien in Galerie: <strong>${Number(brandInfo.mediaCount || 0)}</strong> · Quelle: ${escapeHomeHtml(brandInfo.source || 'Cloud (admin_config/brand_profile)')} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(brandInfo.syncedAt))}</div>
+                    </div>
+                </div>
+                <div>
+                    <button type="button" class="onboarding-btn-primary wt-preview-btn" data-app-target="anwendungen-mein-studio">Mein Fitnessstudio verwalten</button>
                 </div>
             </div>
 
@@ -2197,9 +2234,38 @@ window.showView = function(target) {
         return;
     }
 
-    const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
-    const studioTargets = ['studios', 'studio-hinzufuegen', 'nutzer-anruf', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
-    const nutzerTargets = ['nutzer-uebersicht', 'nutzer-kunden', 'nutzer-intern', 'nutzer-warnungen', 'nutzer-tickets', 'nutzer-wiedervorlagen', 'nutzer-email', 'nutzer-systemmails', 'nutzer-chat'];
+    const appTargets = ['anwendungen-uebersicht', 'anwendungen-mein-studio', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
+    const paymentSubMap = {
+        'bezahlung': 'uebersicht',
+        'bezahlung-uebersicht': 'uebersicht',
+        'bezahlung-anbieter': 'anbieter',
+        'bezahlung-vertraege': 'vertraege',
+        'vertraege': 'vertraege',
+        'bezahlung-bankverbindungen': 'bankverbindungen',
+        'bankverbindung': 'bankverbindungen',
+        'bezahlung-sepa': 'sepa',
+        'bezahlung-rechnungen': 'rechnungen',
+        'bezahlung-mahnwesen': 'mahnwesen',
+        'bezahlung-kasse': 'kasse',
+        'bezahlung-berichte': 'berichte'
+    };
+    const studioTargets = ['studios', 'studio-hinzufuegen', 'zugangskontrolle', 'checkin-historie', 'dashboard', 'daten', ...Object.keys(paymentSubMap)];
+    const ticketSubMap = {
+        'nutzer-tickets': 'alle',
+        'nutzer-email': 'email',
+        'nutzer-chat': 'chat',
+        'nutzer-whatsapp': 'whatsapp',
+        'nutzer-telegram': 'telegram',
+        'nutzer-anruf': 'anruf',
+        'nutzer-wiedervorlagen': 'wiedervorlagen',
+        'nutzer-systemmails': 'systemmails',
+        'nutzer-bot': 'bot',
+        'nutzer-umfragen': 'umfragen',
+        'nutzer-rueckrufe': 'rueckrufe',
+        'nutzer-unzugeordnet': 'unzugeordnet',
+        'nutzer-archiv': 'archiv'
+    };
+    const nutzerTargets = ['nutzer-uebersicht', 'nutzer-warnungen', 'nutzer-kunden', 'nutzer-intern', ...Object.keys(ticketSubMap)];
     if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
@@ -2211,7 +2277,9 @@ window.showView = function(target) {
         updateRightMenuForPlatform('nutzer');
     }
 
-    const activeHighlightTarget = ['nutzer-email', 'nutzer-chat', 'nutzer-wiedervorlagen'].includes(target) ? 'nutzer-tickets' : target;
+    const activeHighlightTarget = target === 'vertraege'
+        ? 'bezahlung-vertraege'
+        : (target === 'bankverbindung' ? 'bezahlung-bankverbindungen' : target);
     const items = document.querySelectorAll('.right-menu-item');
     items.forEach(item => {
         item.classList.remove('active');
@@ -2222,6 +2290,15 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderApplicationsOverview();
+    } else if (target === 'anwendungen-mein-studio') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKBrandHub && typeof window.FKBrandHub.renderBrandHubView === 'function') {
+            window.FKBrandHub.renderBrandHubView(placeholderText, {
+                currentUser,
+                onNavigate: nextTarget => showView(nextTarget)
+            });
+        }
     } else if (target === 'anwendungen-webapp') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -2239,18 +2316,6 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderStudioFormView(editingStudioDocId);
-    } else if (target === 'nutzer-anruf') {
-        studioSubNav.style.display = 'none';
-        document.body.classList.remove('has-sub-nav');
-        if (window.FKUserManagement && typeof window.FKUserManagement.renderTickets === 'function') {
-            window.FKUserManagement.renderTickets(placeholderText, {
-                currentUser,
-                members: ALL_MEMBERS,
-                studios: STUDIOS,
-                contracts: ALL_CONTRACTS,
-                onNavigate: nextTarget => showView(nextTarget)
-            }, 'anruf');
-        }
     } else if (target === 'zugangskontrolle') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -2264,14 +2329,8 @@ window.showView = function(target) {
     } else if (target === 'checkin-historie') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        if (window.FKAccessControl && typeof window.FKAccessControl.renderCheckInLiveHistoryView === 'function') {
-            window.FKAccessControl.renderCheckInLiveHistoryView(placeholderText, {
-                currentUser,
-                studios: STUDIOS,
-                onNavigate: nextTarget => showView(nextTarget)
-            });
-        }
-    } else if (target === 'bezahlung') {
+        renderCheckInVisualPreparedTable();
+    } else if (Object.prototype.hasOwnProperty.call(paymentSubMap, target)) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         if (window.FKPayments && typeof window.FKPayments.renderPaymentsView === 'function') {
@@ -2281,24 +2340,16 @@ window.showView = function(target) {
                 studios: STUDIOS,
                 contracts: ALL_CONTRACTS,
                 onNavigate: nextTarget => showView(nextTarget)
-            });
+            }, paymentSubMap[target]);
         }
-    } else if (target === 'vertraege') {
-        studioSubNav.style.display = 'none';
-        document.body.classList.remove('has-sub-nav');
-        renderContractManagement();
-    } else if (target === 'bankverbindung') {
-        studioSubNav.style.display = 'none';
-        document.body.classList.remove('has-sub-nav');
-        renderBankDetails();
     } else if (target === 'dashboard') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        renderDashboard();
+        renderStudioDashboardTopicsView('daten');
     } else if (target === 'daten') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        renderDataSummary();
+        renderStudioDashboardTopicsView('daten');
     } else if (target === 'webseite-daten') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -2374,19 +2425,13 @@ window.showView = function(target) {
             contracts: ALL_CONTRACTS,
             onNavigate: nextTarget => showView(nextTarget)
         };
-        if (target === 'nutzer-tickets' || target === 'nutzer-email' || target === 'nutzer-chat' || target === 'nutzer-wiedervorlagen') {
-            const subMap = { 'nutzer-email': 'email', 'nutzer-chat': 'chat', 'nutzer-wiedervorlagen': 'wiedervorlagen', 'nutzer-tickets': 'alle' };
+        if (Object.prototype.hasOwnProperty.call(ticketSubMap, target)) {
             if (window.FKTicketBotHub && typeof window.FKTicketBotHub.renderTicketManagementView === 'function') {
-                window.FKTicketBotHub.renderTicketManagementView(placeholderText, umCtx, subMap[target] || 'alle');
-            }
-        } else if (target === 'nutzer-systemmails') {
-            if (window.FKStudioExtensions && typeof window.FKStudioExtensions.renderSystemMailsView === 'function') {
-                window.FKStudioExtensions.renderSystemMailsView(placeholderText, umCtx);
+                window.FKTicketBotHub.renderTicketManagementView(placeholderText, umCtx, ticketSubMap[target]);
             }
         } else if (window.FKUserManagement) {
             if (target === 'nutzer-kunden') window.FKUserManagement.renderCustomers(placeholderText, umCtx);
             else if (target === 'nutzer-warnungen') window.FKUserManagement.renderWarnings(placeholderText, umCtx);
-            else if (target === 'nutzer-anruf') window.FKUserManagement.renderTickets(placeholderText, umCtx, 'anruf');
             else if (target === 'nutzer-intern') window.FKUserManagement.renderInternal(placeholderText, umCtx);
             else window.FKUserManagement.renderOverview(placeholderText, umCtx);
         }
@@ -2415,123 +2460,562 @@ window.showView = function(target) {
     } else {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
-        placeholderText.innerHTML = `<div class="placeholder-text">Ansicht: ${target}</div>`;
+        placeholderText.innerHTML = `<div class="placeholder-text">Ansicht: ${escapeHomeHtml(target)}</div>`;
     }
-}
+};
 
-function renderDashboard() {
-    const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const checkInsToday = ALL_MEMBERS.filter(m => m.lastCheckIn && m.lastCheckIn.includes(today)).length;
+// =========================================================================
+// Aufgabe 5: Check-in Live-Historie (NUR visuelle Tabellen-Vorbereitung,
+// OHNE Cloud-Anbindung, OHNE Listener, OHNE Fake-Daten; Drehkreuz unberührt)
+// =========================================================================
+const checkInPreviewState = {
+    rows: [],
+    search: '',
+    studioFilter: 'alle',
+    methodFilter: 'alle',
+    resultFilter: 'alle',
+    colWidths: {
+        zeit: 165,
+        nutzer: 240,
+        studio: 160,
+        eingang: 150,
+        art: 135,
+        ergebnis: 230
+    }
+};
 
-    const newMembersThisMonth = ALL_MEMBERS.filter(m => {
-        if (!m.memberSince) return false;
-        return m.added.includes(new Date().toLocaleDateString('de-DE', { month: 'long' }));
-    }).length;
+window.FKCheckInTablePreview = {
+    setRows(nextRows) {
+        checkInPreviewState.rows = Array.isArray(nextRows) ? nextRows.slice() : [];
+        const activeTarget = document.querySelector('.right-menu-item.active')?.getAttribute('data-target');
+        if (activeTarget === 'checkin-historie') renderCheckInVisualPreparedTable();
+    },
+    getRows() {
+        return checkInPreviewState.rows.slice();
+    }
+};
 
-    const unreadChats = ALL_CHATS.filter(c => c.unread > 0).length;
-
-    placeholderText.innerHTML = `
-        <div class="dashboard-view">
-            <h2 style="color: red; margin-bottom: 30px; text-align: left;">Dashboard Themen</h2>
-            <div class="dashboard-grid">
-                <div class="dash-card">
-                    <div class="user-info-label">Check-Ins Heute</div>
-                    <div class="dash-value">${checkInsToday}</div>
-                    <div style="color: #666; font-size: 0.8rem;">Live aus der Cloud</div>
+function openCheckInPreviewDetailModal(row) {
+    document.getElementById('fkCheckInDetailModal')?.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'fkCheckInDetailModal';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+    const allowed = row && row.result === 'allowed';
+    wrap.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-label="Check-in Details" style="width:560px;max-width:94vw;height:460px;max-height:86vh;background:#ffffff;color:#111827;border-radius:14px;border:1px solid #d1d5db;box-shadow:0 24px 60px rgba(0,0,0,0.28);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <div>
+                    <h3 style="margin:0;font-size:17px;">Check-in Detailansicht</h3>
+                    <div style="font-size:12px;color:#6b7280;">Vorbereitetes Detail-Popup · Quelle: Vorschau-Struktur (ohne Cloud-Anbindung)</div>
                 </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Neue Mitglieder (Monat)</div>
-                    <div class="dash-value">${newMembersThisMonth}</div>
-                    <div style="color: green; font-size: 0.8rem;">Aktueller Monat</div>
-                </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Offene Service Anfragen</div>
-                    <div class="dash-value">${ALL_SERVICE_REQUESTS.filter(r => r.status !== 'Abgeschlossen').length}</div>
-                    <div style="color: red; font-size: 0.8rem;">Aktion erforderlich</div>
-                </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Ungelesene Chats</div>
-                    <div class="dash-value">${unreadChats}</div>
-                    <div style="color: ${unreadChats > 0 ? 'red' : '#666'}; font-size: 0.8rem;">${unreadChats > 0 ? 'Neue Nachrichten!' : 'Alles gelesen'}</div>
-                </div>
+                <button type="button" id="fkCheckInDetailCloseX" style="border:1px solid #d1d5db;background:#f9fafb;color:#111827;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:700;">Schließen</button>
             </div>
-
-            <div style="margin-top: 40px; text-align: left;">
-                <h3 style="margin-bottom: 20px;">Letzte Aktivitäten</h3>
-                <div class="table-scroll-wrapper">
-                    <table class="data-table">
-                        <tbody>
-                            <tr><td><strong>Max Mustermann</strong> hat eingecheckt (Bergheim)</td><td style="text-align: right; color: #888;">vor 5 Min.</td></tr>
-                            <tr><td><strong>Service Anfrage SR-1025</strong> wurde erstellt</td><td style="text-align: right; color: #888;">vor 25 Min.</td></tr>
-                            <tr><td><strong>Erik Görsch</strong> hat eine Nachricht gesendet</td><td style="text-align: right; color: #888;">vor 1 Std.</td></tr>
-                            <tr><td><strong>Anna Schmidt</strong> hat Vertrag "Platin-Abo" unterschrieben</td><td style="text-align: right; color: #888;">vor 3 Std.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+            <div style="flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;">
+                ${row ? `
+                    <div style="display:flex;align-items:center;gap:14px;">
+                        ${row.photoUrl
+                            ? `<img src="${escapeHomeHtml(row.photoUrl)}" alt="Studiofoto" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid #e5e7eb;">`
+                            : `<div style="width:64px;height:64px;border-radius:50%;background:#e5e7eb;color:#374151;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;">${escapeHomeHtml((row.userName || '?').slice(0, 2).toUpperCase())}</div>`}
+                        <div>
+                            <div style="font-size:18px;font-weight:800;">${escapeHomeHtml(row.userName || 'Unbekannt')}</div>
+                            <div style="font-size:13px;color:#4b5563;">${escapeHomeHtml(row.studio || '—')} · ${escapeHomeHtml(row.entrance || 'Haupteingang')}</div>
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
+                        <div style="padding:10px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;"><strong>Zeitpunkt</strong><br>${escapeHomeHtml(row.timestamp ? formatBerlinTimestamp(row.timestamp) : '—')}</div>
+                        <div style="padding:10px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;"><strong>Art</strong><br>${escapeHomeHtml(row.method || '—')}</div>
+                        <div style="padding:10px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;"><strong>Ergebnis</strong><br><span style="color:${allowed ? '#15803d' : '#b91c1c'};font-weight:700;">${allowed ? 'Erlaubt' : 'Abgelehnt'}</span></div>
+                        <div style="padding:10px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;"><strong>Grund / Hinweis</strong><br>${escapeHomeHtml(row.reason || '—')}</div>
+                    </div>
+                ` : `
+                    <div style="padding:16px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;font-size:13px;color:#374151;line-height:1.5;">
+                        <strong>Tabelle vorbereitet, Cloud-Anbindung folgt.</strong><br>
+                        Dieses feste Detail-Popup zeigt künftig Studiofoto, Zeitstempel, Eingang, Methode (QR/Chip/manuell) sowie den konkreten Zulassungs- oder Ablehnungsgrund an, sobald die Cloud-Anbindung aktiviert wird.
+                    </div>
+                `}
+            </div>
+            <div style="padding:12px 18px;border-bottom:none;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;">
+                <button type="button" id="fkCheckInDetailCloseBtn" class="onboarding-btn-secondary wt-preview-btn">Schließen</button>
             </div>
         </div>
     `;
+    const closeFn = () => {
+        document.removeEventListener('keydown', onEsc);
+        wrap.remove();
+    };
+    const onEsc = e => { if (e.key === 'Escape') closeFn(); };
+    document.addEventListener('keydown', onEsc);
+    wrap.addEventListener('click', e => { if (e.target === wrap) closeFn(); });
+    document.body.appendChild(wrap);
+    document.getElementById('fkCheckInDetailCloseX')?.addEventListener('click', closeFn);
+    document.getElementById('fkCheckInDetailCloseBtn')?.addEventListener('click', closeFn);
 }
 
-function renderDataSummary() {
-    const totalMembers = ALL_MEMBERS.length + 1281; // Mocking some base number
-    const totalRevenue = (totalMembers * 33.15).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function renderCheckInVisualPreparedTable() {
+    const nowLabel = formatBerlinTimestamp(Date.now());
+    const studioOptions = Array.isArray(CLOUD_STUDIOS) ? CLOUD_STUDIOS.map(s => s.name).filter(Boolean) : [];
+    const q = String(checkInPreviewState.search || '').trim().toLowerCase();
+    const filteredRows = checkInPreviewState.rows.filter(r => {
+        if (checkInPreviewState.studioFilter !== 'alle' && String(r.studio || '') !== checkInPreviewState.studioFilter) return false;
+        if (checkInPreviewState.methodFilter !== 'alle' && String(r.method || '').toLowerCase() !== checkInPreviewState.methodFilter) return false;
+        if (checkInPreviewState.resultFilter !== 'alle' && String(r.result || '').toLowerCase() !== checkInPreviewState.resultFilter) return false;
+        if (q) {
+            const hay = `${r.userName || ''} ${r.studio || ''} ${r.entrance || ''} ${r.method || ''} ${r.reason || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    const cols = [
+        { key: 'zeit', label: 'Zeit' },
+        { key: 'nutzer', label: 'Nutzer (Foto & Name)' },
+        { key: 'studio', label: 'Studio' },
+        { key: 'eingang', label: 'Eingang' },
+        { key: 'art', label: 'Art (QR / Chip / manuell)' },
+        { key: 'ergebnis', label: 'Ergebnis (erlaubt / abgelehnt mit Grund)' }
+    ];
 
     placeholderText.innerHTML = `
-        <div class="data-summary">
-            <h2 style="color: red; margin-bottom: 30px; text-align: left;">Daten Zusammenfassung</h2>
-
-            <div class="dashboard-grid">
-                <div class="dash-card">
-                    <div class="user-info-label">Gesamtmitglieder</div>
-                    <div class="dash-value">${totalMembers}</div>
+        <div class="webseite-view ac-summary-view">
+            <div class="ac-hero-head">
+                <div>
+                    <h2>Check-in Live-Historie (Tabellen-Vorbereitung)</h2>
+                    <p class="webseite-subtitle">Visuelle Struktur analog zur Kundenliste mit verstellbaren Spaltenbreiten, Trennlinien, Suche, Filter und festem Detail-Popup. Drehkreuz &amp; Zugangskontrolle bleiben unberührt.</p>
                 </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Umsatz lfd. Monat</div>
-                    <div class="dash-value">${totalRevenue} €</div>
-                </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Offene Posten</div>
-                    <div class="dash-value">850 €</div>
-                </div>
-                <div class="dash-card">
-                    <div class="user-info-label">Kündigungsquote</div>
-                    <div class="dash-value">1.2%</div>
+                <div class="ac-head-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <span class="ac-cloud-pill is-offline">Ohne Cloud-Anbindung · Stand: ${escapeHomeHtml(nowLabel)}</span>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkCiDetailPreviewBtn">Detail-Popup Vorschau</button>
                 </div>
             </div>
 
-            <div style="margin-top: 40px; text-align: left;">
-                <h3>Studio-Übersicht <span style="font-size:12px;font-weight:500;color:#64748b;">(Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))})</span></h3>
+            <div style="margin:10px 0 14px;padding:12px 16px;border-radius:10px;border:1px solid #d97706;background:rgba(217,119,6,0.08);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <strong>Status: Tabelle vorbereitet, Cloud-Anbindung folgt.</strong>
+                    <span> Es werden bewusst noch keine Cloud-Listener gestartet, keine Firestore-Daten geladen und keine Fake-Zeilen angezeigt.</span>
+                </div>
+                <span style="font-size:12px;opacity:.85;">Quelle: Visuelle Vorbereitung (0 Cloud-Zeilen) · Stand: ${escapeHomeHtml(nowLabel)}</span>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                <input type="text" id="fkCiSearchInput" value="${escapeHomeHtml(checkInPreviewState.search)}" placeholder="Suche nach Nutzer, Studio, Eingang, Grund ..." style="flex:1;min-width:220px;padding:9px 12px;border-radius:8px;border:1px solid #d1d5db;">
+                <select id="fkCiStudioFilter" style="padding:9px 12px;border-radius:8px;border:1px solid #d1d5db;">
+                    <option value="alle">Alle Studios</option>
+                    ${studioOptions.map(st => `<option value="${escapeHomeHtml(st)}" ${checkInPreviewState.studioFilter === st ? 'selected' : ''}>${escapeHomeHtml(st)}</option>`).join('')}
+                </select>
+                <select id="fkCiMethodFilter" style="padding:9px 12px;border-radius:8px;border:1px solid #d1d5db;">
+                    <option value="alle" ${checkInPreviewState.methodFilter === 'alle' ? 'selected' : ''}>Alle Arten</option>
+                    <option value="qr" ${checkInPreviewState.methodFilter === 'qr' ? 'selected' : ''}>QR-Code</option>
+                    <option value="chip" ${checkInPreviewState.methodFilter === 'chip' ? 'selected' : ''}>RFID-Chip</option>
+                    <option value="manuell" ${checkInPreviewState.methodFilter === 'manuell' ? 'selected' : ''}>Manuell</option>
+                </select>
+                <select id="fkCiResultFilter" style="padding:9px 12px;border-radius:8px;border:1px solid #d1d5db;">
+                    <option value="alle" ${checkInPreviewState.resultFilter === 'alle' ? 'selected' : ''}>Alle Ergebnisse</option>
+                    <option value="allowed" ${checkInPreviewState.resultFilter === 'allowed' ? 'selected' : ''}>Erlaubt</option>
+                    <option value="denied" ${checkInPreviewState.resultFilter === 'denied' ? 'selected' : ''}>Abgelehnt</option>
+                </select>
+            </div>
+
+            <div style="overflow-x:auto;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;">
+                <style>
+                    #fkCiPreparedTable { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 13px; }
+                    #fkCiPreparedTable th, #fkCiPreparedTable td { border-right: 1px solid #cbd5e1; border-bottom: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    #fkCiPreparedTable th:last-child, #fkCiPreparedTable td:last-child { border-right: none; }
+                    #fkCiPreparedTable thead th { background: #f8fafc; font-weight: 700; position: relative; user-select: none; color: #0f172a; }
+                    #fkCiPreparedTable .fk-ci-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; }
+                    #fkCiPreparedTable .fk-ci-resizer:hover { background: rgba(220,38,38,0.28); }
+                    #fkCiPreparedTable tbody tr:hover { background: rgba(220,38,38,0.04); }
+                </style>
+                <table id="fkCiPreparedTable">
+                    <colgroup>
+                        ${cols.map(c => `<col data-ci-col="${c.key}" style="width:${Number(checkInPreviewState.colWidths[c.key] || 160)}px;">`).join('')}
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            ${cols.map((c, idx) => `<th>${escapeHomeHtml(c.label)}${idx < cols.length - 1 ? `<span class="fk-ci-resizer" data-ci-resize="${c.key}" title="Spaltenbreite anpassen"></span>` : ''}</th>`).join('')}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${filteredRows.length ? filteredRows.map((r, i) => {
+                            const allowed = r.result === 'allowed';
+                            return `
+                                <tr data-ci-row-idx="${i}" style="cursor:pointer;">
+                                    <td>${escapeHomeHtml(r.timestamp ? formatBerlinTimestamp(r.timestamp) : '—')}</td>
+                                    <td>
+                                        <span style="display:inline-flex;align-items:center;gap:8px;">
+                                            ${r.photoUrl
+                                                ? `<img src="${escapeHomeHtml(r.photoUrl)}" alt="Foto" style="width:26px;height:26px;border-radius:50%;object-fit:cover;">`
+                                                : `<span style="display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;background:#e5e7eb;color:#374151;font-size:11px;font-weight:700;">${escapeHomeHtml((r.userName || '?').slice(0, 2).toUpperCase())}</span>`}
+                                            <strong>${escapeHomeHtml(r.userName || 'Unbekannt')}</strong>
+                                        </span>
+                                    </td>
+                                    <td>${escapeHomeHtml(r.studio || '—')}</td>
+                                    <td>${escapeHomeHtml(r.entrance || '—')}</td>
+                                    <td>${escapeHomeHtml(r.method || '—')}</td>
+                                    <td>
+                                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${allowed ? '#dcfce7' : '#fee2e2'};color:${allowed ? '#15803d' : '#b91c1c'};">${allowed ? 'Erlaubt' : 'Abgelehnt'}</span>
+                                        ${r.reason ? ` <span style="opacity:.8;">${escapeHomeHtml(r.reason)}</span>` : ''}
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('') : `
+                            <tr>
+                                <td colspan="6" style="text-align:center;padding:34px 18px;color:#475569;white-space:normal;">
+                                    <div style="font-size:15px;font-weight:700;margin-bottom:4px;">Tabelle vorbereitet, Cloud-Anbindung folgt</div>
+                                    <div style="font-size:13px;">Spaltenstruktur, Filter, Spaltenbreiten-Regler und Detail-Popup sind vollständig vorbereitet. Sobald die Cloud-Quelle später angebunden wird, werden reale Check-ins direkt über <code>window.FKCheckInTablePreview.setRows(...)</code> eingespeist.</div>
+                                </td>
+                            </tr>
+                        `}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    document.getElementById('fkCiDetailPreviewBtn')?.addEventListener('click', () => openCheckInPreviewDetailModal(null));
+    document.getElementById('fkCiSearchInput')?.addEventListener('input', e => {
+        checkInPreviewState.search = e.target.value;
+        renderCheckInVisualPreparedTable();
+    });
+    document.getElementById('fkCiStudioFilter')?.addEventListener('change', e => {
+        checkInPreviewState.studioFilter = e.target.value;
+        renderCheckInVisualPreparedTable();
+    });
+    document.getElementById('fkCiMethodFilter')?.addEventListener('change', e => {
+        checkInPreviewState.methodFilter = e.target.value;
+        renderCheckInVisualPreparedTable();
+    });
+    document.getElementById('fkCiResultFilter')?.addEventListener('change', e => {
+        checkInPreviewState.resultFilter = e.target.value;
+        renderCheckInVisualPreparedTable();
+    });
+    placeholderText.querySelectorAll('[data-ci-row-idx]').forEach(tr => {
+        tr.addEventListener('click', () => {
+            const idx = Number(tr.getAttribute('data-ci-row-idx'));
+            if (filteredRows[idx]) openCheckInPreviewDetailModal(filteredRows[idx]);
+        });
+    });
+
+    // Verstellbare Spaltenbreiten wie in der Kundenliste
+    placeholderText.querySelectorAll('[data-ci-resize]').forEach(handle => {
+        handle.addEventListener('mousedown', e => {
+            e.preventDefault();
+            const key = handle.getAttribute('data-ci-resize');
+            const colEl = placeholderText.querySelector(`col[data-ci-col="${key}"]`);
+            if (!colEl) return;
+            const startX = e.clientX;
+            const startW = colEl.getBoundingClientRect().width || Number(checkInPreviewState.colWidths[key] || 160);
+            const onMove = ev => {
+                const nextW = Math.max(90, Math.min(520, Math.round(startW + (ev.clientX - startX))));
+                checkInPreviewState.colWidths[key] = nextW;
+                colEl.style.width = nextW + 'px';
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    });
+}
+
+// =========================================================================
+// Aufgabe 4: Dashboard-Themen unter Kategorie Studios + Daten zusammenfassen
+// =========================================================================
+const studioDashState = {
+    studio: 'alle',
+    period: 'heute',
+    tab: 'daten'
+};
+
+function getPeriodWindowMs(periodKey) {
+    const now = Date.now();
+    const d = new Date(now);
+    let startMs = 0;
+    let prevStartMs = 0;
+    let label = 'Heute';
+    let prevLabel = 'Gestern (Vorperiode)';
+    if (periodKey === 'woche') {
+        const day = (d.getDay() + 6) % 7; // Montag = 0
+        const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+        startMs = monday.getTime();
+        prevStartMs = startMs - 7 * 86400000;
+        label = 'Aktuelle Woche';
+        prevLabel = 'Vorwoche (historischer Vergleich)';
+    } else if (periodKey === 'monat') {
+        const first = new Date(d.getFullYear(), d.getMonth(), 1);
+        startMs = first.getTime();
+        prevStartMs = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+        label = 'Aktueller Monat';
+        prevLabel = 'Vormonat (historischer Vergleich)';
+    } else {
+        const todayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        startMs = todayStart.getTime();
+        prevStartMs = startMs - 86400000;
+        label = 'Heute';
+        prevLabel = 'Gestern (historischer Vergleich)';
+    }
+    return { now, startMs, prevStartMs, label, prevLabel };
+}
+
+function renderStudioDashboardTopicsView(initialTab) {
+    if (initialTab) studioDashState.tab = initialTab;
+    const hasFinance = !!(window.FKCloud && typeof window.FKCloud.hasFinanceRight === 'function' && window.FKCloud.hasFinanceRight(currentUser));
+    if (studioDashState.tab === 'finanzen' && !hasFinance) studioDashState.tab = 'daten';
+
+    const win = getPeriodWindowMs(studioDashState.period);
+    const studioFilter = studioDashState.studio;
+    const matchesStudio = val => {
+        if (studioFilter === 'alle') return true;
+        return String(val || '').trim().toLowerCase() === studioFilter.toLowerCase();
+    };
+
+    const membersFiltered = (Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS : []).filter(m => matchesStudio(m.studio || m.favStudio));
+    const activeMembers = membersFiltered.filter(m => m.isMember);
+    const coursesFiltered = (Array.isArray(ALL_COURSES) ? ALL_COURSES : []).filter(c => matchesStudio(c.studio));
+    const studiosVisible = (Array.isArray(CLOUD_STUDIOS) ? CLOUD_STUDIOS : []).filter(s => matchesStudio(s.name));
+
+    const acSummary = (window.FKAccessControl && typeof window.FKAccessControl.getDashboardSummary === 'function')
+        ? window.FKAccessControl.getDashboardSummary(win.now)
+        : { turnstilesTotal: 0, turnstilesOnline: 0, turnstilesOffline: 0, checkInsTodayAllowed: 0, checkInsTodayDenied: 0, recentCheckIns: [], turnstiles: [], eventsSyncedAt: 0, turnstilesSyncedAt: 0, eventsError: '', turnstilesError: '' };
+    const ticketStats = (window.FKTicketBotHub && typeof window.FKTicketBotHub.getTicketStats === 'function')
+        ? window.FKTicketBotHub.getTicketStats(studioFilter === 'alle' ? '' : studioFilter)
+        : { open: 0, total: 0, unassigned: 0, periodCount: 0, source: 'Cloud (support_tickets)', syncedAt: 0, error: '' };
+    const vmStats = (window.FKVoicemail && typeof window.FKVoicemail.getDashboardStats === 'function')
+        ? window.FKVoicemail.getDashboardStats(studioFilter === 'alle' ? '' : studioFilter)
+        : { newCalls: 0, missedCalls: 0, callbacksDue: 0, totalCalls: 0, onlineProviders: 0, statusLabel: 'Bereit, Live-Verbindung braucht Einrichtung', source: 'Cloud (voicemail_tickets)', syncedAt: 0, error: '' };
+    const payStats = (window.FKPayments && typeof window.FKPayments.getDashboardStats === 'function')
+        ? window.FKPayments.getDashboardStats(studioFilter === 'alle' ? '' : studioFilter)
+        : { openCount: 0, openAmount: 0, failedCount: 0, monthRevenue: 0, activeProviders: 0, source: 'Cloud (payment_transactions)', syncedAt: 0, error: '' };
+
+    const checkInFiltered = (acSummary.recentCheckIns || []).filter(ev => matchesStudio(ev.studio) && Number(ev.timestamp || 0) >= win.startMs);
+    const checkInPrev = (acSummary.recentCheckIns || []).filter(ev => matchesStudio(ev.studio) && Number(ev.timestamp || 0) >= win.prevStartMs && Number(ev.timestamp || 0) < win.startMs);
+    const turnstilesFiltered = (acSummary.turnstiles || []).filter(ts => matchesStudio(ts.studio));
+    const onlineTurnstiles = turnstilesFiltered.filter(ts => {
+        const st = (window.FKCloud && typeof window.FKCloud.evaluateTurnstileOnline === 'function')
+            ? window.FKCloud.evaluateTurnstileOnline(ts, win.now)
+            : { online: false };
+        return !!st.online;
+    }).length;
+
+    const listenerErrors = [acSummary.eventsError, acSummary.turnstilesError, ticketStats.error, vmStats.error, payStats.error].filter(Boolean);
+    const fmtEur = n => Number(n || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+
+    let tabBodyHtml = '';
+    if (studioDashState.tab === 'daten') {
+        tabBodyHtml = `
+            <div style="margin-bottom:10px;font-size:12px;color:#475569;">
+                Ausgewählter Zeitraum: <strong>${escapeHomeHtml(win.label)}</strong> · Historischer Vergleichszeitraum: <strong>${escapeHomeHtml(win.prevLabel)}</strong> (historische Zahlen sind klar getrennt und werden niemals als Live-Zähler ausgegeben).
+            </div>
+            <div class="home-dash-kpi-grid">
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-kunden">
+                    <span class="home-dash-kpi-lbl">Mitglieder &amp; Kunden</span>
+                    <span class="home-dash-kpi-val">${activeMembers.length}</span>
+                    <span class="home-dash-kpi-meta">Kunden gesamt im Filter: ${membersFiltered.length}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(cloudSyncMeta.usersSource)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(cloudSyncMeta.usersSyncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:checkin-historie">
+                    <span class="home-dash-kpi-lbl">Check-ins (${escapeHomeHtml(win.label)})</span>
+                    <span class="home-dash-kpi-val">${checkInFiltered.length}</span>
+                    <span class="home-dash-kpi-meta">Vorperiode (${escapeHomeHtml(win.prevLabel)}): ${checkInPrev.length}</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_checkin_events) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-tickets">
+                    <span class="home-dash-kpi-lbl">Offene Tickets</span>
+                    <span class="home-dash-kpi-val" style="color:${ticketStats.open > 0 ? '#dc2626' : 'inherit'};">${ticketStats.open}</span>
+                    <span class="home-dash-kpi-meta">Unzugeordnet: ${ticketStats.unassigned} · Gesamt: ${ticketStats.total}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(ticketStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(ticketStats.syncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-anruf">
+                    <span class="home-dash-kpi-lbl">Anrufe &amp; Rückrufe</span>
+                    <span class="home-dash-kpi-val">${vmStats.totalCalls}</span>
+                    <span class="home-dash-kpi-meta">Neu: ${vmStats.newCalls} · Verpasst: ${vmStats.missedCalls} · Rückruf fällig: ${vmStats.callbacksDue}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(vmStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(vmStats.syncedAt))}</span>
+                </button>
+                ${hasFinance ? `
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:bezahlung-mahnwesen">
+                    <span class="home-dash-kpi-lbl">Offene Posten</span>
+                    <span class="home-dash-kpi-val" style="color:${payStats.openCount > 0 ? '#dc2626' : '#15803d'};">${fmtEur(payStats.openAmount)}</span>
+                    <span class="home-dash-kpi-meta">Offene Vorgänge: ${payStats.openCount} · Fehlgeschlagen: ${payStats.failedCount}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(payStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(payStats.syncedAt))}</span>
+                </button>
+                ` : ''}
+                <button type="button" class="home-dash-kpi" data-sd-nav="inhalte:inhalte-editor">
+                    <span class="home-dash-kpi-lbl">Kurse im Studio-Filter</span>
+                    <span class="home-dash-kpi-val">${coursesFiltered.length}</span>
+                    <span class="home-dash-kpi-meta">Aktive Studios im Filter: ${studiosVisible.length}</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (courses) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))}</span>
+                </button>
+            </div>
+
+            <div style="margin-top:20px;">
+                <h3 style="margin-bottom:8px;">Studio-Übersicht <span style="font-size:12px;font-weight:500;color:#64748b;">(Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))})</span></h3>
                 <div class="table-scroll-wrapper">
                     <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Studio</th>
                                 <th>Mitglieder (Cloud)</th>
+                                <th>Kurse</th>
                                 <th>Öffnungszeiten</th>
-                                <th>Auslastung</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
-                            ${CLOUD_STUDIOS.length > 0 ? CLOUD_STUDIOS.map(s => {
-                                const count = ALL_MEMBERS.filter(m => String(m.studio || m.favStudio || '').toLowerCase() === s.name.toLowerCase()).length;
+                            ${studiosVisible.length ? studiosVisible.map(s => {
+                                const mCount = (Array.isArray(ALL_MEMBERS) ? ALL_MEMBERS : []).filter(m => String(m.studio || m.favStudio || '').toLowerCase() === s.name.toLowerCase()).length;
+                                const cCount = (Array.isArray(ALL_COURSES) ? ALL_COURSES : []).filter(c => String(c.studio || '').toLowerCase() === s.name.toLowerCase()).length;
                                 return `
-                                <tr>
-                                    <td><strong>${escapeHomeHtml(s.name)}</strong></td>
-                                    <td>${count}</td>
-                                    <td>${escapeHomeHtml(s.openingHours || '—')}</td>
-                                    <td><span class="status-badge status-active">${escapeHomeHtml(s.occupancy || 'Aktiv')}</span></td>
-                                </tr>`;
+                                    <tr>
+                                        <td><strong>${escapeHomeHtml(s.name)}</strong></td>
+                                        <td>${mCount}</td>
+                                        <td>${cCount}</td>
+                                        <td>${escapeHomeHtml(s.openingHours || '—')}</td>
+                                        <td><span class="status-badge status-active">${escapeHomeHtml(s.occupancy || 'Aktiv')}</span></td>
+                                    </tr>`;
                             }).join('') : `
-                                <tr>
-                                    <td colspan="4" style="text-align:center;color:#64748b;padding:18px;">Noch keine Studios in der Cloud angelegt.</td>
-                                </tr>`}
+                                <tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px;">Noch keine Studios in der Cloud angelegt.</td></tr>
+                            `}
                         </tbody>
                     </table>
                 </div>
             </div>
+        `;
+    } else if (studioDashState.tab === 'auslastung') {
+        tabBodyHtml = `
+            <div class="home-dash-kpi-grid">
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:zugangskontrolle">
+                    <span class="home-dash-kpi-lbl">Drehkreuze Online</span>
+                    <span class="home-dash-kpi-val">${onlineTurnstiles} / ${turnstilesFiltered.length}</span>
+                    <span class="home-dash-kpi-meta">Nur echter Heartbeat zählt als online</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_turnstiles) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.turnstilesSyncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:checkin-historie">
+                    <span class="home-dash-kpi-lbl">Zutritte (${escapeHomeHtml(win.label)})</span>
+                    <span class="home-dash-kpi-val">${checkInFiltered.filter(e => e.result === 'allowed').length}</span>
+                    <span class="home-dash-kpi-meta">Abgelehnt: ${checkInFiltered.filter(e => e.result !== 'allowed').length} · Vorperiode: ${checkInPrev.length}</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (access_checkin_events) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(acSummary.eventsSyncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:studios">
+                    <span class="home-dash-kpi-lbl">Aktive Standorte</span>
+                    <span class="home-dash-kpi-val">${studiosVisible.length}</span>
+                    <span class="home-dash-kpi-meta">Studios in Cloud-Konfiguration</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))}</span>
+                </button>
+            </div>
+        `;
+    } else if (studioDashState.tab === 'tickets') {
+        tabBodyHtml = `
+            <div class="home-dash-kpi-grid">
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-tickets">
+                    <span class="home-dash-kpi-lbl">Offene Tickets</span>
+                    <span class="home-dash-kpi-val">${ticketStats.open}</span>
+                    <span class="home-dash-kpi-meta">Unzugeordnet: ${ticketStats.unassigned} · Gesamt: ${ticketStats.total}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(ticketStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(ticketStats.syncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-anruf">
+                    <span class="home-dash-kpi-lbl">Anrufbeantworter (Neu)</span>
+                    <span class="home-dash-kpi-val">${vmStats.newCalls}</span>
+                    <span class="home-dash-kpi-meta">Verpasst: ${vmStats.missedCalls} · Status: ${escapeHomeHtml(vmStats.statusLabel)}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(vmStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(vmStats.syncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="nutzer:nutzer-rueckrufe">
+                    <span class="home-dash-kpi-lbl">Rückrufe fällig</span>
+                    <span class="home-dash-kpi-val" style="color:${vmStats.callbacksDue > 0 ? '#dc2626' : 'inherit'};">${vmStats.callbacksDue}</span>
+                    <span class="home-dash-kpi-meta">Direkt im Ticket Management abarbeiten</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(vmStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(vmStats.syncedAt))}</span>
+                </button>
+            </div>
+        `;
+    } else if (studioDashState.tab === 'finanzen' && hasFinance) {
+        tabBodyHtml = `
+            <div class="home-dash-kpi-grid">
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:bezahlung-mahnwesen">
+                    <span class="home-dash-kpi-lbl">Offene Posten</span>
+                    <span class="home-dash-kpi-val" style="color:${payStats.openCount > 0 ? '#dc2626' : '#15803d'};">${fmtEur(payStats.openAmount)}</span>
+                    <span class="home-dash-kpi-meta">Offene Vorgänge: ${payStats.openCount}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(payStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(payStats.syncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:bezahlung-berichte">
+                    <span class="home-dash-kpi-lbl">Einnahmen laufender Monat (historisch/gebucht)</span>
+                    <span class="home-dash-kpi-val">${fmtEur(payStats.monthRevenue)}</span>
+                    <span class="home-dash-kpi-meta">Fehlgeschlagene Zahlungen: ${payStats.failedCount}</span>
+                    <span class="home-dash-kpi-meta">Quelle: ${escapeHomeHtml(payStats.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(payStats.syncedAt))}</span>
+                </button>
+                <button type="button" class="home-dash-kpi" data-sd-nav="studios:bezahlung-anbieter">
+                    <span class="home-dash-kpi-lbl">Zahlungsanbieter aktiv</span>
+                    <span class="home-dash-kpi-val">${payStats.activeProviders}</span>
+                    <span class="home-dash-kpi-meta">Direkt zur Einrichtung &amp; Eigenem SEPA-System</span>
+                    <span class="home-dash-kpi-meta">Quelle: Cloud (payment_providers) · Stand: ${escapeHomeHtml(formatBerlinTimestamp(payStats.syncedAt))}</span>
+                </button>
+            </div>
+        `;
+    }
+
+    placeholderText.innerHTML = `
+        <div class="webseite-view ac-summary-view">
+            <div class="ac-hero-head">
+                <div>
+                    <h2>Dashboard Themen (Studios)</h2>
+                    <p class="webseite-subtitle">Zentrale Studio-Auswertung für ein einzelnes Studio oder alle Studios zusammen. Jede Kennzahl führt per Klick direkt in den passenden Bereich.</p>
+                </div>
+                <div class="ac-head-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <select id="fkSdStudioSelect" style="padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;font-weight:600;">
+                        <option value="alle" ${studioFilter === 'alle' ? 'selected' : ''}>Alle Studios zusammen (${Array.isArray(CLOUD_STUDIOS) ? CLOUD_STUDIOS.length : 0})</option>
+                        ${(Array.isArray(CLOUD_STUDIOS) ? CLOUD_STUDIOS : []).map(s => `<option value="${escapeHomeHtml(s.name)}" ${studioFilter === s.name ? 'selected' : ''}>${escapeHomeHtml(s.name)}</option>`).join('')}
+                    </select>
+                    <select id="fkSdPeriodSelect" style="padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;font-weight:600;">
+                        <option value="heute" ${studioDashState.period === 'heute' ? 'selected' : ''}>Heute</option>
+                        <option value="woche" ${studioDashState.period === 'woche' ? 'selected' : ''}>Woche</option>
+                        <option value="monat" ${studioDashState.period === 'monat' ? 'selected' : ''}>Monat</option>
+                    </select>
+                    <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkSdRefreshBtn">Aktualisieren</button>
+                </div>
+            </div>
+
+            ${listenerErrors.length ? `<div class="ac-err-banner" role="alert">Listener-Fehler: ${escapeHomeHtml(listenerErrors.join(' | '))}</div>` : ''}
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px;border-bottom:1px solid #e5e7eb;padding-bottom:10px;">
+                <button type="button" class="${studioDashState.tab === 'daten' ? 'onboarding-btn-primary' : 'onboarding-btn-secondary'} wt-preview-btn" data-sd-tab="daten">Daten zusammenfassen</button>
+                <button type="button" class="${studioDashState.tab === 'auslastung' ? 'onboarding-btn-primary' : 'onboarding-btn-secondary'} wt-preview-btn" data-sd-tab="auslastung">Auslastung</button>
+                <button type="button" class="${studioDashState.tab === 'tickets' ? 'onboarding-btn-primary' : 'onboarding-btn-secondary'} wt-preview-btn" data-sd-tab="tickets">Tickets &amp; Anrufe</button>
+                ${hasFinance ? `<button type="button" class="${studioDashState.tab === 'finanzen' ? 'onboarding-btn-primary' : 'onboarding-btn-secondary'} wt-preview-btn" data-sd-tab="finanzen">Finanzen-Kurzüberblick</button>` : ''}
+            </div>
+
+            ${tabBodyHtml}
         </div>
     `;
+
+    document.getElementById('fkSdStudioSelect')?.addEventListener('change', e => {
+        studioDashState.studio = e.target.value;
+        renderStudioDashboardTopicsView();
+    });
+    document.getElementById('fkSdPeriodSelect')?.addEventListener('change', e => {
+        studioDashState.period = e.target.value;
+        renderStudioDashboardTopicsView();
+    });
+    document.getElementById('fkSdRefreshBtn')?.addEventListener('click', () => renderStudioDashboardTopicsView());
+    placeholderText.querySelectorAll('[data-sd-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            studioDashState.tab = btn.getAttribute('data-sd-tab') || 'daten';
+            renderStudioDashboardTopicsView();
+        });
+    });
+    placeholderText.querySelectorAll('[data-sd-nav]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const raw = btn.getAttribute('data-sd-nav') || '';
+            const parts = raw.split(':');
+            if (parts.length === 2) selectPlatform(parts[0], parts[1]);
+        });
+    });
+}
+
+function renderDashboard() {
+    renderStudioDashboardTopicsView('daten');
+}
+
+function renderDataSummary() {
+    renderStudioDashboardTopicsView('daten');
 }
 
 function initStudios() {

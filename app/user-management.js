@@ -3662,13 +3662,29 @@
     else startRealtimeSubscriptions();
   }
 
-  // Warnstufen: rot = dringend (offene Zahlungen & gemeldete Community-Kommentare), gelb = anschauen
-  // (Status-Konflikte, z. B. doppelte E-Mail).
+  // Warnstufen: rot = dringend (offene Zahlungen, gemeldete Community-Kommentare, fällige Rückrufe/verpasste Anrufe),
+  // gelb = anschauen (Status-Konflikte, z. B. doppelte E-Mail). Kein Kündigungsrisiko-Alarm.
   function getWarningCounts() {
-    const red = state.customers.filter(c => Number(c.openPayments || 0) > 0).length;
+    const redCustomers = state.customers.filter(c => Number(c.openPayments || 0) > 0).length;
+    const payStats = (global.FKPayments && typeof global.FKPayments.getDashboardStats === "function")
+      ? global.FKPayments.getDashboardStats()
+      : { openCount: 0, failedCount: 0, syncedAt: 0 };
+    const vmStats = (global.FKVoicemail && typeof global.FKVoicemail.getDashboardStats === "function")
+      ? global.FKVoicemail.getDashboardStats()
+      : { missedCalls: 0, callbacksDue: 0, onlineProviders: 0, syncedAt: 0 };
+    const red = Math.max(redCustomers, Number(payStats.openCount || 0)) + Number(payStats.failedCount || 0);
+    const voicemailAlerts = Number(vmStats.missedCalls || 0) + Number(vmStats.callbacksDue || 0);
     const yellow = state.customers.filter(c => !!(c.accountStatusConflict || getCustomerStatusKey(c) === "unmigrated")).length;
     const reports = (state.commentReports || []).filter(r => !r.status || r.status === "open").length;
-    return { red, yellow, reports, total: red + yellow + reports };
+    return {
+      red,
+      voicemailAlerts,
+      vmStats,
+      payStats,
+      yellow,
+      reports,
+      total: red + voicemailAlerts + yellow + reports
+    };
   }
   function updateWarningBadge() {
     const el = document.getElementById("umWarnBadge");
@@ -3676,9 +3692,14 @@
     const w = getWarningCounts();
     el.textContent = w.total > 0 ? String(w.total) : "";
     el.style.display = w.total > 0 ? "inline-flex" : "none";
-    el.style.background = (w.red > 0 || w.reports > 0) ? "#dc2626" : "#eab308";
-    const ts = formatTs(Math.max(Number(state.lastSyncAt || 0), Number(state.commentReportsMeta.syncedAt || 0)));
-    el.title = `Warnungen gesamt: ${w.total} (Zahlungen: ${w.red}, Konflikte: ${w.yellow}, Kommentar-Meldungen: ${w.reports}) · Quelle: Cloud (users + experience_comment_reports) · Stand: ${ts}`;
+    el.style.background = (w.red > 0 || w.reports > 0 || w.voicemailAlerts > 0) ? "#dc2626" : "#eab308";
+    const ts = formatTs(Math.max(
+      Number(state.lastSyncAt || 0),
+      Number(state.commentReportsMeta.syncedAt || 0),
+      Number((w.vmStats && w.vmStats.syncedAt) || 0),
+      Number((w.payStats && w.payStats.syncedAt) || 0)
+    ));
+    el.title = `Warnungen gesamt: ${w.total} (Zahlungen: ${w.red}, Anruf/Rückruf: ${w.voicemailAlerts}, Konflikte: ${w.yellow}, Kommentar-Meldungen: ${w.reports}) · Quelle: Cloud · Stand: ${ts}`;
   }
   function mailAge(dateStr) {
     const then = new Date(dateStr).getTime();
@@ -6623,7 +6644,7 @@
         const box = document.getElementById("umTicketList");
         if (!box) return;
         if (tab === "email") renderEmailSetup(box, ctx);
-        else if (tab === "anruf") box.innerHTML = `<p style="opacity:.75;font-size:18px;text-align:center;padding:40px 0;">Noch in Entwicklung.</p>`;
+        else if (tab === "anruf" && global.FKVoicemail && typeof global.FKVoicemail.renderVoicemailView === "function") global.FKVoicemail.renderVoicemailView(box, ctx);
         else box.innerHTML = `<p style="opacity:.75;">Lade Kundenservice-Chats…</p>`;
         if (tab === "chat") loadTicketChats();
       });
@@ -9214,9 +9235,16 @@
       { key: "verwalten", label: "Aktionen", width: 250 }
     ];
 
+    const warnSummary = getWarningCounts();
+    const vmWarn = warnSummary.vmStats || { newCalls: 0, missedCalls: 0, callbacksDue: 0, onlineProviders: 0, statusLabel: "Bereit, Live-Verbindung braucht Einrichtung", source: "Cloud (voicemail_tickets)", syncedAt: 0, error: "" };
+    const payWarn = warnSummary.payStats || { openCount: 0, openAmount: 0, failedCount: 0, activeProviders: 0, source: "Cloud (payment_transactions)", syncedAt: 0, error: "" };
+    const hasFinRight = !!(global.FKCloud && typeof global.FKCloud.hasFinanceRight === "function" && global.FKCloud.hasFinanceRight(ctx && ctx.currentUser));
+
     const listenerErrorsHtml = [
-      state.live.error ? `<div class="um-empty-state" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (users):</strong> ${esc(state.live.error)} · Stand: ${esc(formatTs(Date.now()))}</div>` : "",
-      state.commentReportsMeta.error ? `<div class="um-empty-state" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (experience_comment_reports):</strong> ${esc(state.commentReportsMeta.error)} · Stand: ${esc(formatTs(state.commentReportsMeta.syncedAt || Date.now()))}</div>` : ""
+      state.live.error ? `<div class="um-empty-state" role="alert" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (users):</strong> ${esc(state.live.error)} · Stand: ${esc(formatTs(Date.now()))}</div>` : "",
+      state.commentReportsMeta.error ? `<div class="um-empty-state" role="alert" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (experience_comment_reports):</strong> ${esc(state.commentReportsMeta.error)} · Stand: ${esc(formatTs(state.commentReportsMeta.syncedAt || Date.now()))}</div>` : "",
+      vmWarn.error ? `<div class="um-empty-state" role="alert" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (voicemail_tickets):</strong> ${esc(vmWarn.error)} · Stand: ${esc(formatTs(vmWarn.syncedAt || Date.now()))}</div>` : "",
+      payWarn.error ? `<div class="um-empty-state" role="alert" style="border:1px solid #dc2626;background:rgba(220,38,38,.12);color:#dc2626;padding:10px 14px;margin-bottom:10px;text-align:left;"><strong>Listener-Fehler (payment_transactions):</strong> ${esc(payWarn.error)} · Stand: ${esc(formatTs(payWarn.syncedAt || Date.now()))}</div>` : ""
     ].join("");
 
     container.innerHTML = `
@@ -9224,7 +9252,7 @@
         <div class="ac-hero-head">
           <div>
             <h2>Warnungen</h2>
-            <p class="webseite-subtitle">Gemeldete Kommentare: ${openReports.length} offen (${reportsSyncLbl}) · Offene Zahlungen: ${redList.length} · Kontostatus-Konflikte: ${yellowList.length} (${usersSyncLbl}).</p>
+            <p class="webseite-subtitle">Gemeldete Kommentare: ${openReports.length} offen (${reportsSyncLbl}) · Offene Zahlungen: ${redList.length} · Verpasste Anrufe / fällige Rückrufe: ${Number(vmWarn.missedCalls || 0) + Number(vmWarn.callbacksDue || 0)} · Kontostatus-Konflikte: ${yellowList.length} (${usersSyncLbl}).</p>
           </div>
           <div class="ac-head-actions">
             <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="umWarnRefreshBtn">Aktualisieren</button>
@@ -9232,6 +9260,29 @@
         </div>
         ${listenerErrorsHtml}
         ${mig.summary ? `<p style="opacity:.8;">Migration: ${mig.summary.checked} User geprüft, ${mig.summary.migrated} angepasst · aktuell ${state.customers.length} User gesamt (${esc(usersSyncLbl)}).</p>` : ""}
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:14px 0 18px;">
+          <div style="padding:14px 16px;border-radius:12px;border:1px solid ${(Number(vmWarn.missedCalls || 0) + Number(vmWarn.callbacksDue || 0)) > 0 ? "#dc2626" : "#d1d5db"};background:${(Number(vmWarn.missedCalls || 0) + Number(vmWarn.callbacksDue || 0)) > 0 ? "rgba(220,38,38,0.06)" : "#f9fafb"};">
+            <div style="font-size:12px;font-weight:700;color:#dc2626;text-transform:uppercase;">Anrufbeantworter &amp; Rückrufe</div>
+            <div style="font-size:15px;font-weight:800;margin:4px 0;">Verpasste Anrufe: ${Number(vmWarn.missedCalls || 0)} · Rückruf fällig: ${Number(vmWarn.callbacksDue || 0)}</div>
+            <div style="font-size:12px;opacity:.85;margin-bottom:8px;">Status: <strong>${esc(vmWarn.onlineProviders > 0 ? "Online" : (vmWarn.statusLabel || "Offline / Einrichtung nötig"))}</strong> · Quelle: ${esc(vmWarn.source || "Cloud (voicemail_tickets)")} · Stand: ${esc(formatTs(vmWarn.syncedAt))}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="um-act-btn" data-um-warn-jump="nutzer-anruf">Anrufbeantworter öffnen</button>
+              <button type="button" class="um-act-btn" data-um-warn-jump="nutzer-rueckrufe">Rückrufe öffnen</button>
+            </div>
+          </div>
+          ${hasFinRight ? `
+          <div style="padding:14px 16px;border-radius:12px;border:1px solid ${(Number(payWarn.openCount || 0) + Number(payWarn.failedCount || 0)) > 0 ? "#dc2626" : "#d1d5db"};background:${(Number(payWarn.openCount || 0) + Number(payWarn.failedCount || 0)) > 0 ? "rgba(220,38,38,0.06)" : "#f9fafb"};">
+            <div style="font-size:12px;font-weight:700;color:#dc2626;text-transform:uppercase;">Bezahlung &amp; Offene Posten</div>
+            <div style="font-size:15px;font-weight:800;margin:4px 0;">Offene Posten: ${Number(payWarn.openCount || 0)} · Fehlgeschlagen: ${Number(payWarn.failedCount || 0)}</div>
+            <div style="font-size:12px;opacity:.85;margin-bottom:8px;">Anbieter aktiv: ${Number(payWarn.activeProviders || 0)} · Quelle: ${esc(payWarn.source || "Cloud (payment_transactions)")} · Stand: ${esc(formatTs(payWarn.syncedAt))}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="um-act-btn" data-um-warn-jump="bezahlung-mahnwesen">Offene Posten &amp; Mahnwesen</button>
+              <button type="button" class="um-act-btn" data-um-warn-jump="bezahlung-anbieter">Bezahlungstool einrichten</button>
+            </div>
+          </div>
+          ` : ""}
+        </div>
 
         <h3 style="color:#dc2626;margin:16px 0 8px;">Gemeldete Community-Kommentare (${openReports.length} offen / ${allReports.length} gesamt · ${esc(reportsSyncLbl)})</h3>
         ${openReports.length ? buildWarnTableHtml("umWarnReportsTable", "umWarnReportsWrap", "umWarnReportsTopScroll", "data-um-wrepcol", "data-um-wrepresize", reportCols, openReports.map(r => `
@@ -9379,6 +9430,12 @@
       });
     }
     document.getElementById("umWarnRefreshBtn")?.addEventListener("click", () => refreshFromCloud(ctx, false));
+    container.querySelectorAll("[data-um-warn-jump]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-um-warn-jump");
+        if (target && ctx && typeof ctx.onNavigate === "function") ctx.onNavigate(target);
+      });
+    });
     const adminName = (ctx && ctx.currentAdmin && (ctx.currentAdmin.name || ctx.currentAdmin.username)) || "Studiomanager";
     container.querySelectorAll("[data-um-rep-resolve]").forEach(btn => {
       btn.addEventListener("click", async () => {
@@ -9478,6 +9535,7 @@
     renderTickets,
     openTicketById: id => { state.pendingOpenTicketId = String(id || ""); },
     getWarningCounts,
+    updateWarningBadge,
     renderInternal,
     refreshFromCloud,
     runAccountStatusMigration,

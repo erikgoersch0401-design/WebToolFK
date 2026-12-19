@@ -564,3 +564,137 @@ exports.onEmailOutboxCreated = onDocumentCreated({
     }, { merge: true });
   }
 });
+
+// ============================================================================
+// GESCHUETZTER CLOUD-ANRUFBEANTWORTER WEBHOOK (AUFGABEN 1 & 2)
+// Prueft Anbieter-Signatur (X-Twilio-Signature oder X-FK-Webhook-Signature),
+// keine offenen ungeschuetzten Webhooks! Nach Aenderung: firebase deploy --only functions
+// ============================================================================
+exports.voicemailWebhook = onRequest({
+  region: "europe-west3",
+  timeoutSeconds: 30,
+  cors: false
+}, async (req, res) => {
+  if (req.method !== "POST") {
+    res.status(405).json({ ok: false, error: "Method Not Allowed" });
+    return;
+  }
+
+  const crypto = require("crypto");
+  const providerId = String(req.query.provider || (req.body && req.body.provider) || "twilio").toLowerCase().replace(/[^a-z0-9_]/g, "");
+  const db = admin.firestore();
+
+  try {
+    const provSnap = await db.collection("voicemail_providers").doc(providerId).get();
+    const provCfg = provSnap.exists ? (provSnap.data() || {}) : {};
+    const secretSnap = await db.collection("webtool_secrets").doc("voicemail_" + providerId).get();
+    const secretDoc = secretSnap.exists ? (secretSnap.data() || {}) : {};
+    const expectedSecret = process.env["VOICEMAIL_WEBHOOK_SECRET_" + providerId.toUpperCase()]
+      || process.env.VOICEMAIL_WEBHOOK_SECRET
+      || String(secretDoc.webhookSecret || secretDoc.serverWebhookSecret || "");
+
+    if (!expectedSecret) {
+      res.status(503).json({
+        ok: false,
+        error: "Webhook-Geheimnis ist serverseitig noch nicht konfiguriert (bereit, Live-Verbindung braucht Einrichtung)."
+      });
+      return;
+    }
+
+    const fkSig = String(req.get("x-fk-webhook-signature") || "").trim();
+    const twilioSig = String(req.get("x-twilio-signature") || "").trim();
+    let signatureValid = false;
+
+    if (fkSig) {
+      const raw = req.rawBody ? req.rawBody.toString("utf8") : JSON.stringify(req.body || {});
+      const computed = crypto.createHmac("sha256", expectedSecret).update(raw).digest("hex");
+      const a = Buffer.from(fkSig);
+      const b = Buffer.from(computed);
+      signatureValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (twilioSig) {
+      const fullUrl = `https://${req.get("host")}${req.originalUrl}`;
+      const params = req.body && typeof req.body === "object" ? req.body : {};
+      const sortedKeys = Object.keys(params).sort();
+      const base = fullUrl + sortedKeys.map(k => k + String(params[k] || "")).join("");
+      const computed = crypto.createHmac("sha1", expectedSecret).update(base).digest("base64");
+      const a = Buffer.from(twilioSig);
+      const b = Buffer.from(computed);
+      signatureValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+
+    if (!signatureValid) {
+      res.status(401).json({ ok: false, error: "Ungueltige oder fehlende Anbieter-Webhook-Signatur." });
+      return;
+    }
+
+    const body = req.body || {};
+    const phoneNumber = String(body.From || body.from || body.caller || "").trim();
+    const recordingUrl = String(body.RecordingUrl || body.audioUrl || "").trim();
+    const transcript = String(body.TranscriptionText || body.transcript || "").trim();
+    const consentPlayed = body.consentPlayed !== false && String(body.consentPlayed || "true") !== "false";
+    const missedCall = !recordingUrl && !transcript;
+    const nowMs = Date.now();
+
+    // Spam/Blockliste pruefen
+    if (phoneNumber) {
+      const blockedSnap = await db.collection("voicemail_blocklist").where("phoneNumber", "==", phoneNumber).limit(1).get();
+      if (!blockedSnap.empty) {
+        res.status(200).json({ ok: true, blocked: true });
+        return;
+      }
+    }
+
+    const ticketNumber = "AB-" + new Date(nowMs).toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.floor(100 + Math.random() * 900);
+    const payload = {
+      ticketNumber,
+      medium: "anruf",
+      providerId,
+      phoneNumber,
+      studio: String(provCfg.studioName || body.studio || ""),
+      customerUid: "",
+      customerName: String(body.CallerName || "Unbekannter Anrufer"),
+      isNewContact: true,
+      category: missedCall ? "Verpasster Anruf" : "Anrufbeantworter",
+      status: missedCall ? "verpasst" : "neu",
+      audioUrl: recordingUrl,
+      durationSec: Number(body.RecordingDuration || body.durationSec || 0),
+      consentAnnouncementPlayed: consentPlayed,
+      transcript: consentPlayed ? transcript : "",
+      transcriptStatus: missedCall ? "keine_aufnahme" : (consentPlayed ? (transcript ? "fertig" : "ausstehend") : "gesperrt_ohne_einwilligung"),
+      summary: missedCall ? "Verpasster Anruf ohne Nachricht." : (transcript ? transcript.slice(0, 140) : "Neue Sprachnachricht eingegangen."),
+      callbackRequested: missedCall,
+      missedCall,
+      isSimulatedTest: false,
+      history: [{ at: nowMs, actor: `Webhook (${providerId})`, text: missedCall ? "Verpasster Anruf eingegangen." : "Sprachnachricht per Webhook gespeichert." }],
+      createdAt: nowMs,
+      updatedAt: nowMs
+    };
+
+    const ref = await db.collection("voicemail_tickets").add(payload);
+    await db.collection("support_tickets").doc("vm_" + ref.id).set({
+      ticketNumber,
+      medium: "anruf",
+      voicemailTicketId: ref.id,
+      phoneNumber,
+      studio: payload.studio,
+      customerName: payload.customerName,
+      category: payload.category,
+      status: "offen",
+      lastMessage: payload.summary,
+      archived: false,
+      createdAt: nowMs,
+      updatedAt: nowMs
+    }, { merge: true });
+
+    await db.collection("voicemail_providers").doc(providerId).set({
+      connected: true,
+      status: "online",
+      lastWebhookAt: nowMs,
+      lastError: ""
+    }, { merge: true });
+
+    res.status(200).json({ ok: true, ticketId: ref.id, ticketNumber });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String((err && err.message) || err) });
+  }
+});

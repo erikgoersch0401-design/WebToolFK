@@ -126,16 +126,25 @@
   ];
 
   const state = {
-    activeTab: "buchungen", // buchungen | sepa | anbieter | audit
+    activeTab: "uebersicht", // uebersicht | anbieter | vertraege | bankverbindungen | sepa | rechnungen | mahnwesen | kasse | berichte
     selectedProviderId: "stripe",
     providers: {},
     providersMeta: { source: "Cloud (payment_providers)", syncedAt: 0, error: "" },
     transactions: [],
     txMeta: { source: "Cloud (payment_transactions)", syncedAt: 0, error: "" },
+    studioBank: {},
+    studioBankMeta: { source: "Cloud (admin_config/studio_bank)", syncedAt: 0, error: "" },
+    mandates: [],
+    mandatesMeta: { source: "Cloud (payment_sepa_mandates)", syncedAt: 0, error: "" },
+    cashEntries: [],
+    cashMeta: { source: "Cloud (payment_cash_entries)", syncedAt: 0, error: "" },
     audits: [],
     auditsMeta: { source: "Cloud (payment_audit_log)", syncedAt: 0, error: "" },
     filterStatus: "all",
     filterSearch: "",
+    contractFilter: "all",
+    cashFilter: "all",
+    reportPeriod: "monat",
     unsubs: [],
     activeContainer: null,
     activeCtx: null
@@ -200,6 +209,45 @@
         },
         err => {
           state.txMeta = { source: "Cloud (payment_transactions)", syncedAt: Date.now(), error: String((err && err.message) || err) };
+          rerenderIfActive();
+        }
+      ));
+    }
+    if (typeof global.FKCloud.subscribeStudioBankAccount === "function") {
+      state.unsubs.push(global.FKCloud.subscribeStudioBankAccount(
+        (doc, meta) => {
+          state.studioBank = doc || {};
+          state.studioBankMeta = { source: (meta && meta.source) || "Cloud (admin_config/studio_bank)", syncedAt: (meta && meta.syncedAt) || Date.now(), error: "" };
+          rerenderIfActive();
+        },
+        err => {
+          state.studioBankMeta = { source: "Cloud (admin_config/studio_bank)", syncedAt: Date.now(), error: String((err && err.message) || err) };
+          rerenderIfActive();
+        }
+      ));
+    }
+    if (typeof global.FKCloud.subscribeAllSepaMandates === "function") {
+      state.unsubs.push(global.FKCloud.subscribeAllSepaMandates(
+        (list, meta) => {
+          state.mandates = Array.isArray(list) ? list : [];
+          state.mandatesMeta = { source: (meta && meta.source) || "Cloud (payment_sepa_mandates)", syncedAt: (meta && meta.syncedAt) || Date.now(), error: "" };
+          rerenderIfActive();
+        },
+        err => {
+          state.mandatesMeta = { source: "Cloud (payment_sepa_mandates)", syncedAt: Date.now(), error: String((err && err.message) || err) };
+          rerenderIfActive();
+        }
+      ));
+    }
+    if (typeof global.FKCloud.subscribeCashEntries === "function") {
+      state.unsubs.push(global.FKCloud.subscribeCashEntries(
+        (list, meta) => {
+          state.cashEntries = Array.isArray(list) ? list : [];
+          state.cashMeta = { source: (meta && meta.source) || "Cloud (payment_cash_entries)", syncedAt: (meta && meta.syncedAt) || Date.now(), error: "" };
+          rerenderIfActive();
+        },
+        err => {
+          state.cashMeta = { source: "Cloud (payment_cash_entries)", syncedAt: Date.now(), error: String((err && err.message) || err) };
           rerenderIfActive();
         }
       ));
@@ -478,8 +526,138 @@
     };
   }
 
-  function renderPaymentsView(container, ctx) {
+  function getBrandLegalName() {
+    if (global.FKBrandHub && typeof global.FKBrandHub.getBrandDisplay === "function") {
+      return global.FKBrandHub.getBrandDisplay().fullLegalName || "FitnessKind";
+    }
+    return "FitnessKind";
+  }
+
+  function openContractPdfPrint(member) {
+    const legalName = getBrandLegalName();
+    const fullName = [member.firstName, member.lastName].filter(Boolean).join(" ").trim() || member.view_username || member.username || "Mitglied";
+    const win = global.open("", "_blank", "width=820,height=920");
+    if (!win) return;
+    win.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Vertrag ${esc(fullName)}</title>
+      <style>body{font-family:Arial,sans-serif;padding:36px;color:#111827;line-height:1.5;} .hdr{border-bottom:2px solid #dc2626;padding-bottom:12px;margin-bottom:20px;display:flex;justify-content:space-between;} table{width:100%;border-collapse:collapse;margin-top:14px;} td,th{border:1px solid #d1d5db;padding:8px 10px;text-align:left;font-size:13px;}</style></head><body>
+      <div class="hdr"><div><strong>${esc(legalName)}</strong><br><small>Mitgliedsvertrag · Briefkopf aus zentralen Inhalten</small></div><div>Stand: ${esc(formatBerlinDateTime(Date.now()))}</div></div>
+      <h2>Mitgliedsvertrag</h2>
+      <table>
+        <tr><th>Mitglied</th><td>${esc(fullName)}</td></tr>
+        <tr><th>Studio</th><td>${esc(member.favStudio || member.studio || "—")}</td></tr>
+        <tr><th>Tarif</th><td>${esc(member.contract || member.membershipTier || "Standard")}</td></tr>
+        <tr><th>Laufzeit / Beginn</th><td>${esc(member.memberSince || "—")} · ${esc(member.contractRuntime || "12 Monate")}</td></tr>
+        <tr><th>Kuendigungsfrist</th><td>${esc(member.noticePeriod || "1 Monat zum Laufzeitende")}</td></tr>
+        <tr><th>Status</th><td>${esc(member.contractStatus || (member.isMember ? "aktiv" : "inaktiv"))}</td></tr>
+      </table>
+      <p style="margin-top:24px;font-size:12px;color:#6b7280;">Hinweis: Erzeugt ueber ${esc(legalName)} Studio Manager. Keine vollstaendigen Kartennummern oder CVV enthalten.</p>
+      </body></html>`);
+    win.document.close();
+    try { win.print(); } catch (_) {}
+  }
+
+  function openReceiptPdfPrint(entry) {
+    const legalName = getBrandLegalName();
+    const win = global.open("", "_blank", "width=680,height=720");
+    if (!win) return;
+    win.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Quittung ${esc(entry.receiptNo)}</title>
+      <style>body{font-family:Arial,sans-serif;padding:32px;color:#111827;} .hdr{border-bottom:2px solid #dc2626;padding-bottom:10px;margin-bottom:18px;} table{width:100%;border-collapse:collapse;} td,th{border:1px solid #d1d5db;padding:8px;font-size:13px;}</style></head><body>
+      <div class="hdr"><strong>${esc(legalName)}</strong><br><small>Kassenquittung · ${esc(entry.receiptNo)}</small></div>
+      <table>
+        <tr><th>Datum / Uhrzeit (MEZ)</th><td>${esc(formatBerlinDateTime(entry.createdAt))}</td></tr>
+        <tr><th>Kunde</th><td>${esc(entry.customerName || "Laufkunde")}</td></tr>
+        <tr><th>Studio</th><td>${esc(entry.studio || "—")}</td></tr>
+        <tr><th>Zahlungsart</th><td>${esc(String(entry.type || "bar").toUpperCase())}</td></tr>
+        <tr><th>Zweck</th><td>${esc(entry.purpose || "Kassenzahlung")}</td></tr>
+        <tr><th>Betrag</th><td><strong>${esc(formatEuro(entry.amount))}</strong></td></tr>
+      </table>
+      </body></html>`);
+    win.document.close();
+    try { win.print(); } catch (_) {}
+  }
+
+  function openDunningApprovalModal(tx, ctx) {
+    document.getElementById("fkPayDunModal")?.remove();
+    const nextLvl = Math.min(3, Number(tx.dunningLevel || 0) + 1);
+    const tplMap = {
+      1: `Zahlungserinnerung (Stufe 1): Fuer Rechnung ${tx.invoiceNumber || tx.id} sind noch ${formatEuro(Math.max(0, Number(tx.amount || 0) - Number(tx.paidAmount || 0)))} offen. Bitte ueberweisen Sie den Betrag innerhalb von 7 Tagen.`,
+      2: `1. Mahnung (Stufe 2): Trotz Zahlungserinnerung ist Rechnung ${tx.invoiceNumber || tx.id} weiter offen. Bitte gleichen Sie den offenen Betrag umgehend aus.`,
+      3: `Letzte Mahnung (Stufe 3): Letzte Zahlungsaufforderung fuer Rechnung ${tx.invoiceNumber || tx.id}. Bei Fragen melden Sie sich gerne fuer eine Ratenzahlung.`
+    };
+    const backdrop = document.createElement("div");
+    backdrop.id = "fkPayDunModal";
+    backdrop.className = "ext-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="ext-fixed-modal" role="dialog" aria-modal="true" aria-label="Mahnstufe freigeben" style="width:640px;max-width:95vw;height:520px;max-height:92vh;">
+        <div class="ext-modal-head">
+          <div>
+            <h3>Mahnstufe ${nextLvl} freigeben · ${esc(tx.customerName)}</h3>
+            <small>Rechnung: ${esc(tx.invoiceNumber || tx.id)} · Freigabe vor Versand verpflichtend</small>
+          </div>
+          <button type="button" class="um-modal-close" id="fkDunClose" aria-label="Schliessen">×</button>
+        </div>
+        <div class="ext-modal-body">
+          <div class="wb-field" style="margin-bottom:10px;">
+            <label>Mahnvorlage (anpassbar)</label>
+            <textarea id="fkDunText" rows="6">${esc(tplMap[nextLvl])}</textarea>
+          </div>
+          <label class="wb-check-row">
+            <input type="checkbox" id="fkDunApproveChk">
+            <span>Ich habe offenen Betrag, Mahnstufe ${nextLvl} und Empfaenger geprueft und gebe den Versand frei.</span>
+          </label>
+          <div id="fkDunErr" style="color:#b91c1c;font-size:12.5px;margin-top:8px;"></div>
+        </div>
+        <div class="ext-modal-foot">
+          <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkDunCancel">Abbrechen</button>
+          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkDunSendBtn">Mahnstufe ${nextLvl} freigeben &amp; protokollieren</button>
+        </div>
+      </div>`;
+    document.body.appendChild(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.addEventListener("click", e => { if (e.target === backdrop) close(); });
+    backdrop.querySelector("#fkDunClose").onclick = close;
+    backdrop.querySelector("#fkDunCancel").onclick = close;
+    backdrop.querySelector("#fkDunSendBtn").onclick = async () => {
+      if (!backdrop.querySelector("#fkDunApproveChk").checked) {
+        backdrop.querySelector("#fkDunErr").textContent = "Bitte zuerst die Freigabe-Checkbox bestaetigen.";
+        return;
+      }
+      await global.FKCloud.updatePaymentTransactionStatus(tx.id, {
+        dunningLevel: nextLvl,
+        reason: `Mahnstufe ${nextLvl} freigegeben: ${backdrop.querySelector("#fkDunText").value.trim().slice(0, 120)}`
+      }, ctx && ctx.currentUser);
+      close();
+    };
+  }
+
+  function getDashboardStats() {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const monthPrefix = todayIso.slice(0, 7);
+    const openTx = state.transactions.filter(t => ["offen", "fehlgeschlagen", "rueckgebucht"].includes(t.status));
+    const dueToday = openTx.filter(t => String(t.dueDate || "") === todayIso);
+    const failedTx = state.transactions.filter(t => ["fehlgeschlagen", "rueckgebucht"].includes(t.status));
+    const monthPaid = state.transactions.filter(t => t.status === "bezahlt" && new Date(Number(t.updatedAt || t.createdAt || 0)).toISOString().slice(0, 7) === monthPrefix);
+    const monthCash = state.cashEntries.filter(c => new Date(Number(c.createdAt || 0)).toISOString().slice(0, 7) === monthPrefix);
+    const openSum = openTx.reduce((s, t) => s + Math.max(0, Number(t.amount || 0) - Number(t.paidAmount || 0)), 0);
+    const monthIncome = monthPaid.reduce((s, t) => s + Number(t.paidAmount || t.amount || 0), 0) + monthCash.reduce((s, c) => s + Number(c.amount || 0), 0);
+    const activeProviders = Object.values(state.providers || {}).filter(p => p && p.enabled).length;
+    return {
+      openCount: openTx.length,
+      openSum,
+      dueTodayCount: dueToday.length,
+      failedCount: failedTx.length,
+      monthIncome,
+      activeProviders,
+      source: state.txMeta.source,
+      syncedAt: state.txMeta.syncedAt,
+      error: state.txMeta.error || state.providersMeta.error || ""
+    };
+  }
+
+  function renderPaymentsView(container, ctx, startTab) {
     if (!container) return;
+    if (startTab) state.activeTab = startTab;
+    if (state.activeTab === "buchungen") state.activeTab = "uebersicht";
     state.activeContainer = container;
     state.activeCtx = ctx || {};
 
@@ -487,8 +665,8 @@
       container.innerHTML = `
         <div class="webseite-view um-view">
           <h2>Bezahlung &amp; Finanzen</h2>
-          <div class="ac-err-banner">
-            Zugriff verweigert: Der Bezahl- und SEPA-Bereich ist ausschließlich für berechtigte Admins mit aktiviertem <strong>Finanzen-Recht</strong> freigeschaltet.
+          <div class="ac-err-banner" role="alert">
+            Zugriff verweigert: Der Bezahl- und SEPA-Bereich ist ausschliesslich fuer berechtigte Admins mit aktiviertem <strong>Finanzen-Recht</strong> freigeschaltet.
           </div>
         </div>`;
       return;
@@ -497,136 +675,123 @@
     startListeners();
     const txSyncLbl = `Quelle: ${state.txMeta.source} · Stand: ${formatBerlinDateTime(state.txMeta.syncedAt)}`;
     const provSyncLbl = `Quelle: ${state.providersMeta.source} · Stand: ${formatBerlinDateTime(state.providersMeta.syncedAt)}`;
+    const bankSyncLbl = `Quelle: ${state.mandatesMeta.source} · Stand: ${formatBerlinDateTime(state.mandatesMeta.syncedAt)}`;
+    const cashSyncLbl = `Quelle: ${state.cashMeta.source} · Stand: ${formatBerlinDateTime(state.cashMeta.syncedAt)}`;
     const auditSyncLbl = `Quelle: ${state.auditsMeta.source} · Stand: ${formatBerlinDateTime(state.auditsMeta.syncedAt)}`;
 
-    const openTx = state.transactions.filter(t => ["offen", "fehlgeschlagen", "rueckgebucht"].includes(t.status));
-    const openSum = openTx.reduce((s, t) => s + Math.max(0, Number(t.amount || 0) - Number(t.paidAmount || 0)), 0);
-    const paidSum = state.transactions.filter(t => t.status === "bezahlt").reduce((s, t) => s + Number(t.paidAmount || t.amount || 0), 0);
+    const stats = getDashboardStats();
     const customers = Array.isArray(ctx && ctx.members) ? ctx.members : [];
+    const studios = Array.isArray(ctx && ctx.studios) ? ctx.studios : [];
     const selectedProv = PAYMENT_PROVIDERS.find(p => p.id === state.selectedProviderId) || PAYMENT_PROVIDERS[0];
     const provCfg = state.providers[selectedProv.id] || {};
+    const anyProviderConfigured = stats.activeProviders > 0;
+    const q = state.filterSearch.trim().toLowerCase();
+
+    const SUBTABS = [
+      { id: "uebersicht", label: "Uebersicht" },
+      { id: "anbieter", label: "Zahlungsanbieter einrichten" },
+      { id: "vertraege", label: `Vertraege-Verwaltung (${customers.filter(c => c.isMember || c.contract).length})` },
+      { id: "bankverbindungen", label: `Bankverbindungen (${state.mandates.length})` },
+      { id: "sepa", label: "SEPA-Lastschriften" },
+      { id: "rechnungen", label: `Rechnungen (${state.transactions.length})` },
+      { id: "mahnwesen", label: `Offene Posten & Mahnwesen (${stats.openCount})` },
+      { id: "kasse", label: `Kasse & manuelle Zahlungen (${state.cashEntries.length})` },
+      { id: "berichte", label: "Berichte & Export" }
+    ];
 
     let tabHtml = "";
-    if (state.activeTab === "buchungen") {
-      const q = state.filterSearch.trim().toLowerCase();
-      const filtered = state.transactions.filter(t => {
-        if (state.filterStatus !== "all" && t.status !== state.filterStatus) return false;
-        if (q) {
-          const hay = `${t.invoiceNumber || ""} ${t.customerName || ""} ${t.purpose || ""} ${t.paymentMethod || ""} ${t.providerLabel || ""}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+    if (state.activeTab === "uebersicht") {
       tabHtml = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select id="fkPayFilterSt" class="ext-filter-sel">
-              <option value="all" ${state.filterStatus === "all" ? "selected" : ""}>Alle Status</option>
-              <option value="offen" ${state.filterStatus === "offen" ? "selected" : ""}>Offen</option>
-              <option value="bezahlt" ${state.filterStatus === "bezahlt" ? "selected" : ""}>Bezahlt</option>
-              <option value="fehlgeschlagen" ${state.filterStatus === "fehlgeschlagen" ? "selected" : ""}>Fehlgeschlagen</option>
-              <option value="rueckgebucht" ${state.filterStatus === "rueckgebucht" ? "selected" : ""}>Rückgebucht</option>
-              <option value="erstattet" ${state.filterStatus === "erstattet" ? "selected" : ""}>Erstattet</option>
-            </select>
-            <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Rechnungsnr., Kunde, Zweck…" value="${esc(state.filterSearch)}">
+        <div style="border:2px solid #dc2626;border-radius:14px;padding:16px 18px;margin-bottom:16px;background:rgba(220,38,38,0.06);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#dc2626;">Schnellstart · Einrichtung</div>
+            <h3 style="margin:2px 0 4px;font-size:18px;">Bezahlungstool einrichten</h3>
+            <div style="font-size:13px;color:#374151;">
+              ${anyProviderConfigured
+                ? `<strong>${stats.activeProviders} Zahlungsanbieter</strong> konfiguriert — hier jederzeit pruefen, testen oder weitere Anbieter (Stripe empfohlen, PayPal, Mollie, Klarna, SumUp, Adyen, VR Payment, Sparkasse) sowie das eigene SEPA-/Rechnungssystem einrichten.`
+                : `Noch kein externer Zahlungsanbieter verbunden (<strong>Einrichtung noetig</strong>). Empfehlung: <strong>Stripe</strong> fuer Karte &amp; SEPA — oder gleichwertig das eigene SEPA-/Rechnungssystem nutzen.`}
+            </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPaySepaXmlBtn">SEPA-Lastschrift-Lauf (XML)</button>
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPayDatevBtn">DATEV-Export (CSV)</button>
-            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayAddBtn">Neue Buchung / Rechnung</button>
-          </div>
+          <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayHeroSetupBtn" style="padding:11px 18px;font-size:14px;font-weight:800;">Bezahlungstool einrichten</button>
         </div>
-        ${state.txMeta.error ? `<div class="ac-err-banner">Listener-Fehler (payment_transactions): ${esc(state.txMeta.error)}</div>` : ""}
-        <div class="um-table-wrap">
-          ${filtered.length ? `
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Rechnung &amp; Datum</th>
-                  <th>Kunde &amp; Zweck</th>
-                  <th>Art / Anbieter</th>
-                  <th>Betrag &amp; Status</th>
-                  <th>Fälligkeit / Mahnstufe</th>
-                  <th>Aktionen</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${filtered.map(t => {
-                  const stBg = t.status === "bezahlt" ? "#dcfce7" : (t.status === "erstattet" || t.status === "storniert" ? "#f3f4f6" : "#fee2e2");
-                  const stFg = t.status === "bezahlt" ? "#15803d" : (t.status === "erstattet" || t.status === "storniert" ? "#374151" : "#b91c1c");
-                  return `
-                    <tr>
-                      <td><strong>${esc(t.invoiceNumber || t.id)}</strong><br><small>${esc(formatBerlinDateTime(t.createdAt))}</small></td>
-                      <td><strong>${esc(t.customerName)}</strong><br><small>${esc(t.purpose || "Mitgliedsbeitrag")}${t.installmentInfo ? " · " + esc(t.installmentInfo) : ""}</small></td>
-                      <td>${esc(t.paymentMethod || "—")}<br><small>${esc(t.providerLabel || "Eigenes System")}</small></td>
-                      <td><strong>${esc(formatEuro(t.amount))}</strong><br><span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:${stBg};color:${stFg};">${esc(t.status)}</span></td>
-                      <td style="font-size:12px;">${esc(t.dueDate || "—")}<br>Mahnstufe: <strong>${Number(t.dunningLevel || 0)}</strong></td>
-                      <td>
-                        <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                          ${t.status !== "bezahlt" ? `<button type="button" class="um-act-btn is-ok" data-pay-set="${esc(t.id)}" data-pay-st="bezahlt">Bezahlt</button>` : ""}
-                          ${t.status === "offen" ? `<button type="button" class="um-act-btn" data-pay-dunning="${esc(t.id)}" data-pay-cur="${Number(t.dunningLevel || 0)}">Mahnen</button>` : ""}
-                          ${t.status !== "rueckgebucht" && t.paymentMethod === "sepa" ? `<button type="button" class="um-act-btn is-danger" data-pay-set="${esc(t.id)}" data-pay-st="rueckgebucht">Rücklastschrift</button>` : ""}
-                          ${t.status === "bezahlt" ? `<button type="button" class="um-act-btn" data-pay-set="${esc(t.id)}" data-pay-st="erstattet">Erstatten</button>` : ""}
-                          <button type="button" class="um-act-btn" data-pay-pdf="${esc(t.id)}">PDF</button>
-                        </div>
-                      </td>
-                    </tr>`;
-                }).join("")}
-              </tbody>
-            </table>
-          ` : `<div class="um-empty-state"><p><strong>Noch keine Zahlungsbuchungen vorhanden</strong></p><p>Lege eine neue SEPA-Lastschrift, Rechnung, Teilzahlung oder Bar/EC-Buchung an (${esc(txSyncLbl)}).</p></div>`}
-        </div>`;
-    } else if (state.activeTab === "sepa") {
-      tabHtml = `
-        <div class="home-dash-panel" style="margin-bottom:14px;">
+
+        <div class="home-dash-kpi-grid" style="margin-bottom:14px;">
+          <button type="button" class="home-dash-kpi" data-pay-tab="mahnwesen">
+            <span class="home-dash-kpi-lbl">Offene Posten</span>
+            <span class="home-dash-kpi-val" style="color:${stats.openCount > 0 ? "#dc2626" : "inherit"};">${esc(formatEuro(stats.openSum))}</span>
+            <span class="home-dash-kpi-meta">${stats.openCount} offene Buchungen · Klick oeffnet Mahnwesen</span>
+            <span class="home-dash-kpi-meta">${esc(txSyncLbl)}</span>
+          </button>
+          <button type="button" class="home-dash-kpi" data-pay-tab="sepa">
+            <span class="home-dash-kpi-lbl">Heute faellig</span>
+            <span class="home-dash-kpi-val">${stats.dueTodayCount}</span>
+            <span class="home-dash-kpi-meta">Klick oeffnet SEPA-Lastschriften</span>
+            <span class="home-dash-kpi-meta">${esc(txSyncLbl)}</span>
+          </button>
+          <button type="button" class="home-dash-kpi" data-pay-tab="sepa">
+            <span class="home-dash-kpi-lbl">Fehlgeschlagen / Ruecklastschrift</span>
+            <span class="home-dash-kpi-val" style="color:${stats.failedCount > 0 ? "#b91c1c" : "inherit"};">${stats.failedCount}</span>
+            <span class="home-dash-kpi-meta">Klick oeffnet Ruecklastschriften</span>
+            <span class="home-dash-kpi-meta">${esc(txSyncLbl)}</span>
+          </button>
+          <button type="button" class="home-dash-kpi" data-pay-tab="berichte">
+            <span class="home-dash-kpi-lbl">Einnahmen aktueller Monat</span>
+            <span class="home-dash-kpi-val" style="color:#15803d;">${esc(formatEuro(stats.monthIncome))}</span>
+            <span class="home-dash-kpi-meta">Buchungen + Kasse · Klick oeffnet Berichte</span>
+            <span class="home-dash-kpi-meta">${esc(txSyncLbl)}</span>
+          </button>
+        </div>
+
+        <div class="home-dash-panel">
           <div class="home-dash-panel-head">
-            <h3>Eigenes SEPA- &amp; Rechnungssystem</h3>
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPayOpenBriefkopfBtn">Briefkopf (PDF) in Inhalte bearbeiten</button>
+            <h3>Alle Bereiche in Bezahlung &amp; Finanzen</h3>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayAddBtn">+ Neue Buchung / Rechnung</button>
           </div>
-          <p style="font-size:13px;margin:0 0 10px;">
-            IBAN-Daten werden ausschließlich in einem eigenen geschützten Cloud-Dokument (<code>payment_sepa_mandates/{customerId}</code>) gespeichert. In dieser Kundenliste sind nur <strong>SEPA-Status und die letzten 4 Stellen</strong> sichtbar. Die vollständige Pflege erfolgt direkt im Kunden-Tab <strong>Vertrag &amp; SEPA</strong> (nur mit Finanzen-Recht).
-          </p>
-          <div class="um-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Kunde</th><th>Studio</th><th>SEPA-Status</th><th>IBAN (letzte 4)</th><th>Mandatsreferenz</th><th>Offene Zahlungen</th></tr></thead>
-              <tbody>
-                ${customers.slice(0, 80).map(c => `
-                  <tr>
-                    <td><strong>${esc(c.username || c.view_username || c.uid)}</strong></td>
-                    <td>${esc(c.studio || "—")}</td>
-                    <td>${esc(c.sepaStatus || "nicht_eingerichtet")}</td>
-                    <td style="font-family:monospace;">${c.sepaIbanLast4 ? "•••• " + esc(c.sepaIbanLast4) : "—"}</td>
-                    <td>${esc(c.sepaMandateRef || "—")}</td>
-                    <td style="color:${Number(c.openPayments || 0) > 0 ? "#b91c1c" : "inherit"};font-weight:${Number(c.openPayments || 0) > 0 ? "800" : "400"};">${esc(formatEuro(typeof c.openPayments === "string" ? parseFloat(c.openPayments.replace(",", ".")) : c.openPayments))}</td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+            ${SUBTABS.slice(1).map(st => `
+              <button type="button" class="ac-vendor-btn" data-pay-tab="${esc(st.id)}" style="text-align:left;">
+                <div style="font-weight:800;font-size:13px;">${esc(st.label)}</div>
+                <div style="font-size:11.5px;color:#6b7280;margin-top:2px;">Bereich direkt oeffnen</div>
+              </button>
+            `).join("")}
           </div>
         </div>`;
     } else if (state.activeTab === "anbieter") {
       tabHtml = `
         <div style="font-size:12px;color:#4b5563;margin-bottom:10px;">${esc(provSyncLbl)}</div>
-        ${state.providersMeta.error ? `<div class="ac-err-banner">Listener-Fehler (payment_providers): ${esc(state.providersMeta.error)}</div>` : ""}
+        ${state.providersMeta.error ? `<div class="ac-err-banner" role="alert">Listener-Fehler (payment_providers): ${esc(state.providersMeta.error)}</div>` : ""}
+        <div class="home-dash-panel" style="margin-bottom:14px;border-left:4px solid #16a34a;">
+          <div class="home-dash-panel-head">
+            <h3>Eigenes System: SEPA-Lastschrift &amp; Rechnung (gleichwertig integriert)</h3>
+            <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#dcfce7;color:#15803d;">Sofort nutzbar</span>
+          </div>
+          <p style="font-size:12.5px;margin:0 0 8px;">Unabhaengig von externen Anbietern: Eigene SEPA-Mandate, pain.008 XML-Lastschriftlaeufe, Rechnungen mit Briefkopf aus Inhalte, Mahnwesen und DATEV-Export.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-pay-tab="bankverbindungen">Studio-Bankkonto &amp; Mandate</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-pay-tab="sepa">SEPA-Lastschriften</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" data-pay-tab="rechnungen">Rechnungen</button>
+          </div>
+        </div>
+
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:14px;">
           ${PAYMENT_PROVIDERS.map(p => {
             const c = state.providers[p.id] || {};
             return `
               <button type="button" class="ac-vendor-btn${selectedProv.id === p.id ? " active" : ""}" data-pay-prov="${esc(p.id)}">
                 <div style="font-weight:800;font-size:13px;">${esc(p.label)}</div>
-                <div style="font-size:11px;color:${c.enabled ? "#15803d" : "#6b7280"};margin-top:2px;">${c.enabled ? `Aktiv (${c.mode || "test"})` : "Nicht verbunden"}</div>
+                <div style="font-size:11px;color:${c.enabled ? "#15803d" : "#92400e"};margin-top:2px;">${c.enabled ? `Aktiv (${c.mode || "test"})` : "Einrichtung noetig"}</div>
               </button>`;
           }).join("")}
         </div>
         <div class="home-dash-panel">
           <div class="home-dash-panel-head">
             <h3>${esc(selectedProv.label)} – Einrichtungs-Tool</h3>
-            <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:${provCfg.enabled ? "#dcfce7" : "#fef3c7"};color:${provCfg.enabled ? "#15803d" : "#92400e"};">${provCfg.enabled ? `Bereit (${provCfg.mode || "test"})` : "Bereit – Live-Verbindung braucht Einrichtung"}</span>
+            <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:${provCfg.enabled ? "#dcfce7" : "#fef3c7"};color:${provCfg.enabled ? "#15803d" : "#92400e"};">${provCfg.enabled ? `Bereit (${provCfg.mode || "test"})` : "Bereit, Live-Verbindung braucht Einrichtung"}</span>
           </div>
-          <p style="font-size:13px;margin:0 0 8px;"><strong>Wofür geeignet:</strong> ${esc(selectedProv.suitability)}</p>
-          <p style="font-size:12.5px;margin:0 0 10px;"><strong>Unterstützte Zahlungsarten:</strong> ${esc(selectedProv.methods)}</p>
+          <p style="font-size:13px;margin:0 0 8px;"><strong>Wofuer geeignet:</strong> ${esc(selectedProv.suitability)}</p>
+          <p style="font-size:12.5px;margin:0 0 10px;"><strong>Unterstuetzte Zahlungsarten:</strong> ${esc(selectedProv.methods)}</p>
           <div style="border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;background:#f9fafb;margin-bottom:12px;">
-            <strong style="display:block;margin-bottom:5px;">Schritt-für-Schritt-Anleitung (Deutsch)</strong>
+            <strong style="display:block;margin-bottom:5px;">Schritt-fuer-Schritt-Anleitung (Deutsch)</strong>
             <div style="font-size:12.5px;line-height:1.55;">${selectedProv.steps.map(st => `<div>${esc(st)}</div>`).join("")}</div>
           </div>
           <div class="um-grid-3">
@@ -637,43 +802,379 @@
                 <option value="live" ${provCfg.mode === "live" ? "selected" : ""}>Live-Modus</option>
               </select>
             </div>
-            <div class="wb-field"><label>Public / Client ID (maskiert: ${esc(provCfg.publicKeyMasked || "—")})</label><input type="password" id="fkProvPub" autocomplete="new-password" placeholder="Leer lassen = unverändert"></div>
-            <div class="wb-field"><label>Secret / API-Key (maskiert: ${esc(provCfg.secretKeyMasked || "—")})</label><input type="password" id="fkProvSec" autocomplete="new-password" placeholder="Leer lassen = unverändert"></div>
+            <div class="wb-field"><label>Public / Client ID (maskiert: ${esc(provCfg.publicKeyMasked || "—")})</label><input type="password" id="fkProvPub" autocomplete="new-password" placeholder="Leer lassen = unveraendert"></div>
+            <div class="wb-field"><label>Secret / API-Key (maskiert: ${esc(provCfg.secretKeyMasked || "—")})</label><input type="password" id="fkProvSec" autocomplete="new-password" placeholder="Leer lassen = unveraendert"></div>
           </div>
           <div class="um-grid-3">
             <div class="wb-field"><label>Webhook-Secret (maskiert: ${esc(provCfg.webhookSecretMasked || "—")})</label><input type="password" id="fkProvWhSec" autocomplete="new-password" placeholder="Optionales Webhook-Geheimnis"></div>
             <div class="wb-field"><label>Webhook-Endpunkt-URL</label><input type="url" id="fkProvWhUrl" placeholder="https://deine-domain.de/api/webhooks/${esc(selectedProv.id)}" value="${esc(provCfg.webhookUrl || "")}"></div>
-            <div class="wb-field"><label>${selectedProv.id === "datev" ? "Berater-/Mandantennr. & Erlöskonto" : "Gläubiger-ID / Händler-Hinweis"}</label><input type="text" id="fkProvNote" value="${esc(provCfg.accountNote || "")}" placeholder="${selectedProv.id === "datev" ? "z. B. 12345 / 67890 / SKR03 8400" : "Optional"}"></div>
+            <div class="wb-field"><label>${selectedProv.id === "datev" ? "Berater-/Mandantennr. & Erloeskonto" : "Glaeubiger-ID / Haendler-Hinweis"}</label><input type="text" id="fkProvNote" value="${esc(provCfg.accountNote || "")}" placeholder="${selectedProv.id === "datev" ? "z. B. 12345 / 67890 / SKR03 8400" : "Optional"}"></div>
           </div>
           <label class="wb-check-row" style="margin:6px 0;"><input type="checkbox" id="fkProvEnabled" ${provCfg.enabled ? "checked" : ""}> Anbieter aktivieren</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkProvSaveBtn">Konfiguration geschützt speichern</button>
-            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkProvTestBtn">Verbindung prüfen</button>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkProvSaveBtn">Konfiguration geschuetzt speichern</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkProvTestBtn">Verbindung testen</button>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkProvDisconnectBtn" style="color:#b91c1c;">Verbindung trennen</button>
           </div>
           <div id="fkProvFeedback" style="margin-top:8px;font-size:12.5px;color:${provCfg.lastError ? "#b91c1c" : "#374151"};">
-            ${provCfg.lastCheckedAt ? `Letzte Prüfung: ${esc(formatBerlinDateTime(provCfg.lastCheckedAt))}` : "Noch nicht geprüft"}${provCfg.lastError ? " · " + esc(provCfg.lastError) : ""}
+            ${provCfg.lastCheckedAt ? `Letzte Pruefung: ${esc(formatBerlinDateTime(provCfg.lastCheckedAt))}` : "Noch nicht geprueft"}${provCfg.lastError ? " · " + esc(provCfg.lastError) : ""}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "vertraege") {
+      const contractRows = customers.filter(c => {
+        const st = String(c.contractStatus || (c.isMember ? "aktiv" : "gekuendigt")).toLowerCase();
+        if (state.contractFilter !== "all" && st !== state.contractFilter) return false;
+        if (!q) return true;
+        return [c.firstName, c.lastName, c.view_username, c.username, c.favStudio, c.studio, c.contract, c.membershipTier].some(v => String(v || "").toLowerCase().includes(q));
+      });
+      tabHtml = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <div>
+              <h3>Vertraege-Verwaltung (${contractRows.length})</h3>
+              <div style="font-size:12px;color:#4b5563;">Quelle: Cloud (users) · Stand: ${esc(formatBerlinDateTime(Date.now()))} · Kein Kuendigungsrisiko-Alarm fuer inaktive zahlende Mitglieder.</div>
+            </div>
+            <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPayOpenBriefkopfBtn">Briefkopf (PDF) bearbeiten</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Kunde, Studio, Tarif suchen..." value="${esc(state.filterSearch)}" style="flex:1;min-width:200px;">
+            <select id="fkPayContractFilter" class="ext-filter-sel">
+              <option value="all" ${state.contractFilter === "all" ? "selected" : ""}>Alle Status</option>
+              <option value="aktiv" ${state.contractFilter === "aktiv" ? "selected" : ""}>Aktiv</option>
+              <option value="pausiert" ${state.contractFilter === "pausiert" ? "selected" : ""}>Pausiert</option>
+              <option value="gekuendigt" ${state.contractFilter === "gekuendigt" ? "selected" : ""}>Gekuendigt</option>
+            </select>
+          </div>
+          <div class="um-table-wrap">
+            ${contractRows.length ? `
+              <table class="data-table">
+                <thead><tr><th>Kunde</th><th>Studio</th><th>Tarif &amp; Laufzeit</th><th>Kuendigungsfrist</th><th>Status</th><th>Aktionen</th></tr></thead>
+                <tbody>
+                  ${contractRows.slice(0, 100).map(c => {
+                    const uid = c.uid || c.docId || "";
+                    const fullName = [c.firstName, c.lastName].filter(Boolean).join(" ").trim() || c.view_username || c.username || uid;
+                    const st = String(c.contractStatus || (c.isMember ? "aktiv" : "gekuendigt")).toLowerCase();
+                    return `
+                      <tr>
+                        <td><strong>${esc(fullName)}</strong></td>
+                        <td>${esc(c.favStudio || c.studio || "—")}</td>
+                        <td>${esc(c.contract || c.membershipTier || "Standard")}<br><small>Seit: ${esc(c.memberSince || "—")}</small></td>
+                        <td>${esc(c.noticePeriod || "1 Monat")}</td>
+                        <td><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${st === "aktiv" ? "#dcfce7" : (st === "pausiert" ? "#fef3c7" : "#f3f4f6")};color:${st === "aktiv" ? "#15803d" : (st === "pausiert" ? "#92400e" : "#374151")};">${esc(st)}</span></td>
+                        <td style="white-space:nowrap;">
+                          <button type="button" class="um-act-btn" data-contract-pdf="${esc(uid)}">Vertrags-PDF</button>
+                          <button type="button" class="um-act-btn" data-contract-followup="${esc(uid)}">Wiedervorlage Frist</button>
+                        </td>
+                      </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Keine Vertraege fuer den aktuellen Filter gefunden.</p></div>`}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "bankverbindungen") {
+      const sb = state.studioBank || {};
+      const filteredMandates = state.mandates.filter(m => !q || `${m.customerName} ${m.accountHolder} ${m.mandateRef} ${m.ibanLast4}`.toLowerCase().includes(q));
+      tabHtml = `
+        <div class="home-dash-panel" style="margin-bottom:14px;">
+          <div class="home-dash-panel-head">
+            <h3>Studio-Bankkonto (Lastschrift &amp; Auszahlungen · nur Finanzen-Recht)</h3>
+            <span style="font-size:12px;color:#4b5563;">Quelle: ${esc(state.studioBankMeta.source)} · Stand: ${esc(formatBerlinDateTime(state.studioBankMeta.syncedAt))}</span>
+          </div>
+          <div class="um-grid-3">
+            <div class="wb-field"><label>Kontoinhaber (Studio)</label><input type="text" id="fkSbHolder" value="${esc(sb.accountHolder || getBrandLegalName())}"></div>
+            <div class="wb-field"><label>IBAN (maskiert: ${esc(sb.ibanMasked || "noch nicht hinterlegt")})</label><input type="password" id="fkSbIban" autocomplete="off" placeholder="Neue IBAN eingeben (leer = unveraendert)"></div>
+            <div class="wb-field"><label>BIC</label><input type="text" id="fkSbBic" value="${esc(sb.bic || "")}" placeholder="z. B. GENODEF1..."></div>
+          </div>
+          <div class="um-grid-3" style="margin-top:8px;">
+            <div class="wb-field"><label>Bankname</label><input type="text" id="fkSbBank" value="${esc(sb.bankName || "")}"></div>
+            <div class="wb-field"><label>SEPA-Glaeubiger-ID</label><input type="text" id="fkSbCreditor" value="${esc(sb.creditorId || "")}" placeholder="DE98ZZZ09999999999"></div>
+            <div class="wb-field"><label>Verwendungszweck-Praefix</label><input type="text" id="fkSbPrefix" value="${esc(sb.purposePrefix || "Mitgliedsbeitrag")}"></div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkSbSaveBtn">Studio-Bankkonto geschuetzt speichern</button>
+            <span id="fkSbFeedback" style="font-size:12px;color:#15803d;"></span>
+          </div>
+        </div>
+
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <h3>Kunden-Bankverbindungen &amp; SEPA-Mandate (${filteredMandates.length})</h3>
+            <span style="font-size:12px;color:#4b5563;">${esc(bankSyncLbl)}</span>
+          </div>
+          <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Kunde, Kontoinhaber, Mandatsreferenz..." value="${esc(state.filterSearch)}" style="margin-bottom:10px;max-width:360px;">
+          ${state.mandatesMeta.error ? `<div class="ac-err-banner" role="alert">Listener-Fehler (payment_sepa_mandates): ${esc(state.mandatesMeta.error)}</div>` : ""}
+          <div class="um-table-wrap">
+            ${filteredMandates.length ? `
+              <table class="data-table">
+                <thead><tr><th>Kunde / Kontoinhaber</th><th>IBAN (geschuetzt/maskiert)</th><th>Mandatsreferenz</th><th>Glaeubiger-ID</th><th>Mandatsdatum</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${filteredMandates.map(m => `
+                    <tr>
+                      <td><strong>${esc(m.customerName)}</strong><br><small>${esc(m.accountHolder || "—")}</small></td>
+                      <td style="font-family:monospace;">${esc(m.ibanMasked || "—")}</td>
+                      <td>${esc(m.mandateRef || "—")}</td>
+                      <td>${esc(m.creditorId || sb.creditorId || "—")}</td>
+                      <td>${esc(m.mandateDate || "—")}</td>
+                      <td><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${m.status === "aktiv" ? "#dcfce7" : "#fee2e2"};color:${m.status === "aktiv" ? "#15803d" : "#b91c1c"};">${esc(m.status)}</span></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Noch keine SEPA-Mandate gespeichert. Pflege erfolgt direkt im Kunden-Tab „Vertrag &amp; SEPA“.</p></div>`}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "sepa") {
+      const sepaTx = state.transactions.filter(t => String(t.paymentMethod || "").toLowerCase() === "sepa" && (!q || `${t.customerName} ${t.invoiceNumber} ${t.purpose}`.toLowerCase().includes(q)));
+      const returns = sepaTx.filter(t => t.status === "rueckgebucht" || t.status === "fehlgeschlagen");
+      tabHtml = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <div>
+              <h3>SEPA-Lastschriften (${sepaTx.length} · Ruecklastschriften: ${returns.length})</h3>
+              <div style="font-size:12px;color:#4b5563;">${esc(txSyncLbl)}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPaySepaXmlBtn">Lastschrift-Lauf erstellen (pain.008 XML)</button>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayAddBtn">+ Neue SEPA-Lastschrift</button>
+            </div>
+          </div>
+          <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Kunde, Mandat, Zweck suchen..." value="${esc(state.filterSearch)}" style="margin-bottom:10px;max-width:340px;">
+          <div class="um-table-wrap">
+            ${sepaTx.length ? `
+              <table class="data-table">
+                <thead><tr><th>Rechnung</th><th>Kunde</th><th>Betrag</th><th>Faelligkeit</th><th>Status / Grund</th><th>Aktionen</th></tr></thead>
+                <tbody>
+                  ${sepaTx.map(t => `
+                    <tr>
+                      <td><strong>${esc(t.invoiceNumber || t.id)}</strong></td>
+                      <td>${esc(t.customerName)}</td>
+                      <td><strong>${esc(formatEuro(t.amount))}</strong></td>
+                      <td>${esc(t.dueDate || "—")}</td>
+                      <td><strong>${esc(t.status)}</strong>${t.statusReason ? `<br><small>${esc(t.statusReason)}</small>` : ""}</td>
+                      <td style="white-space:nowrap;">
+                        ${t.status !== "bezahlt" ? `<button type="button" class="um-act-btn is-ok" data-pay-set="${esc(t.id)}" data-pay-st="bezahlt">Eingezogen</button>` : ""}
+                        ${t.status === "rueckgebucht" || t.status === "fehlgeschlagen" ? `<button type="button" class="um-act-btn" data-pay-set="${esc(t.id)}" data-pay-st="offen">Erneut versuchen</button>` : `<button type="button" class="um-act-btn is-danger" data-pay-set="${esc(t.id)}" data-pay-st="rueckgebucht">Ruecklastschrift</button>`}
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Noch keine SEPA-Lastschriften vorhanden.</p></div>`}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "rechnungen") {
+      const invRows = state.transactions.filter(t => {
+        if (state.filterStatus !== "all" && t.status !== state.filterStatus) return false;
+        if (!q) return true;
+        return `${t.invoiceNumber} ${t.customerName} ${t.purpose}`.toLowerCase().includes(q);
+      });
+      tabHtml = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <div>
+              <h3>Rechnungen &amp; Gutschriften (${invRows.length})</h3>
+              <div style="font-size:12px;color:#4b5563;">Briefkopf aus Inhalte + Langname (${esc(getBrandLegalName())}) · ${esc(txSyncLbl)}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPayOpenBriefkopfBtn">Briefkopf (PDF)</button>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayAddBtn">+ Rechnung / Gutschrift erstellen</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Rechnungsnr., Kunde, Zweck..." value="${esc(state.filterSearch)}" style="flex:1;min-width:200px;">
+            <select id="fkPayFilterSt" class="ext-filter-sel">
+              <option value="all" ${state.filterStatus === "all" ? "selected" : ""}>Alle Status</option>
+              <option value="offen" ${state.filterStatus === "offen" ? "selected" : ""}>Offen</option>
+              <option value="bezahlt" ${state.filterStatus === "bezahlt" ? "selected" : ""}>Bezahlt</option>
+              <option value="storniert" ${state.filterStatus === "storniert" ? "selected" : ""}>Storniert</option>
+              <option value="erstattet" ${state.filterStatus === "erstattet" ? "selected" : ""}>Gutschrift / Erstattet</option>
+            </select>
+          </div>
+          <div class="um-table-wrap">
+            ${invRows.length ? `
+              <table class="data-table">
+                <thead><tr><th>Rechnungsnr.</th><th>Kunde &amp; Zweck</th><th>Zahlungsziel</th><th>Betrag &amp; Status</th><th>Aktionen</th></tr></thead>
+                <tbody>
+                  ${invRows.map(t => `
+                    <tr>
+                      <td><strong>${esc(t.invoiceNumber || t.id)}</strong><br><small>${esc(formatBerlinDateTime(t.createdAt))}</small></td>
+                      <td><strong>${esc(t.customerName)}</strong><br><small>${esc(t.purpose || "Mitgliedsbeitrag")}</small></td>
+                      <td>${esc(t.dueDate || "—")}</td>
+                      <td><strong>${esc(formatEuro(t.amount))}</strong> · ${esc(t.status)}</td>
+                      <td style="white-space:nowrap;">
+                        <button type="button" class="um-act-btn" data-pay-pdf="${esc(t.id)}">PDF</button>
+                        ${t.status !== "bezahlt" ? `<button type="button" class="um-act-btn is-ok" data-pay-set="${esc(t.id)}" data-pay-st="bezahlt">Bezahlt</button>` : ""}
+                        ${t.status !== "storniert" ? `<button type="button" class="um-act-btn" data-pay-set="${esc(t.id)}" data-pay-st="storniert">Stornieren</button>` : ""}
+                        ${t.status === "bezahlt" ? `<button type="button" class="um-act-btn" data-pay-set="${esc(t.id)}" data-pay-st="erstattet">Gutschrift</button>` : ""}
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Noch keine Rechnungen vorhanden.</p></div>`}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "mahnwesen") {
+      const openRows = state.transactions.filter(t => ["offen", "fehlgeschlagen", "rueckgebucht"].includes(t.status) && (!q || `${t.customerName} ${t.invoiceNumber} ${t.purpose}`.toLowerCase().includes(q)));
+      tabHtml = `
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <div>
+              <h3>Offene Posten &amp; Mahnwesen (${openRows.length} · Gesamt: ${esc(formatEuro(stats.openSum))})</h3>
+              <div style="font-size:12px;color:#4b5563;">${esc(txSyncLbl)} · Offene Zahlungen erzeugen rote Warnung im rechten Menue.</div>
+            </div>
+            <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayAddBtn">+ Offenen Posten / Rate erfassen</button>
+          </div>
+          <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Kunde, Rechnungsnr. suchen..." value="${esc(state.filterSearch)}" style="margin-bottom:10px;max-width:340px;">
+          <div class="um-table-wrap">
+            ${openRows.length ? `
+              <table class="data-table">
+                <thead><tr><th>Kunde &amp; Rechnung</th><th>Offener Betrag</th><th>Alter (Tage)</th><th>Mahnstufe</th><th>Aktionen</th></tr></thead>
+                <tbody>
+                  ${openRows.map(t => {
+                    const rest = Math.max(0, Number(t.amount || 0) - Number(t.paidAmount || 0));
+                    const ageDays = Math.max(0, Math.floor((Date.now() - Number(t.createdAt || Date.now())) / 86400000));
+                    return `
+                      <tr>
+                        <td><strong>${esc(t.customerName)}</strong><br><small>${esc(t.invoiceNumber || t.id)} · ${esc(t.purpose || "")}</small></td>
+                        <td style="color:#b91c1c;font-weight:800;">${esc(formatEuro(rest))}${t.installmentInfo ? `<br><small>${esc(t.installmentInfo)}</small>` : ""}</td>
+                        <td>${ageDays} Tage</td>
+                        <td>Stufe <strong>${Number(t.dunningLevel || 0)}</strong></td>
+                        <td style="white-space:nowrap;">
+                          <button type="button" class="um-act-btn" data-pay-dunning-modal="${esc(t.id)}">Mahnen (Freigabe)</button>
+                          <button type="button" class="um-act-btn is-ok" data-pay-set="${esc(t.id)}" data-pay-st="bezahlt">Bezahlt</button>
+                          <button type="button" class="um-act-btn" data-pay-set="${esc(t.id)}" data-pay-st="erstattet">Erstattung</button>
+                        </td>
+                      </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Keine offenen Posten vorhanden.</p></div>`}
+          </div>
+        </div>`;
+    } else if (state.activeTab === "kasse") {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayEntries = state.cashEntries.filter(c => new Date(Number(c.createdAt || 0)).toISOString().slice(0, 10) === todayIso);
+      const todaySum = todayEntries.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const filteredCash = state.cashEntries.filter(c => (state.cashFilter === "all" || c.type === state.cashFilter) && (!q || `${c.customerName} ${c.purpose} ${c.receiptNo}`.toLowerCase().includes(q)));
+      tabHtml = `
+        <div class="home-dash-panel" style="margin-bottom:14px;">
+          <div class="home-dash-panel-head">
+            <h3>Kasse &amp; manuelle Zahlung buchen (Bar, EC, Gutschein)</h3>
+            <span style="font-size:12px;color:#15803d;font-weight:700;">Tagesabschluss heute (${todayIso}): ${esc(formatEuro(todaySum))} (${todayEntries.length} Belege)</span>
+          </div>
+          <div class="um-grid-3">
+            <div class="wb-field">
+              <label>Zahlungsart</label>
+              <select id="fkCashType"><option value="bar">Bar</option><option value="ec">EC-Terminal</option><option value="gutschein">Gutschein</option></select>
+            </div>
+            <div class="wb-field"><label>Kunde / Name</label><input type="text" id="fkCashCust" placeholder="z. B. Max Mustermann / Laufkunde"></div>
+            <div class="wb-field"><label>Betrag (EUR)</label><input type="number" id="fkCashAmount" step="0.01" min="0" placeholder="29.90"></div>
+          </div>
+          <div class="um-grid-3" style="margin-top:8px;">
+            <div class="wb-field"><label>Zweck</label><input type="text" id="fkCashPurpose" placeholder="z. B. Tageskarte / Getraenke / Beitrag"></div>
+            <div class="wb-field">
+              <label>Studio</label>
+              <select id="fkCashStudio"><option value="">Allgemein</option>${studios.map(st => `<option value="${esc(st)}">${esc(st)}</option>`).join("")}</select>
+            </div>
+            <div class="wb-field" style="display:flex;align-items:flex-end;"><button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkCashSaveBtn" style="width:100%;">Buchung erfassen &amp; Quittung anlegen</button></div>
+          </div>
+        </div>
+
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <h3>Kassenbuchungen (${filteredCash.length})</h3>
+            <span style="font-size:12px;color:#4b5563;">${esc(cashSyncLbl)}</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="search" id="fkPaySearch" class="ext-filter-inp" placeholder="Quittungsnr., Kunde, Zweck..." value="${esc(state.filterSearch)}" style="flex:1;min-width:200px;">
+            <select id="fkCashFilterSel" class="ext-filter-sel">
+              <option value="all" ${state.cashFilter === "all" ? "selected" : ""}>Alle Arten</option>
+              <option value="bar" ${state.cashFilter === "bar" ? "selected" : ""}>Bar</option>
+              <option value="ec" ${state.cashFilter === "ec" ? "selected" : ""}>EC</option>
+              <option value="gutschein" ${state.cashFilter === "gutschein" ? "selected" : ""}>Gutschein</option>
+            </select>
+          </div>
+          <div class="um-table-wrap">
+            ${filteredCash.length ? `
+              <table class="data-table">
+                <thead><tr><th>Quittung &amp; Zeit</th><th>Kunde &amp; Studio</th><th>Art</th><th>Zweck</th><th>Betrag</th><th>Beleg</th></tr></thead>
+                <tbody>
+                  ${filteredCash.map(c => `
+                    <tr>
+                      <td><strong>${esc(c.receiptNo || c.id)}</strong><br><small>${esc(formatBerlinDateTime(c.createdAt))}</small></td>
+                      <td>${esc(c.customerName || "Laufkunde")}<br><small>${esc(c.studio || "—")}</small></td>
+                      <td>${esc(String(c.type || "bar").toUpperCase())}</td>
+                      <td>${esc(c.purpose || "—")}</td>
+                      <td><strong>${esc(formatEuro(c.amount))}</strong></td>
+                      <td><button type="button" class="um-act-btn" data-cash-receipt="${esc(c.id)}">Quittung PDF</button></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Noch keine Kassenbuchungen vorhanden.</p></div>`}
           </div>
         </div>`;
     } else {
+      // Berichte & Export (Monat/Jahr, Zahlungsarten, Anbieter, DATEV, CSV, Audit-Log)
+      const now = new Date();
+      const prefix = state.reportPeriod === "jahr" ? String(now.getFullYear()) : now.toISOString().slice(0, 7);
+      const periodTx = state.transactions.filter(t => new Date(Number(t.createdAt || 0)).toISOString().startsWith(prefix));
+      const periodCash = state.cashEntries.filter(c => new Date(Number(c.createdAt || 0)).toISOString().startsWith(prefix));
+      const sumPaid = periodTx.filter(t => t.status === "bezahlt").reduce((s, t) => s + Number(t.paidAmount || t.amount || 0), 0);
+      const sumCash = periodCash.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const byMethod = {};
+      periodTx.forEach(t => { const k = t.paymentMethod || "sonstige"; byMethod[k] = (byMethod[k] || 0) + Number(t.amount || 0); });
+      periodCash.forEach(c => { const k = "kasse_" + (c.type || "bar"); byMethod[k] = (byMethod[k] || 0) + Number(c.amount || 0); });
+
       tabHtml = `
-        <div style="font-size:12px;color:#4b5563;margin-bottom:10px;">${esc(auditSyncLbl)}</div>
-        ${state.auditsMeta.error ? `<div class="ac-err-banner">Listener-Fehler (payment_audit_log): ${esc(state.auditsMeta.error)}</div>` : ""}
-        <div class="um-table-wrap">
-          ${state.audits.length ? `
-            <table class="data-table">
-              <thead><tr><th>Zeitpunkt</th><th>Aktion</th><th>Admin</th><th>Details</th></tr></thead>
-              <tbody>
-                ${state.audits.map(a => `
-                  <tr>
-                    <td style="white-space:nowrap;font-size:12px;">${esc(formatBerlinDateTime(a.timestamp))}</td>
-                    <td><strong>${esc(a.action || "—")}</strong></td>
-                    <td>${esc(a.actorName || "Admin")}</td>
-                    <td style="font-size:12.5px;">${esc(a.details || "")}</td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          ` : `<div class="um-empty-state"><p>Noch keine Einträge im Finanzen-Audit-Log.</p></div>`}
+        <div class="home-dash-panel" style="margin-bottom:14px;">
+          <div class="home-dash-panel-head">
+            <div>
+              <h3>Historischer Finanzbericht (${state.reportPeriod === "jahr" ? "Jahr " + prefix : "Monat " + prefix})</h3>
+              <div style="font-size:12px;color:#4b5563;">Historischer Zeitraum-Bericht (kein Live-Zaehler) · Quelle: ${esc(state.txMeta.source)} + ${esc(state.cashMeta.source)} · Erstellt: ${esc(formatBerlinDateTime(Date.now()))}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="fkReportPeriodSel" class="ext-filter-sel">
+                <option value="monat" ${state.reportPeriod === "monat" ? "selected" : ""}>Aktueller Monat</option>
+                <option value="jahr" ${state.reportPeriod === "jahr" ? "selected" : ""}>Aktuelles Jahr</option>
+              </select>
+              <button type="button" class="onboarding-btn-primary wt-preview-btn" id="fkPayDatevBtn">DATEV-Export (CSV)</button>
+              <button type="button" class="onboarding-btn-secondary wt-preview-btn" id="fkPayTaxCsvBtn">Steuerberater-CSV</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+            <div class="dash-card"><div class="user-info-label">Bezahlte Rechnungen/SEPA</div><div class="dash-value">${esc(formatEuro(sumPaid))}</div><div style="font-size:11px;color:#6b7280;">${periodTx.length} Buchungen im Zeitraum</div></div>
+            <div class="dash-card"><div class="user-info-label">Kasse (Bar/EC/Gutschein)</div><div class="dash-value">${esc(formatEuro(sumCash))}</div><div style="font-size:11px;color:#6b7280;">${periodCash.length} Kassenbelege im Zeitraum</div></div>
+            <div class="dash-card"><div class="user-info-label">Gesamt im Zeitraum</div><div class="dash-value" style="color:#15803d;">${esc(formatEuro(sumPaid + sumCash))}</div><div style="font-size:11px;color:#6b7280;">Stand: ${esc(formatBerlinDateTime(Date.now()))}</div></div>
+          </div>
+          <div style="font-size:12.5px;"><strong>Aufschluesselung nach Zahlungsart:</strong> ${Object.keys(byMethod).length ? Object.entries(byMethod).map(([k, v]) => `${esc(k.toUpperCase())}: <strong>${esc(formatEuro(v))}</strong>`).join(" · ") : "Noch keine Buchungen im Zeitraum."}</div>
+        </div>
+
+        <div class="home-dash-panel">
+          <div class="home-dash-panel-head">
+            <h3>Finanzen-Audit-Log (${state.audits.length})</h3>
+            <span style="font-size:12px;color:#4b5563;">${esc(auditSyncLbl)}</span>
+          </div>
+          ${state.auditsMeta.error ? `<div class="ac-err-banner" role="alert">Listener-Fehler (payment_audit_log): ${esc(state.auditsMeta.error)}</div>` : ""}
+          <div class="um-table-wrap">
+            ${state.audits.length ? `
+              <table class="data-table">
+                <thead><tr><th>Zeitpunkt</th><th>Aktion</th><th>Admin</th><th>Details</th></tr></thead>
+                <tbody>
+                  ${state.audits.map(a => `
+                    <tr>
+                      <td style="white-space:nowrap;font-size:12px;">${esc(formatBerlinDateTime(a.timestamp))}</td>
+                      <td><strong>${esc(a.action || "—")}</strong></td>
+                      <td>${esc(a.actorName || "Admin")}</td>
+                      <td style="font-size:12.5px;">${esc(a.details || "")}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            ` : `<div class="um-empty-state"><p>Noch keine Eintraege im Finanzen-Audit-Log.</p></div>`}
+          </div>
         </div>`;
     }
 
@@ -682,19 +1183,12 @@
         <div class="ac-hero-head">
           <div>
             <h2>Bezahlung &amp; Finanzen</h2>
-            <p class="webseite-subtitle">Cloudbasierte Zahlungsverwaltung (nur Finanzen-Recht). Offene Posten: <strong>${esc(formatEuro(openSum))}</strong> (${openTx.length} Buchungen) · Bezahlt: <strong>${esc(formatEuro(paidSum))}</strong> · ${esc(txSyncLbl)}</p>
+            <p class="webseite-subtitle">Cloudbasierte Zahlungsverwaltung (nur Finanzen-Recht). Keine rohen Kartennummern oder CVV. Offene Posten: <strong>${esc(formatEuro(stats.openSum))}</strong> · ${esc(txSyncLbl)}</p>
           </div>
         </div>
 
-        <div class="ac-warn-banner">
-          <strong>Empfehlung für Studiobetrieb:</strong> Wir empfehlen <strong>Stripe</strong> für Kartenzahlung und SEPA-Lastschrift, da Haftung, PCI-DSS-Sicherheit, 3D-Secure (SCA) und Rückbuchungen dort rechtssicher geregelt sind. Zusätzlich stehen hier das eigene SEPA-/Rechnungssystem sowie PayPal, Mollie, Adyen, Klarna, SumUp, VR Payment, Sparkasse und DATEV-Export bereit. <strong>Es werden niemals rohe Kartennummern oder CVV gespeichert.</strong>
-        </div>
-
         <div class="um-filter-pills" style="margin-bottom:12px;flex-wrap:wrap;">
-          <button type="button" class="um-filter-pill${state.activeTab === "buchungen" ? " active" : ""}" data-pay-tab="buchungen">Buchungen &amp; Offene Posten (${state.transactions.length})</button>
-          <button type="button" class="um-filter-pill${state.activeTab === "sepa" ? " active" : ""}" data-pay-tab="sepa">Eigenes SEPA- &amp; Rechnungssystem</button>
-          <button type="button" class="um-filter-pill${state.activeTab === "anbieter" ? " active" : ""}" data-pay-tab="anbieter">Externe Anbieter (${PAYMENT_PROVIDERS.length})</button>
-          <button type="button" class="um-filter-pill${state.activeTab === "audit" ? " active" : ""}" data-pay-tab="audit">Finanzen-Audit-Log (${state.audits.length})</button>
+          ${SUBTABS.map(t => `<button type="button" class="um-filter-pill${state.activeTab === t.id ? " active" : ""}" data-pay-tab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}
         </div>
 
         ${tabHtml}
@@ -702,29 +1196,25 @@
 
     container.querySelectorAll("[data-pay-tab]").forEach(btn => {
       btn.onclick = () => {
-        state.activeTab = btn.getAttribute("data-pay-tab") || "buchungen";
-        renderPaymentsView(container, ctx);
+        state.activeTab = btn.getAttribute("data-pay-tab") || "uebersicht";
+        renderPaymentsView(container, ctx, state.activeTab);
       };
     });
-
-    container.querySelector("#fkPayFilterSt")?.addEventListener("change", ev => {
-      state.filterStatus = ev.target.value;
-      renderPaymentsView(container, ctx);
-    });
-    container.querySelector("#fkPaySearch")?.addEventListener("input", ev => {
-      state.filterSearch = ev.target.value;
-      renderPaymentsView(container, ctx);
-    });
+    container.querySelector("#fkPayHeroSetupBtn")?.addEventListener("click", () => renderPaymentsView(container, ctx, "anbieter"));
+    container.querySelector("#fkPayFilterSt")?.addEventListener("change", ev => { state.filterStatus = ev.target.value; renderPaymentsView(container, ctx, state.activeTab); });
+    container.querySelector("#fkPayContractFilter")?.addEventListener("change", ev => { state.contractFilter = ev.target.value; renderPaymentsView(container, ctx, state.activeTab); });
+    container.querySelector("#fkCashFilterSel")?.addEventListener("change", ev => { state.cashFilter = ev.target.value; renderPaymentsView(container, ctx, state.activeTab); });
+    container.querySelector("#fkReportPeriodSel")?.addEventListener("change", ev => { state.reportPeriod = ev.target.value; renderPaymentsView(container, ctx, state.activeTab); });
+    container.querySelector("#fkPaySearch")?.addEventListener("input", ev => { state.filterSearch = ev.target.value; renderPaymentsView(container, ctx, state.activeTab); });
     container.querySelector("#fkPayAddBtn")?.addEventListener("click", () => openNewPaymentModal(ctx));
-    container.querySelector("#fkPayDatevBtn")?.addEventListener("click", () => {
-      triggerDownload(`fitnesskind_datev_${new Date().toISOString().slice(0, 10)}.csv`, exportDatevCsv(state.transactions), "text/csv;charset=utf-8;");
+    container.querySelector("#fkPayDatevBtn")?.addEventListener("click", () => triggerDownload(`fitnesskind_datev_${new Date().toISOString().slice(0, 10)}.csv`, exportDatevCsv(state.transactions), "text/csv;charset=utf-8;"));
+    container.querySelector("#fkPayTaxCsvBtn")?.addEventListener("click", () => {
+      const header = "Zeitpunkt;Typ;Kunde;Zweck;Betrag_EUR;Status\n";
+      const rows = state.transactions.map(t => `"${formatBerlinDateTime(t.createdAt)}";"${t.paymentMethod || ""}";"${t.customerName || ""}";"${t.purpose || ""}";"${Number(t.amount || 0).toFixed(2)}";"${t.status || ""}"`).join("\n");
+      triggerDownload(`fitnesskind_steuerberater_${new Date().toISOString().slice(0, 10)}.csv`, header + rows, "text/csv;charset=utf-8;");
     });
-    container.querySelector("#fkPaySepaXmlBtn")?.addEventListener("click", () => {
-      triggerDownload(`fitnesskind_sepa_pain008_${new Date().toISOString().slice(0, 10)}.xml`, exportSepaPain008Xml(state.transactions), "application/xml;charset=utf-8;");
-    });
-    container.querySelector("#fkPayOpenBriefkopfBtn")?.addEventListener("click", () => {
-      if (typeof global.selectPlatform === "function") global.selectPlatform("inhalte", "inhalte-briefkopf");
-    });
+    container.querySelector("#fkPaySepaXmlBtn")?.addEventListener("click", () => triggerDownload(`fitnesskind_sepa_pain008_${new Date().toISOString().slice(0, 10)}.xml`, exportSepaPain008Xml(state.transactions), "application/xml;charset=utf-8;"));
+    container.querySelector("#fkPayOpenBriefkopfBtn")?.addEventListener("click", () => { if (typeof global.selectPlatform === "function") global.selectPlatform("inhalte", "inhalte-briefkopf"); });
 
     container.querySelectorAll("[data-pay-set]").forEach(btn => {
       btn.onclick = async () => {
@@ -733,12 +1223,10 @@
         await global.FKCloud.updatePaymentTransactionStatus(id, { status: st, reason: `Statuswechsel auf ${st}` }, ctx && ctx.currentUser);
       };
     });
-    container.querySelectorAll("[data-pay-dunning]").forEach(btn => {
-      btn.onclick = async () => {
-        const id = btn.getAttribute("data-pay-dunning");
-        const cur = Number(btn.getAttribute("data-pay-cur") || 0);
-        const nextLvl = Math.min(3, cur + 1);
-        await global.FKCloud.updatePaymentTransactionStatus(id, { dunningLevel: nextLvl, reason: `Mahnstufe ${nextLvl} gesetzt` }, ctx && ctx.currentUser);
+    container.querySelectorAll("[data-pay-dunning-modal]").forEach(btn => {
+      btn.onclick = () => {
+        const tx = state.transactions.find(x => x.id === btn.getAttribute("data-pay-dunning-modal"));
+        if (tx) openDunningApprovalModal(tx, ctx);
       };
     });
     container.querySelectorAll("[data-pay-pdf]").forEach(btn => {
@@ -747,11 +1235,70 @@
         if (tx) openInvoicePdfPrint(tx);
       };
     });
+    container.querySelectorAll("[data-contract-pdf]").forEach(btn => {
+      btn.onclick = () => {
+        const uid = btn.getAttribute("data-contract-pdf");
+        const m = customers.find(c => (c.uid || c.docId) === uid);
+        if (m) openContractPdfPrint(m);
+      };
+    });
+    container.querySelectorAll("[data-contract-followup]").forEach(btn => {
+      btn.onclick = async () => {
+        const uid = btn.getAttribute("data-contract-followup");
+        const m = customers.find(c => (c.uid || c.docId) === uid);
+        if (!m || !global.FKCloud || typeof global.FKCloud.saveFollowUp !== "function") return;
+        const fullName = [m.firstName, m.lastName].filter(Boolean).join(" ").trim() || m.view_username || m.username || uid;
+        await global.FKCloud.saveFollowUp({
+          title: `Vertragsfrist pruefen: ${fullName}`,
+          note: `Tarif: ${m.contract || m.membershipTier || "Standard"} · Kuendigungsfrist pruefen.`,
+          dueAt: Date.now() + 7 * 86400000,
+          customerUid: uid,
+          customerName: fullName,
+          status: "open"
+        });
+        btn.textContent = "Wiedervorlage erstellt";
+      };
+    });
+
+    container.querySelector("#fkSbSaveBtn")?.addEventListener("click", async () => {
+      const fb = container.querySelector("#fkSbFeedback");
+      try {
+        await global.FKCloud.saveStudioBankAccount({
+          accountHolder: container.querySelector("#fkSbHolder")?.value.trim(),
+          iban: container.querySelector("#fkSbIban")?.value.trim(),
+          bic: container.querySelector("#fkSbBic")?.value.trim(),
+          bankName: container.querySelector("#fkSbBank")?.value.trim(),
+          creditorId: container.querySelector("#fkSbCreditor")?.value.trim(),
+          purposePrefix: container.querySelector("#fkSbPrefix")?.value.trim()
+        }, ctx && ctx.currentUser);
+        if (fb) fb.textContent = "Studio-Bankkonto geschuetzt gespeichert und protokolliert.";
+      } catch (err) {
+        if (fb) { fb.style.color = "#b91c1c"; fb.textContent = String((err && err.message) || err); }
+      }
+    });
+
+    container.querySelector("#fkCashSaveBtn")?.addEventListener("click", async () => {
+      const amount = Number(container.querySelector("#fkCashAmount")?.value || 0);
+      if (!amount || amount <= 0) return;
+      await global.FKCloud.recordCashEntry({
+        type: container.querySelector("#fkCashType")?.value || "bar",
+        customerName: container.querySelector("#fkCashCust")?.value.trim() || "Laufkunde",
+        studio: container.querySelector("#fkCashStudio")?.value || "",
+        purpose: container.querySelector("#fkCashPurpose")?.value.trim() || "Kassenzahlung",
+        amount
+      }, ctx && ctx.currentUser);
+    });
+    container.querySelectorAll("[data-cash-receipt]").forEach(btn => {
+      btn.onclick = () => {
+        const entry = state.cashEntries.find(x => x.id === btn.getAttribute("data-cash-receipt"));
+        if (entry) openReceiptPdfPrint(entry);
+      };
+    });
 
     container.querySelectorAll("[data-pay-prov]").forEach(btn => {
       btn.onclick = () => {
         state.selectedProviderId = btn.getAttribute("data-pay-prov") || "stripe";
-        renderPaymentsView(container, ctx);
+        renderPaymentsView(container, ctx, "anbieter");
       };
     });
 
@@ -768,10 +1315,10 @@
           webhookUrl: container.querySelector("#fkProvWhUrl").value.trim(),
           accountNote: container.querySelector("#fkProvNote").value.trim(),
           hasSecretConfigured: !!(container.querySelector("#fkProvSec").value.trim() || provCfg.hasSecretConfigured),
-          status: "bereit_einrichtung_pruefen",
+          status: "bereit_live_einrichtung_noetig",
           lastError: ""
         }, ctx && ctx.currentUser);
-        if (fb) fb.textContent = `${selectedProv.label} geschützt gespeichert (Schlüssel maskiert) und im Finanzen-Audit-Log protokolliert.`;
+        if (fb) fb.textContent = `${selectedProv.label} geschuetzt gespeichert (Schluessel maskiert) und im Finanzen-Audit-Log protokolliert.`;
       } catch (err) {
         if (fb) { fb.style.color = "#b91c1c"; fb.textContent = (err && err.message) || String(err); }
       }
@@ -784,8 +1331,8 @@
       const msg = isDatev
         ? "DATEV CSV-Export ist lokal sofort einsatzbereit (kein externes API-Konto erforderlich)."
         : (hasKey
-            ? "Konfiguration vorhanden – Live-API-Prüfung erfordert serverseitigen Webhook/Backend-Endpunkt (Browser führt aus Sicherheitsgründen keine direkten Secret-Key-Calls aus): Status ehrlich 'bereit, Live-Verbindung braucht Einrichtung'."
-            : "Kein API-Schlüssel hinterlegt – Status bleibt ehrlich OFFLINE (Einrichtung erforderlich).");
+            ? "Konfiguration vorhanden – Status ehrlich 'bereit, Live-Verbindung braucht Einrichtung' (Browser fuehrt aus Sicherheitsgruenden keine direkten Secret-Key-Calls aus)."
+            : "Kein API-Schluessel hinterlegt – Status bleibt ehrlich OFFLINE (Einrichtung erforderlich).");
       await global.FKCloud.savePaymentProviderConfig(selectedProv.id, Object.assign({}, provCfg, {
         label: selectedProv.label,
         status: isDatev ? "bereit" : (hasKey ? "bereit_live_einrichtung_noetig" : "nicht_verbunden"),
@@ -794,6 +1341,10 @@
       }), ctx && ctx.currentUser).catch(() => {});
       if (fb) fb.textContent = msg;
     });
+
+    container.querySelector("#fkProvDisconnectBtn")?.addEventListener("click", async () => {
+      await global.FKCloud.disconnectPaymentProvider(selectedProv.id, ctx && ctx.currentUser);
+    });
   }
 
   global.FKPayments = {
@@ -801,6 +1352,7 @@
     startListeners,
     stopListeners,
     renderPaymentsView,
+    getDashboardStats,
     exportDatevCsv,
     exportSepaPain008Xml,
     openInvoicePdfPrint
