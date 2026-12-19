@@ -2792,6 +2792,172 @@ window.handleStudioBannerFileUpload = async function(fileInput) {
     }
 };
 
+function parseStudioAddressParts(fullAddr) {
+    const raw = String(fullAddr || '').trim();
+    if (!raw) return { street: '', houseNo: '', zip: '', city: '' };
+    const parts = raw.split(',').map(p => p.trim()).filter(Boolean);
+    const line1 = parts[0] || '';
+    const line2 = parts.slice(1).join(', ').trim();
+
+    let street = line1;
+    let houseNo = '';
+    const m1 = line1.match(/^(.+?)\s+(\d+[a-zA-Z0-9\-\/]*)$/);
+    if (m1) {
+        street = m1[1].trim();
+        houseNo = m1[2].trim();
+    }
+
+    let zip = '';
+    let city = line2;
+    const m2 = line2.match(/^(\d{5})\s+(.+)$/);
+    if (m2) {
+        zip = m2[1].trim();
+        city = m2[2].trim();
+    }
+    return { street, houseNo, zip, city };
+}
+
+function buildStudioAddressString() {
+    const street = String(document.getElementById('studioStreetInput')?.value || '').trim();
+    const houseNo = String(document.getElementById('studioHouseNoInput')?.value || '').trim();
+    const zip = String(document.getElementById('studioZipInput')?.value || '').trim();
+    const city = String(document.getElementById('studioCityInput')?.value || '').trim();
+    const line1 = [street, houseNo].filter(Boolean).join(' ').trim();
+    const line2 = [zip, city].filter(Boolean).join(' ').trim();
+    return [line1, line2].filter(Boolean).join(', ');
+}
+
+function extractLatLngFromGoogleMapsUrl(url) {
+    const s = String(url || '').trim();
+    if (!s) return null;
+    // Priorität 1: exakter Pin (!3dLAT!4dLNG) aus Google-Maps-Ortslinks
+    const pinMatches = [...s.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g)];
+    if (pinMatches.length > 0) {
+        const last = pinMatches[pinMatches.length - 1];
+        const lat = Number(last[1]);
+        const lng = Number(last[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    }
+    // Priorität 2: Kartenmittelpunkt (@LAT,LNG)
+    const atMatch = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (atMatch) {
+        const lat = Number(atMatch[1]);
+        const lng = Number(atMatch[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    }
+    // Priorität 3: ?q=LAT,LNG oder ll=LAT,LNG
+    const qMatch = s.match(/[?&](?:q|ll)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (qMatch) {
+        const lat = Number(qMatch[1]);
+        const lng = Number(qMatch[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    }
+    return null;
+}
+
+function buildAutoGoogleMapsUrl(name, address) {
+    const query = [name, address].filter(Boolean).join(', ').trim();
+    if (!query) return '';
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+}
+
+window.syncStudioMapsPreview = function(fromMapsInput) {
+    const name = String(document.getElementById('studioNameInput')?.value || '').trim();
+    const address = buildStudioAddressString();
+    const mapsInput = document.getElementById('studioMapsUrlInput');
+    const latInput = document.getElementById('studioLatInput');
+    const lngInput = document.getElementById('studioLngInput');
+    const pinBar = document.getElementById('studioPinStatusBar');
+
+    if (fromMapsInput && mapsInput && mapsInput.value.trim()) {
+        const extracted = extractLatLngFromGoogleMapsUrl(mapsInput.value.trim());
+        if (extracted) {
+            if (latInput) latInput.value = extracted.lat.toFixed(6);
+            if (lngInput) lngInput.value = extracted.lng.toFixed(6);
+        }
+    }
+
+    const effectiveMapsUrl = (mapsInput && mapsInput.value.trim()) || buildAutoGoogleMapsUrl(name, address);
+    const latVal = Number(String(latInput?.value || '').replace(',', '.').trim());
+    const lngVal = Number(String(lngInput?.value || '').replace(',', '.').trim());
+    const hasCoords = Number.isFinite(latVal) && Number.isFinite(lngVal) && (latVal !== 0 || lngVal !== 0);
+
+    if (pinBar) {
+        const coordLabel = hasCoords
+            ? `<strong style="color:#16a34a;">Map-Pin bereit:</strong> ${latVal.toFixed(5)}, ${lngVal.toFixed(5)}`
+            : `<strong>Map-Pin:</strong> wird beim Speichern automatisch aus Adresse / Google-Maps-Link ermittelt`;
+        const linkHtml = effectiveMapsUrl
+            ? ` · <a href="${escapeHomeHtml(effectiveMapsUrl)}" target="_blank" rel="noopener" style="color:#dc2626;font-weight:700;text-decoration:none;">In Google Maps prüfen</a>`
+            : '';
+        pinBar.innerHTML = `${coordLabel}${linkHtml}`;
+    }
+};
+
+window.resolveStudioMapPinFromAddress = async function(silent) {
+    const mapsUrl = String(document.getElementById('studioMapsUrlInput')?.value || '').trim();
+    const latInput = document.getElementById('studioLatInput');
+    const lngInput = document.getElementById('studioLngInput');
+    const pinBar = document.getElementById('studioPinStatusBar');
+
+    const extracted = extractLatLngFromGoogleMapsUrl(mapsUrl);
+    if (extracted) {
+        if (latInput) latInput.value = extracted.lat.toFixed(6);
+        if (lngInput) lngInput.value = extracted.lng.toFixed(6);
+        window.syncStudioMapsPreview(false);
+        return extracted;
+    }
+
+    const street = String(document.getElementById('studioStreetInput')?.value || '').trim();
+    const houseNo = String(document.getElementById('studioHouseNoInput')?.value || '').trim();
+    const zip = String(document.getElementById('studioZipInput')?.value || '').trim();
+    const city = String(document.getElementById('studioCityInput')?.value || '').trim();
+    const fullAddr = buildStudioAddressString();
+    if (!fullAddr) {
+        if (!silent && pinBar) {
+            pinBar.innerHTML = '<strong style="color:#b91c1c;">Bitte zuerst Straße, Hausnummer, PLZ oder Stadt eingeben (oder Google-Maps-Link einfügen).</strong>';
+        }
+        return null;
+    }
+
+    if (!silent && pinBar) {
+        pinBar.innerHTML = 'Ermittle genaue Map-Koordinaten aus der Adresse...';
+    }
+
+    try {
+        const params = new URLSearchParams({ format: 'json', limit: '1', countrycodes: 'de' });
+        if (street || houseNo) params.set('street', [street, houseNo].filter(Boolean).join(' '));
+        if (zip) params.set('postalcode', zip);
+        if (city) params.set('city', city);
+        let resp = await fetch('https://nominatim.openstreetmap.org/search?' + params.toString(), {
+            headers: { 'Accept': 'application/json' }
+        });
+        let data = resp.ok ? await resp.json() : [];
+        if (!Array.isArray(data) || data.length === 0) {
+            const fallbackParams = new URLSearchParams({ format: 'json', limit: '1', q: fullAddr + ', Deutschland' });
+            resp = await fetch('https://nominatim.openstreetmap.org/search?' + fallbackParams.toString(), {
+                headers: { 'Accept': 'application/json' }
+            });
+            data = resp.ok ? await resp.json() : [];
+        }
+        if (Array.isArray(data) && data.length > 0) {
+            const lat = Number(data[0].lat);
+            const lng = Number(data[0].lon);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                if (latInput) latInput.value = lat.toFixed(6);
+                if (lngInput) lngInput.value = lng.toFixed(6);
+                window.syncStudioMapsPreview(false);
+                return { lat, lng };
+            }
+        }
+        if (!silent && pinBar) {
+            pinBar.innerHTML = '<strong style="color:#b45309;">Adresse nicht automatisch aufgelöst — Google-Maps-Link mit Pin oder Koordinaten manuell prüfen.</strong>';
+        }
+    } catch (_) {
+        if (!silent) window.syncStudioMapsPreview(false);
+    }
+    return null;
+};
+
 window.saveStudioFormSubmission = async function(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     if (typeof window.syncStudioHoursBuilderUI === 'function') window.syncStudioHoursBuilderUI();
@@ -2799,15 +2965,17 @@ window.saveStudioFormSubmission = async function(ev) {
     const saveBtn = document.getElementById('studioFormSaveBtn');
     const docIdInput = document.getElementById('studioDocIdInput');
     const name = String(document.getElementById('studioNameInput')?.value || '').trim();
-    const address = String(document.getElementById('studioAddressInput')?.value || '').trim();
+    const address = buildStudioAddressString();
+    const zipVal = String(document.getElementById('studioZipInput')?.value || '').trim();
     const phone = String(document.getElementById('studioPhoneInput')?.value || '').trim();
     const openingHours = String(document.getElementById('studioHoursInput')?.value || '').trim();
-    const occupancy = String(document.getElementById('studioOccupancyInput')?.value || 'gut besucht').trim();
-    const latRaw = String(document.getElementById('studioLatInput')?.value || '').replace(',', '.').trim();
-    const lngRaw = String(document.getElementById('studioLngInput')?.value || '').replace(',', '.').trim();
-    const googleMapsUrl = String(document.getElementById('studioMapsUrlInput')?.value || '').trim();
+    const existingDocId = String(docIdInput?.value || '').trim();
+    const existingStudio = existingDocId ? CLOUD_STUDIOS.find(s => s.docId === existingDocId) : null;
+    const occupancy = existingStudio && existingStudio.occupancy ? String(existingStudio.occupancy) : '';
+    const mapsInputVal = String(document.getElementById('studioMapsUrlInput')?.value || '').trim();
+    const googleMapsUrl = mapsInputVal || buildAutoGoogleMapsUrl(name, address);
     const reviewUrl = String(document.getElementById('studioReviewUrlInput')?.value || '').trim();
-    const bannerImageUrl = String(document.getElementById('studioBannerUrlInput')?.value || '').trim();
+    const bannerImageUrl = existingStudio && existingStudio.bannerImageUrl ? String(existingStudio.bannerImageUrl) : '';
 
     if (!name) {
         if (statusEl) {
@@ -2820,29 +2988,60 @@ window.saveStudioFormSubmission = async function(ev) {
         return;
     }
 
-    const latitude = latRaw ? Number(latRaw) : 0;
-    const longitude = lngRaw ? Number(lngRaw) : 0;
-    if ((latRaw && !Number.isFinite(latitude)) || (lngRaw && !Number.isFinite(longitude))) {
+    if (zipVal && !/^\d{5}$/.test(zipVal)) {
         if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.style.background = '#fef2f2';
             statusEl.style.color = '#991b1b';
             statusEl.style.border = '1px solid #fecaca';
-            statusEl.textContent = 'Bitte gültige Zahlen für Breitengrad und Längengrad eingeben (z. B. 50.6606 und 6.7873).';
+            statusEl.textContent = 'Die PLZ muss genau 5 Ziffern enthalten (wie bei der Mitgliedschaftserstellung).';
         }
         return;
     }
 
     if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Speichert...';
+        saveBtn.textContent = 'Ermittle Standort & speichert...';
     }
     if (statusEl) {
         statusEl.style.display = 'block';
         statusEl.style.background = '#eff6ff';
         statusEl.style.color = '#1e3a8a';
         statusEl.style.border = '1px solid #bfdbfe';
-        statusEl.textContent = 'Speichere Studio in der Cloud (Firestore "studios")...';
+        statusEl.textContent = 'Prüfe Google-Maps-Position und speichere Studio in der Cloud (Firestore "studios")...';
+    }
+
+    // Automatisch Pin-Koordinaten aus Google-Maps-Link oder Adresse ermitteln, falls noch leer
+    let latRaw = String(document.getElementById('studioLatInput')?.value || '').replace(',', '.').trim();
+    let lngRaw = String(document.getElementById('studioLngInput')?.value || '').replace(',', '.').trim();
+    const fromMaps = extractLatLngFromGoogleMapsUrl(mapsInputVal);
+    if (fromMaps && (!latRaw || !lngRaw)) {
+        latRaw = String(fromMaps.lat);
+        lngRaw = String(fromMaps.lng);
+    }
+    if ((!latRaw || !lngRaw) && address) {
+        const resolved = await window.resolveStudioMapPinFromAddress(true);
+        if (resolved) {
+            latRaw = String(resolved.lat);
+            lngRaw = String(resolved.lng);
+        }
+    }
+
+    const latitude = latRaw ? Number(latRaw) : 0;
+    const longitude = lngRaw ? Number(lngRaw) : 0;
+    if ((latRaw && !Number.isFinite(latitude)) || (lngRaw && !Number.isFinite(longitude))) {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = editingStudioDocId ? 'Änderungen speichern' : 'Studio in Cloud speichern';
+        }
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fef2f2';
+            statusEl.style.color = '#991b1b';
+            statusEl.style.border = '1px solid #fecaca';
+            statusEl.textContent = 'Bitte gültige Zahlen für Breitengrad und Längengrad eingeben.';
+        }
+        return;
     }
 
     try {
@@ -2850,7 +3049,7 @@ window.saveStudioFormSubmission = async function(ev) {
             throw new Error('Cloud-Verbindung (FKCloud.saveStudioAdmin) ist nicht bereit.');
         }
         const saved = await window.FKCloud.saveStudioAdmin({
-            docId: String(docIdInput?.value || '').trim() || undefined,
+            docId: existingDocId || undefined,
             name,
             address,
             phone,
@@ -3002,8 +3201,8 @@ function renderStudiosManagement() {
 function renderStudioFormView(editDocId) {
     const existing = editDocId ? CLOUD_STUDIOS.find(s => s.docId === editDocId) : null;
     const isEdit = !!existing;
-    const occupancyVal = existing ? (existing.occupancy || 'gut besucht') : 'gut besucht';
     const hrsState = parseOpeningHoursToState(existing ? existing.openingHours : 'Mo–So: 06:00 – 23:00');
+    const addrParts = parseStudioAddressParts(existing ? existing.address : '');
     studioHoursRules = hrsState.rules.slice();
 
     const dayOpts = (selected) => STUDIO_WEEKDAYS.map(d => `<option value="${d}" ${d === selected ? 'selected' : ''}>${d}</option>`).join('');
@@ -3013,7 +3212,7 @@ function renderStudioFormView(editDocId) {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
                 <div>
                     <h2 style="margin:0 0 4px;font-size:22px;">${isEdit ? 'Studio bearbeiten' : 'Studio hinzufügen'}</h2>
-                    <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — sofort aktiv in Studiomanager, Zugangskontrolle, WebApp, Map und Android-App.</div>
+                    <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — Adresse &amp; Google-Maps-Pin landen automatisch in Studiomanager, WebApp und Android Community-Map.</div>
                 </div>
                 <button type="button" class="toggle-btn" onclick="showView('studios')">Zurück zu Studios</button>
             </div>
@@ -3027,7 +3226,7 @@ function renderStudioFormView(editDocId) {
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
                     <div>
                         <label for="studioNameInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Name *</label>
-                        <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" style="width:100%;">
+                        <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
                     </div>
                     <div>
                         <label for="studioPhoneInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Telefonnummer</label>
@@ -3036,8 +3235,62 @@ function renderStudioFormView(editDocId) {
                 </div>
 
                 <div>
-                    <label for="studioAddressInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Adresse</label>
-                    <input id="studioAddressInput" type="text" placeholder="Straße Hausnummer, PLZ Ort" value="${escapeHomeHtml(existing ? existing.address : '')}" style="width:100%;">
+                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">Adresse (wie bei der Mitgliedschaftserstellung)</label>
+                    <div style="display:grid;gap:10px;">
+                        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                            <div style="flex:3;min-width:210px;">
+                                <label for="studioStreetInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Straße</label>
+                                <input id="studioStreetInput" type="text" placeholder="z. B. Musterstraße" value="${escapeHomeHtml(addrParts.street)}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                            </div>
+                            <div style="flex:1;min-width:110px;">
+                                <label for="studioHouseNoInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Hausnummer</label>
+                                <input id="studioHouseNoInput" type="text" placeholder="z. B. 12a" value="${escapeHomeHtml(addrParts.houseNo)}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                            <div style="flex:1;min-width:120px;">
+                                <label for="studioZipInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">PLZ</label>
+                                <input id="studioZipInput" type="text" maxlength="5" placeholder="z. B. 50667" value="${escapeHomeHtml(addrParts.zip)}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                            </div>
+                            <div style="flex:2;min-width:200px;">
+                                <label for="studioCityInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Stadt</label>
+                                <input id="studioCityInput" type="text" placeholder="z. B. Köln" value="${escapeHomeHtml(addrParts.city)}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Google Maps &amp; Community-Map Pin</label>
+                    <div class="studio-hours-box">
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+                            <div>
+                                <label for="studioMapsUrlInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Google Maps Link (optional — wird sonst automatisch aus der Adresse erzeugt)</label>
+                                <input id="studioMapsUrlInput" type="url" placeholder="https://www.google.com/maps/place/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" oninput="syncStudioMapsPreview(true)" style="width:100%;">
+                            </div>
+                            <div>
+                                <label for="studioReviewUrlInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Google Bewertungs-Link (optional)</label>
+                                <input id="studioReviewUrlInput" type="url" placeholder="https://g.page/..." value="${escapeHomeHtml(existing ? existing.reviewUrl : '')}" style="width:100%;">
+                            </div>
+                        </div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                            <div id="studioPinStatusBar" class="studio-hours-preview" style="flex:1;min-width:220px;"></div>
+                            <button type="button" class="toggle-btn" style="padding:7px 12px;font-size:12px;" onclick="resolveStudioMapPinFromAddress(false)">Map-Pin aus Adresse ermitteln</button>
+                        </div>
+                        <details style="font-size:12px;">
+                            <summary style="cursor:pointer;font-weight:600;color:#64748b;">Koordinaten manuell prüfen / anpassen (optional)</summary>
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px;">
+                                <div>
+                                    <label for="studioLatInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Breitengrad (Latitude)</label>
+                                    <input id="studioLatInput" type="text" placeholder="automatisch" value="${existing && existing.latitude ? escapeHomeHtml(String(existing.latitude)) : ''}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                                </div>
+                                <div>
+                                    <label for="studioLngInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Längengrad (Longitude)</label>
+                                    <input id="studioLngInput" type="text" placeholder="automatisch" value="${existing && existing.longitude ? escapeHomeHtml(String(existing.longitude)) : ''}" oninput="syncStudioMapsPreview(false)" style="width:100%;">
+                                </div>
+                            </div>
+                        </details>
+                    </div>
                 </div>
 
                 <div>
@@ -3071,50 +3324,6 @@ function renderStudioFormView(editDocId) {
                     </div>
                 </div>
 
-                <div>
-                    <label for="studioOccupancyInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Aktuelle Auslastung / Status</label>
-                    <select id="studioOccupancyInput" style="width:100%;max-width:340px;">
-                        <option value="wenig besucht" ${occupancyVal === 'wenig besucht' ? 'selected' : ''}>wenig besucht</option>
-                        <option value="gut besucht" ${occupancyVal === 'gut besucht' ? 'selected' : ''}>gut besucht</option>
-                        <option value="sehr voll" ${occupancyVal === 'sehr voll' ? 'selected' : ''}>sehr voll</option>
-                        <option value="geschlossen" ${occupancyVal === 'geschlossen' ? 'selected' : ''}>geschlossen</option>
-                    </select>
-                </div>
-
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
-                    <div>
-                        <label for="studioLatInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Breitengrad (Latitude, für Map)</label>
-                        <input id="studioLatInput" type="text" placeholder="z. B. 50.9375" value="${existing && existing.latitude ? escapeHomeHtml(String(existing.latitude)) : ''}" style="width:100%;">
-                    </div>
-                    <div>
-                        <label for="studioLngInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Längengrad (Longitude, für Map)</label>
-                        <input id="studioLngInput" type="text" placeholder="z. B. 6.9603" value="${existing && existing.longitude ? escapeHomeHtml(String(existing.longitude)) : ''}" style="width:100%;">
-                    </div>
-                </div>
-
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
-                    <div>
-                        <label for="studioMapsUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Google Maps Link</label>
-                        <input id="studioMapsUrlInput" type="url" placeholder="https://maps.google.com/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" style="width:100%;">
-                    </div>
-                    <div>
-                        <label for="studioReviewUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Bewertungs-Link</label>
-                        <input id="studioReviewUrlInput" type="url" placeholder="https://g.page/..." value="${escapeHomeHtml(existing ? existing.reviewUrl : '')}" style="width:100%;">
-                    </div>
-                </div>
-
-                <div>
-                    <label for="studioBannerUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Foto / Banner-URL</label>
-                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                        <input id="studioBannerUrlInput" type="text" placeholder="https://... oder Bild hochladen" value="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" oninput="const p=document.getElementById('studioBannerPreview');if(p){p.src=this.value.trim();p.style.display=this.value.trim()?'block':'none';}" style="flex:1;min-width:220px;">
-                        <label class="toggle-btn" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;">
-                            Foto hochladen
-                            <input type="file" accept="image/*" style="display:none;" onchange="handleStudioBannerFileUpload(this)">
-                        </label>
-                    </div>
-                    <img id="studioBannerPreview" src="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" alt="Studio Vorschau" style="margin-top:10px;max-height:140px;max-width:100%;border-radius:10px;border:1px solid #e2e8f0;object-fit:cover;display:${existing && existing.bannerImageUrl ? 'block' : 'none'};" onerror="this.style.display='none'">
-                </div>
-
                 <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.25);">
                     <button type="button" class="toggle-btn" onclick="showView('studios')">Abbrechen</button>
                     <button id="studioFormSaveBtn" type="submit" class="toggle-btn active">${isEdit ? 'Änderungen speichern' : 'Studio in Cloud speichern'}</button>
@@ -3124,6 +3333,7 @@ function renderStudioFormView(editDocId) {
     `;
 
     window.syncStudioHoursBuilderUI();
+    window.syncStudioMapsPreview(false);
     const formEl = document.getElementById('studioCreateEditForm');
     if (formEl) {
         formEl.addEventListener('mousedown', (ev) => {
