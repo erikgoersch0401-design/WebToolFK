@@ -22,7 +22,8 @@
     { key: "memberships", label: "Preise & Verträge", collection: "memberships", icon: "", desc: "Tarife, Rabatt-Aktionen, Startpaket, Laufzeit & Leistungen" },
     { key: "studios", label: "Studios & Auslastung", collection: "studios", icon: "", desc: "Standorte, Live-Auslastung, Öffnungszeiten & Kontaktdaten" },
     { key: "plans", label: "Trainingspläne", collection: "training_plans", icon: "", desc: "Offizielle Studio-Trainingspläne mit Übungen & Pausenzeiten" },
-    { key: "bitme", label: "BitMe Editor & Rendersystem", collection: "bitme_templates", icon: "", desc: "Manuelles BitMe-Erstellungssystem, Prompt-Renderer, Vorlagen-Bibliothek & KI-Setup" }
+    { key: "bitme", label: "BitMe Editor & Rendersystem", collection: "bitme_templates", icon: "", desc: "Manuelles BitMe-Erstellungssystem, Prompt-Renderer, Vorlagen-Bibliothek & KI-Setup" },
+    { key: "app_release", label: "App-Update / Release-Metadaten", collection: "admin_config", icon: "", desc: "Android Release-Metadaten (versionCode, Link, Bytes, SHA-256, Notizen) in admin_config/global_dashboard" }
   ];
 
   const FALLBACK_DESIGN_MODELS = [
@@ -3774,6 +3775,345 @@
         if (global.FKCloud && typeof global.FKCloud.subscribeBitMeRenderProvider === "function") {
           global.FKCloud.subscribeBitMeRenderProvider(cfg => { state.bitmeProvider = cfg || {}; });
         }
+        return;
+      }
+
+      // ---- 0b. APP-UPDATE / RELEASE-METADATEN (nur Studio Manager / Admin -> Firestore admin_config/global_dashboard) ----
+      if (cat === "app_release") {
+        const formatBerlinTs = ms => {
+          if (!ms || !Number.isFinite(Number(ms)) || Number(ms) <= 0) return "Noch nicht gespeichert";
+          try {
+            const d = new Date(Number(ms));
+            return d.toLocaleString("de-DE", {
+              timeZone: "Europe/Berlin",
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit"
+            }) + " Uhr (MEZ)";
+          } catch (_) {
+            return new Date(Number(ms)).toISOString();
+          }
+        };
+        const formatBytesReadable = bytes => {
+          const n = Number(bytes) || 0;
+          if (n <= 0) return "0 Bytes";
+          if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2).replace(".", ",") + " MB (" + n.toLocaleString("de-DE") + " Bytes)";
+          return (n / 1024).toFixed(1).replace(".", ",") + " KB (" + n.toLocaleString("de-DE") + " Bytes)";
+        };
+
+        const d = state.dashboard || {};
+        const initUpdatedAt = Number(d.androidReleaseUpdatedAt || d.updatedAt || 0) || 0;
+
+        pane.innerHTML = `
+          <div class="ace-section-head">
+            <div>
+              <h3>App-Update / Release-Metadaten</h3>
+              <p>Nur Studio Manager (Admin). Schreibt gezielt die Android-Updater-Felder inkl. <code>updatedAt</code> in <code>admin_config/global_dashboard</code> (ohne Community- oder Banner-Inhalte zu überschreiben). Member/WebApp haben keinen Schreib- oder Verwaltungszugriff.</p>
+            </div>
+          </div>
+
+          <div class="ace-card" style="padding:16px;margin-bottom:14px;">
+            <div id="aceRelSourceBar" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.06);border:1px solid rgba(15,23,42,0.12);font-size:12.5px;margin-bottom:14px;">
+              <div><strong>Quelle:</strong> <span id="aceRelSourceText">Firestore admin_config/global_dashboard</span></div>
+              <div><strong>Stand (Europe/Berlin):</strong> <span id="aceRelUpdatedText">${esc(formatBerlinTs(initUpdatedAt))}</span></div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+              <button type="button" class="ace-btn ace-btn-ghost" id="btnAceRelReloadCloud">Aus Cloud neu laden</button>
+              <button type="button" class="ace-btn ace-btn-ghost" id="btnAceRelPrefillGithub">Aus GitHub Latest Release vorbefüllen</button>
+            </div>
+
+            <div id="aceRelErrorBox" role="alert" style="display:none;padding:10px 12px;border-radius:8px;background:rgba(220,38,38,0.10);border:1px solid #dc2626;color:#b91c1c;font-size:12.5px;font-weight:600;margin-bottom:12px;"></div>
+            <div id="aceRelWarnBox" style="display:none;padding:10px 12px;border-radius:8px;background:rgba(217,119,6,0.12);border:1px solid #d97706;color:#92400e;font-size:12.5px;font-weight:600;margin-bottom:12px;"></div>
+            <div id="aceRelSuccessBox" style="display:none;padding:10px 12px;border-radius:8px;background:rgba(22,163,74,0.10);border:1px solid #16a34a;color:#15803d;font-size:12.5px;font-weight:600;margin-bottom:12px;"></div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+              <label class="ace-field">
+                <span>versionCode (positive ganze Zahl, Pflicht)</span>
+                <input type="number" id="aceRelVersionCode" min="1" step="1" placeholder="z. B. 4" value="${esc(d.androidLatestVersionCode ? String(d.androidLatestVersionCode) : "")}">
+              </label>
+
+              <label class="ace-field">
+                <span>versionName</span>
+                <input type="text" id="aceRelVersionName" placeholder="z. B. 2.1.4" value="${esc(d.androidLatestVersionName || "")}">
+              </label>
+
+              <label class="ace-field">
+                <span>Release-Tag</span>
+                <input type="text" id="aceRelTag" placeholder="z. B. v2.1-b4" value="${esc(d.androidReleaseTag || "")}">
+              </label>
+
+              <label class="ace-field">
+                <span>Commit-Zahl (echte Commits)</span>
+                <input type="number" id="aceRelCommitCount" min="0" step="1" placeholder="z. B. 2" value="${esc(d.androidUpdateCommitCount !== undefined && d.androidUpdateCommitCount !== null ? String(d.androidUpdateCommitCount) : "0")}">
+              </label>
+            </div>
+
+            <div style="margin-top:12px;">
+              <label class="ace-field">
+                <span>Download-Link (https://..., Pflicht)</span>
+                <input type="url" id="aceRelDownloadUrl" placeholder="https://github.com/erikgoersch0401-design/FitnessKindV6/releases/download/v2.1-b4/FitnessKindV6-release-b4.apk" value="${esc(d.androidApkDownloadUrl || "")}">
+              </label>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px;">
+              <label class="ace-field">
+                <span>Dateigröße (Bytes, Pflicht für Android-Installer)</span>
+                <input type="number" id="aceRelSizeBytes" min="0" step="1" placeholder="z. B. 94746228" value="${esc(d.androidApkSizeBytes ? String(d.androidApkSizeBytes) : "")}">
+                <small id="aceRelSizeHint" style="color:#64748b;font-size:11.5px;margin-top:4px;display:block;">${esc(formatBytesReadable(d.androidApkSizeBytes || 0))}</small>
+              </label>
+
+              <label class="ace-field">
+                <span>SHA-256-Prüfsumme (genau 64 Hex-Zeichen)</span>
+                <input type="text" id="aceRelSha256" maxlength="64" spellcheck="false" style="font-family:monospace;" placeholder="64 Hex-Zeichen (0-9, a-f)" value="${esc(d.androidApkSha256 || "")}">
+                <small id="aceRelShaHint" style="color:#64748b;font-size:11.5px;margin-top:4px;display:block;"></small>
+              </label>
+            </div>
+
+            <div style="margin-top:12px;">
+              <label class="ace-field">
+                <span>Release-Notizen</span>
+                <textarea id="aceRelNotes" rows="4" placeholder="Kurze Übersicht der Änderungen in diesem Android-Release...">${esc(d.androidReleaseNotes || "")}</textarea>
+              </label>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+              <button type="button" class="ace-btn ace-btn-primary" id="btnAceRelSave">Release-Metadaten speichern</button>
+            </div>
+          </div>
+        `;
+
+        const elVc = document.getElementById("aceRelVersionCode");
+        const elVn = document.getElementById("aceRelVersionName");
+        const elTag = document.getElementById("aceRelTag");
+        const elCommits = document.getElementById("aceRelCommitCount");
+        const elUrl = document.getElementById("aceRelDownloadUrl");
+        const elSize = document.getElementById("aceRelSizeBytes");
+        const elSha = document.getElementById("aceRelSha256");
+        const elNotes = document.getElementById("aceRelNotes");
+        const elSizeHint = document.getElementById("aceRelSizeHint");
+        const elShaHint = document.getElementById("aceRelShaHint");
+        const elSource = document.getElementById("aceRelSourceText");
+        const elUpdated = document.getElementById("aceRelUpdatedText");
+        const elErr = document.getElementById("aceRelErrorBox");
+        const elWarn = document.getElementById("aceRelWarnBox");
+        const elOk = document.getElementById("aceRelSuccessBox");
+        const btnReload = document.getElementById("btnAceRelReloadCloud");
+        const btnGithub = document.getElementById("btnAceRelPrefillGithub");
+        const btnSave = document.getElementById("btnAceRelSave");
+
+        const setBox = (el, msg) => {
+          if (!el) return;
+          if (msg) {
+            el.textContent = msg;
+            el.style.display = "block";
+          } else {
+            el.textContent = "";
+            el.style.display = "none";
+          }
+        };
+
+        const validateFields = () => {
+          const errors = [];
+          const warnings = [];
+          const vcRaw = String((elVc && elVc.value) || "").trim();
+          const vcNum = Number(vcRaw);
+          if (!vcRaw || !Number.isInteger(vcNum) || vcNum < 1) {
+            errors.push("versionCode muss eine positive ganze Zahl (>= 1) sein.");
+          }
+
+          const urlRaw = String((elUrl && elUrl.value) || "").trim();
+          if (!/^https:\/\/[^\s]+$/i.test(urlRaw)) {
+            errors.push("Download-Link muss eine gültige https://-Adresse sein.");
+          }
+
+          const commitsRaw = String((elCommits && elCommits.value) || "0").trim();
+          const commitsNum = commitsRaw === "" ? 0 : Number(commitsRaw);
+          if (!Number.isInteger(commitsNum) || commitsNum < 0) {
+            errors.push("Commit-Zahl muss eine ganze Zahl >= 0 sein.");
+          }
+
+          const sizeRaw = String((elSize && elSize.value) || "").trim();
+          const sizeNum = sizeRaw === "" ? 0 : Number(sizeRaw);
+          if (sizeRaw !== "" && (!Number.isInteger(sizeNum) || sizeNum < 0)) {
+            errors.push("Dateigröße (Bytes) muss eine ganze Zahl >= 0 sein.");
+          } else if (sizeNum <= 0) {
+            warnings.push("Dateigröße ist leer oder 0 Bytes: Der Android-Updater lehnt Downloads ohne gültige Byte-Größe aus Sicherheitsgründen ab.");
+          }
+          if (elSizeHint) elSizeHint.textContent = formatBytesReadable(sizeNum);
+
+          const shaRaw = String((elSha && elSha.value) || "").trim().toLowerCase();
+          if (shaRaw === "") {
+            if (elShaHint) {
+              elShaHint.textContent = "Leer (0 / 64 Hex-Zeichen) – Android lehnt Installation ohne SHA-256 ab.";
+              elShaHint.style.color = "#b45309";
+            }
+            warnings.push("SHA-256 ist leer: Der Android-Updater lehnt Downloads ohne 64-stellige SHA-256-Prüfsumme aus Sicherheitsgründen ab.");
+          } else if (/^[0-9a-f]{64}$/.test(shaRaw)) {
+            if (elShaHint) {
+              elShaHint.textContent = "Gültig: 64 / 64 Hex-Zeichen.";
+              elShaHint.style.color = "#15803d";
+            }
+          } else {
+            if (elShaHint) {
+              elShaHint.textContent = `Ungültig: ${shaRaw.length} / 64 Zeichen (nur 0-9 und a-f erlaubt).`;
+              elShaHint.style.color = "#dc2626";
+            }
+            errors.push("SHA-256 muss genau 64 Hex-Zeichen enthalten oder leer bleiben.");
+          }
+
+          setBox(elWarn, warnings.join(" "));
+          return {
+            ok: errors.length === 0,
+            errors,
+            warnings,
+            payload: {
+              androidLatestVersionCode: vcNum,
+              androidLatestVersionName: String((elVn && elVn.value) || "").trim(),
+              androidReleaseTag: String((elTag && elTag.value) || "").trim(),
+              androidUpdateCommitCount: commitsNum,
+              androidApkDownloadUrl: urlRaw,
+              androidApkSizeBytes: sizeNum,
+              androidApkSha256: shaRaw,
+              androidReleaseNotes: String((elNotes && elNotes.value) || "").trim()
+            }
+          };
+        };
+
+        const populateForm = (rec, srcLabel) => {
+          if (!rec) return;
+          if (elVc) elVc.value = rec.androidLatestVersionCode > 0 ? String(rec.androidLatestVersionCode) : "";
+          if (elVn) elVn.value = rec.androidLatestVersionName || "";
+          if (elTag) elTag.value = rec.androidReleaseTag || "";
+          if (elCommits) elCommits.value = String(Math.max(0, Number(rec.androidUpdateCommitCount) || 0));
+          if (elUrl) elUrl.value = rec.androidApkDownloadUrl || "";
+          if (elSize) elSize.value = rec.androidApkSizeBytes > 0 ? String(rec.androidApkSizeBytes) : "";
+          if (elSha) elSha.value = (rec.androidApkSha256 || "").toLowerCase();
+          if (elNotes) elNotes.value = rec.androidReleaseNotes || "";
+          if (elSource && srcLabel) elSource.textContent = srcLabel;
+          if (elUpdated) elUpdated.textContent = formatBerlinTs(rec.updatedAt || rec.androidReleaseUpdatedAt || 0);
+          validateFields();
+        };
+
+        const loadFromCloud = async (silent) => {
+          if (!global.FKCloud || typeof global.FKCloud.getAppReleaseMetadata !== "function") {
+            if (!silent) setBox(elErr, "Cloud-Verbindung ist nicht initialisiert.");
+            return;
+          }
+          try {
+            const fresh = await global.FKCloud.getAppReleaseMetadata();
+            if (fresh) {
+              state.dashboard = Object.assign({}, state.dashboard || {}, fresh);
+              populateForm(fresh, fresh.source || "Firestore admin_config/global_dashboard");
+              if (!silent) {
+                setBox(elErr, "");
+                setBox(elOk, "Release-Metadaten frisch aus Firestore admin_config/global_dashboard geladen.");
+              }
+            }
+          } catch (err) {
+            if (!silent) setBox(elErr, err && err.message ? err.message : String(err));
+          }
+        };
+
+        [elVc, elVn, elTag, elCommits, elUrl, elSize, elSha].forEach(inp => {
+          if (inp) inp.addEventListener("input", () => {
+            setBox(elErr, "");
+            validateFields();
+          });
+        });
+
+        if (btnReload) {
+          btnReload.addEventListener("click", async () => {
+            btnReload.disabled = true;
+            setBox(elOk, "");
+            setBox(elErr, "");
+            await loadFromCloud(false);
+            btnReload.disabled = false;
+          });
+        }
+
+        if (btnGithub) {
+          btnGithub.addEventListener("click", async () => {
+            btnGithub.disabled = true;
+            setBox(elErr, "");
+            setBox(elOk, "");
+            try {
+              const resp = await fetch("https://api.github.com/repos/erikgoersch0401-design/FitnessKindV6/releases/latest", {
+                headers: { Accept: "application/vnd.github+json" }
+              });
+              if (!resp.ok) throw new Error(`GitHub API meldet HTTP ${resp.status}.`);
+              const rel = await resp.json();
+              const assets = Array.isArray(rel.assets) ? rel.assets : [];
+              const apkAsset = assets.find(a => a && /\.apk$/i.test(String(a.name || "")));
+              const metaAsset = assets.find(a => a && String(a.name || "").toLowerCase() === "release-meta.json");
+              let metaJson = null;
+              if (metaAsset && metaAsset.browser_download_url) {
+                try {
+                  const mr = await fetch(metaAsset.browser_download_url);
+                  if (mr.ok) metaJson = await mr.json();
+                } catch (_) {}
+              }
+              const assetSha = apkAsset && typeof apkAsset.digest === "string" && apkAsset.digest.startsWith("sha256:")
+                ? apkAsset.digest.slice(7)
+                : "";
+              const tagName = String((metaJson && metaJson.tagName) || rel.tag_name || "").trim();
+              const vcFromTag = (/-b(\d+)$/.exec(tagName) || [])[1];
+              const prefill = {
+                androidLatestVersionCode: Number((metaJson && metaJson.versionCode) || vcFromTag || 0),
+                androidLatestVersionName: String((metaJson && metaJson.versionName) || rel.name || tagName).trim(),
+                androidReleaseTag: tagName,
+                androidUpdateCommitCount: Number((metaJson && metaJson.commitCount) || 1),
+                androidApkDownloadUrl: String((apkAsset && apkAsset.browser_download_url) || "").trim(),
+                androidApkSizeBytes: Number((metaJson && metaJson.apkSizeBytes) || (apkAsset && apkAsset.size) || 0),
+                androidApkSha256: String((metaJson && metaJson.apkSha256) || assetSha || "").trim().toLowerCase(),
+                androidReleaseNotes: String((metaJson && metaJson.releaseNotes) || (rel.body || "").split("<!-- FK_RELEASE_META")[0] || "").trim(),
+                updatedAt: rel.published_at ? Date.parse(rel.published_at) : Date.now()
+              };
+              populateForm(prefill, "GitHub Latest Release (vorbefüllt – noch nicht in Firestore gespeichert)");
+              setBox(elOk, `Werte aus GitHub-Release ${tagName || "(latest)"} übernommen. Bitte prüfen und auf „Release-Metadaten speichern“ klicken.`);
+            } catch (err) {
+              setBox(elErr, "GitHub-Release konnte nicht geladen werden: " + (err && err.message ? err.message : String(err)));
+            } finally {
+              btnGithub.disabled = false;
+            }
+          });
+        }
+
+        if (btnSave) {
+          btnSave.addEventListener("click", async () => {
+            setBox(elOk, "");
+            const check = validateFields();
+            if (!check.ok) {
+              setBox(elErr, check.errors.join(" "));
+              return;
+            }
+            if (!global.FKCloud || typeof global.FKCloud.saveAppReleaseMetadata !== "function") {
+              setBox(elErr, "Cloud-Sync nicht bereit – bitte zuerst Firebase verbinden.");
+              return;
+            }
+            btnSave.disabled = true;
+            setBox(elErr, "");
+            try {
+              const saved = await global.FKCloud.saveAppReleaseMetadata(check.payload);
+              state.dashboard = Object.assign({}, state.dashboard || {}, saved);
+              saveCache();
+              await loadFromCloud(true);
+              logCloudChange("App-Release", "Metadaten gespeichert", `Build ${saved.androidLatestVersionCode} (${saved.androidLatestVersionName || saved.androidReleaseTag || "Release"})`);
+              const warnSuffix = check.warnings.length ? " Hinweis: Ohne gültige SHA-256/Byte-Größe blockiert Android die Installation." : "";
+              setBox(elOk, `Release-Metadaten (Build ${saved.androidLatestVersionCode}) gespeichert & zurückgelesen · Stand: ${formatBerlinTs(saved.updatedAt)}.${warnSuffix}`);
+              setToast(`Release-Metadaten (Build ${saved.androidLatestVersionCode}) in Firestore gespeichert.`);
+            } catch (err) {
+              setBox(elErr, "Speichern fehlgeschlagen: " + (err && err.message ? err.message : String(err)));
+            } finally {
+              btnSave.disabled = false;
+            }
+          });
+        }
+
+        validateFields();
+        loadFromCloud(true);
         return;
       }
 

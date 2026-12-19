@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **WebTool FK** (**FitnessKind Webseite, WebApp & Studiomanagement**). Dieses Dokument beschreibt die komplette Architektur, alle drei Anwendungen auf gemeinsamer Code-Basis, den Webseite-Baukasten, den zentralen Inhalt-Editor mit KI-Analyse & 1:1 System-Vorschau sowie die Firebase-Cloud-Anbindung zur Android-App **[FitnessKindV6](https://github.com/erikgoersch0401-design/FitnessKindV6)**.
 
-> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 07:56 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: App-Updater 1:1 synchronisiert (Studio Manager & Member WebApp mit echter Prozentanzeige + Phase am Energiebalken, echtem Commit-Zähler mit Quelle & MEZ-Zeitstempel sowie einheitlicher Alignment-Basis für Android Release-APK-Updater).**
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 08:15 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: App-Updater Restpunkte — neuer Bereich „App-Update / Release-Metadaten“ im Studio-Manager-Inhalt-Editor (`android-content-editor.js` + `cloud-sync.js`, nur Admin/WebTool) für `admin_config/global_dashboard` inkl. Validierung (`versionCode`, `https://`, 64-Hex SHA-256 / Warnung), Quelle & `Europe/Berlin`-Zeitstempel sowie GitHub-Release-Vorbefüllung.**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`FitnessKindV6`](https://github.com/erikgoersch0401-design/FitnessKindV6), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -385,6 +385,9 @@ Jeder Banner-Slot kann ein optionales Objekt speichern:
 
 ## Update-Log (immer pflegen)
 
+- [x] **19.12.2026, 08:15 Uhr (MEZ) · Goal erreicht (App-Updater Restpunkte: Release-Metadaten im Studio-Manager Inhalt-Editor):**
+  - Neuer Bereich **„App-Update / Release-Metadaten“** (`cat === "app_release"`) in `app/android-content-editor.js` + `getAppReleaseMetadata()` / `saveAppReleaseMetadata()` in `app/cloud-sync.js` (nur Studio Manager/Admin; Member `webapp.html` bleibt streng Anzeige ohne Verwaltung).
+  - Alle 8 Felder (`versionCode`, `versionName`, `Tag`, `Commit-Zahl`, `Download-Link`, `Dateigröße Bytes`, `SHA-256`, `Release-Notizen`) inkl. `updatedAt` per `{ merge: true }` in `admin_config/global_dashboard` speichern & zurückladen (Community/Banner bleiben unberührt); sichtbare Quelle & `Europe/Berlin`-Zeitstempel; Validierung (`versionCode >= 1`, `https://`, 64-Hex SHA-256 oder leer mit klarer Sicherheitswarnung) + 1-Klick-Vorbefüllung aus GitHub Latest Release. 1:1 synchronisiert nach `WebToolFKWindowsApp` & `WebAppFKWindowsApp`.
 - [x] **19.12.2026, 07:56 Uhr (MEZ) · Goal erreicht (App-Updater 1:1 mit Windows & Android vereinheitlicht):**
   - Studio Manager (`app/index.html`, `app/script.js`) und Member WebApp (`app/webapp.html`) zeigen jetzt direkt über dem `EnergyWave`-Balken die echte Prozentzahl (`0 %–100 %`) + aktuelle Phase sowie beim Commit-Zähler stets Quelle (`GitHub Releases & Compare API`) und exakten `Europe/Berlin`-Zeitstempel (0 UI-Emojis). 1:1 synchronisiert nach `WebToolFKWindowsApp` und `WebAppFKWindowsApp`.
 - [x] **19.12.2026, 03:42 Uhr (MEZ) · Goal erreicht (BitMe neu: manueller Editor, Prompt-Rendersystem, Alt-GLBs raus):**
