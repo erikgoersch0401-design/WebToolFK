@@ -1086,12 +1086,12 @@ function updateRightMenuForPlatform(platform) {
             <div class="right-menu-item" data-target="nutzer-kunden">Kunden (Mitglieder, Interessenten, Gäste)</div>
             <div class="right-menu-item" data-target="nutzer-intern">Intern (Mitarbeiter &amp; Admins)</div>
             <div class="right-menu-item" data-target="nutzer-systemmails">System-Mails</div>
-            <div class="right-menu-item" data-target="nutzer-anruf">Anrufbeantworter</div>
         `;
     } else {
         itemsHtml = `
             <div class="right-menu-item active" data-target="studios">Studios</div>
             <div class="right-menu-item is-sub" data-target="studio-hinzufuegen">Studio hinzufügen</div>
+            <div class="right-menu-item is-sub" data-target="nutzer-anruf">Anrufbeantworter</div>
             <div class="right-menu-item" data-target="zugangskontrolle">Zugangskontrolle &amp; RFID</div>
             <div class="right-menu-item" data-target="checkin-historie">Check-in Live-Historie</div>
             <div class="right-menu-item" data-target="bezahlung">Bezahlung &amp; Finanzen</div>
@@ -2198,8 +2198,8 @@ window.showView = function(target) {
     }
 
     const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
-    const studioTargets = ['studios', 'studio-hinzufuegen', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
-    const nutzerTargets = ['nutzer-uebersicht', 'nutzer-kunden', 'nutzer-intern', 'nutzer-warnungen', 'nutzer-tickets', 'nutzer-wiedervorlagen', 'nutzer-email', 'nutzer-systemmails', 'nutzer-chat', 'nutzer-anruf'];
+    const studioTargets = ['studios', 'studio-hinzufuegen', 'nutzer-anruf', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    const nutzerTargets = ['nutzer-uebersicht', 'nutzer-kunden', 'nutzer-intern', 'nutzer-warnungen', 'nutzer-tickets', 'nutzer-wiedervorlagen', 'nutzer-email', 'nutzer-systemmails', 'nutzer-chat'];
     if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
@@ -2239,6 +2239,18 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderStudioFormView(editingStudioDocId);
+    } else if (target === 'nutzer-anruf') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKUserManagement && typeof window.FKUserManagement.renderTickets === 'function') {
+            window.FKUserManagement.renderTickets(placeholderText, {
+                currentUser,
+                members: ALL_MEMBERS,
+                studios: STUDIOS,
+                contracts: ALL_CONTRACTS,
+                onNavigate: nextTarget => showView(nextTarget)
+            }, 'anruf');
+        }
     } else if (target === 'zugangskontrolle') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
