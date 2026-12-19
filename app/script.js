@@ -43,8 +43,12 @@ const switchAppPopup = document.getElementById('switchAppPopup');
 const closeSwitchAppPopupBtn = document.getElementById('closeSwitchAppPopup');
 const stayLoggedInToggle = document.getElementById('stayLoggedInToggle');
 
-// Studios & Auswahl (wird über Firestore studios live erweitert)
-let STUDIOS = ["Euskirchen", "Bergheim", "Lohmar", "Bendorf", "Koblenz", "Mühlheim-Kärlich", "Groß-Gerau"];
+// Studios & Auswahl (ausschließlich live aus Firestore "studios" — keine vorgegebenen Demo-Studios)
+let STUDIOS = [];
+let CLOUD_STUDIOS = [];
+let studiosSyncMeta = { source: 'Cloud (studios)', syncedAt: null, loading: false, error: '' };
+let editingStudioDocId = null;
+let studioSearchTerm = "";
 let selectedStudios = [];
 let checkInMode = 'aktuell'; // 'aktuell' oder 'historie'
 let memberSearchTerm = "";
@@ -783,15 +787,42 @@ function startCloudSubscriptions() {
 
     // 4. Studios live aus Firestore ("studios") abonnieren
     if (typeof window.FKCloud.subscribeStudios === 'function') {
-        window.FKCloud.subscribeStudios((studioMap) => {
-            const names = Object.keys(studioMap || {}).filter(Boolean);
-            if (names.length > 0) {
-                const merged = Array.from(new Set([...STUDIOS, ...names]));
-                if (merged.length !== STUDIOS.length) {
-                    STUDIOS = merged;
-                    if (typeof initStudios === 'function') initStudios();
-                }
-            }
+        studiosSyncMeta.loading = true;
+        window.FKCloud.subscribeStudios((studioMap, meta) => {
+            const list = Object.values(studioMap || {})
+                .filter(s => s && s.name)
+                .map(s => ({
+                    docId: String(s.docId || s.name),
+                    name: String(s.name),
+                    address: String(s.address || ''),
+                    phone: String(s.phone || ''),
+                    occupancy: String(s.occupancy || 'gut besucht'),
+                    openingHours: String(s.openingHours || ''),
+                    latitude: Number(s.latitude != null ? s.latitude : (s.lat || 0)) || 0,
+                    longitude: Number(s.longitude != null ? s.longitude : (s.lng || 0)) || 0,
+                    reviewUrl: String(s.reviewUrl || ''),
+                    googleMapsUrl: String(s.googleMapsUrl || ''),
+                    bannerImageUrl: String(s.bannerImageUrl || ''),
+                    lastUpdate: Number(s.lastUpdate || 0)
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+            CLOUD_STUDIOS = list;
+            STUDIOS = list.map(s => s.name);
+            studiosSyncMeta = {
+                source: (meta && meta.source) || 'Cloud (studios)',
+                syncedAt: (meta && meta.syncedAt) || Date.now(),
+                loading: false,
+                error: ''
+            };
+            refreshActiveViews();
+        }, (err) => {
+            studiosSyncMeta = {
+                source: 'Cloud (studios)',
+                syncedAt: studiosSyncMeta.syncedAt,
+                loading: false,
+                error: (err && err.message) ? err.message : String(err || 'Studios-Listener fehlgeschlagen')
+            };
+            refreshActiveViews();
         });
     }
 
@@ -855,15 +886,7 @@ function refreshActiveViews() {
     if (activeView === 'daten') renderDataSummary();
     if (activeView === 'vertraege') renderContractManagement();
     if (activeView === 'bankverbindung') renderBankDetails();
-
-    if (activeView === 'studios') {
-        const activeSubTab = document.querySelector('.sub-tab.active')?.getAttribute('data-sub');
-        if (activeSubTab === 'mitglieder') renderMembers(selectedStudios);
-        if (activeSubTab === 'chats') renderServiceChats(selectedStudios);
-        if (activeSubTab === 'kurse') renderKurse(selectedStudios);
-        if (activeSubTab === 'mitarbeiter') renderEmployees(selectedStudios);
-        if (activeSubTab === 'service') renderServiceRequests(selectedStudios);
-    }
+    if (activeView === 'studios') renderStudiosManagement();
 }
 
 loginBtn.addEventListener('click', performLogin);
@@ -1067,7 +1090,8 @@ function updateRightMenuForPlatform(platform) {
         `;
     } else {
         itemsHtml = `
-            <div class="right-menu-item active" data-target="studios">Studios verwalten</div>
+            <div class="right-menu-item active" data-target="studios">Studios</div>
+            <div class="right-menu-item is-sub" data-target="studio-hinzufuegen">Studio hinzufügen</div>
             <div class="right-menu-item" data-target="zugangskontrolle">Zugangskontrolle &amp; RFID</div>
             <div class="right-menu-item" data-target="checkin-historie">Check-in Live-Historie</div>
             <div class="right-menu-item" data-target="bezahlung">Bezahlung &amp; Finanzen</div>
@@ -1094,6 +1118,7 @@ function updateRightMenuForPlatform(platform) {
     rightMenuEl.querySelectorAll('.right-menu-item').forEach(item => {
         item.addEventListener('click', () => {
             const target = item.getAttribute('data-target');
+            if (target === 'studio-hinzufuegen') editingStudioDocId = null;
             showView(target);
         });
     });
@@ -2173,7 +2198,7 @@ window.showView = function(target) {
     }
 
     const appTargets = ['anwendungen-uebersicht', 'anwendungen-webapp', 'anwendungen-ios', 'android-daten', 'android-build', 'android-cloud', 'webseite-daten', 'webseite-vorschau', 'webseite-planer'];
-    const studioTargets = ['studios', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
+    const studioTargets = ['studios', 'studio-hinzufuegen', 'zugangskontrolle', 'checkin-historie', 'bezahlung', 'dashboard', 'daten', 'vertraege', 'bankverbindung'];
     const nutzerTargets = ['nutzer-uebersicht', 'nutzer-kunden', 'nutzer-intern', 'nutzer-warnungen', 'nutzer-tickets', 'nutzer-wiedervorlagen', 'nutzer-email', 'nutzer-systemmails', 'nutzer-chat', 'nutzer-anruf'];
     if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
@@ -2206,9 +2231,14 @@ window.showView = function(target) {
         document.body.classList.remove('has-sub-nav');
         renderIosAppOverview();
     } else if (target === 'studios') {
-        studioSubNav.style.display = 'flex';
-        document.body.classList.add('has-sub-nav');
-        updateStudioView();
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        editingStudioDocId = null;
+        renderStudiosManagement();
+    } else if (target === 'studio-hinzufuegen') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        renderStudioFormView(editingStudioDocId);
     } else if (target === 'zugangskontrolle') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -2459,28 +2489,31 @@ function renderDataSummary() {
             </div>
 
             <div style="margin-top: 40px; text-align: left;">
-                <h3>Studio Auslastung</h3>
+                <h3>Studio-Übersicht <span style="font-size:12px;font-weight:500;color:#64748b;">(Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))})</span></h3>
                 <div class="table-scroll-wrapper">
                     <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Studio</th>
-                                <th>Mitglieder</th>
-                                <th>Check-Ins (Monat)</th>
-                                <th>Status</th>
+                                <th>Mitglieder (Cloud)</th>
+                                <th>Öffnungszeiten</th>
+                                <th>Auslastung</th>
                             </tr>
                         </thead>
                         <tbody>
-                            ${STUDIOS.map(s => {
-                                const count = ALL_MEMBERS.filter(m => m.studio === s).length + Math.floor(Math.random() * 50) + 150;
+                            ${CLOUD_STUDIOS.length > 0 ? CLOUD_STUDIOS.map(s => {
+                                const count = ALL_MEMBERS.filter(m => String(m.studio || m.favStudio || '').toLowerCase() === s.name.toLowerCase()).length;
                                 return `
                                 <tr>
-                                    <td><strong>${s}</strong></td>
+                                    <td><strong>${escapeHomeHtml(s.name)}</strong></td>
                                     <td>${count}</td>
-                                    <td>${count * (Math.floor(Math.random() * 10) + 5)}</td>
-                                    <td><span class="status-badge status-active">Online</span></td>
+                                    <td>${escapeHomeHtml(s.openingHours || '—')}</td>
+                                    <td><span class="status-badge status-active">${escapeHomeHtml(s.occupancy || 'Aktiv')}</span></td>
                                 </tr>`;
-                            }).join('')}
+                            }).join('') : `
+                                <tr>
+                                    <td colspan="4" style="text-align:center;color:#64748b;padding:18px;">Noch keine Studios in der Cloud angelegt.</td>
+                                </tr>`}
                         </tbody>
                     </table>
                 </div>
@@ -2490,38 +2523,426 @@ function renderDataSummary() {
 }
 
 function initStudios() {
-    const container = document.getElementById('studioList');
-    if (!container) return;
-    container.innerHTML = "";
-    STUDIOS.forEach(name => {
-        const div = document.createElement('div');
-        div.className = "studio-item";
-        div.textContent = name;
-        div.onclick = () => toggleStudioSelection(name, div);
-        container.appendChild(div);
-    });
+    // Legacy studioSubNav entfernt — Studios werden direkt in renderStudiosManagement() gerendert.
 }
 
-function toggleStudioSelection(name, element) {
-    if (selectedStudios.includes(name)) {
-        selectedStudios = selectedStudios.filter(s => s !== name);
-        element.classList.remove('selected');
-    } else {
-        selectedStudios.push(name);
-        element.classList.add('selected');
-    }
-    updateStudioView();
+function toggleStudioSelection() {
+    // Legacy studioSubNav entfernt.
 }
 
 function updateStudioView() {
-    const activeSubTab = document.querySelector('.sub-tab.active')?.getAttribute('data-sub') || 'checkins';
+    renderStudiosManagement();
+}
 
-    if (activeSubTab === 'checkins') renderCheckIns(selectedStudios);
-    else if (activeSubTab === 'kurse') renderKurse(selectedStudios);
-    else if (activeSubTab === 'mitarbeiter') renderEmployees(selectedStudios);
-    else if (activeSubTab === 'mitglieder') renderMembers(selectedStudios);
-    else if (activeSubTab === 'service') renderServiceRequests(selectedStudios);
-    else if (activeSubTab === 'chats') renderServiceChats(selectedStudios);
+window.openStudioCreateForm = function() {
+    editingStudioDocId = null;
+    showView('studio-hinzufuegen');
+};
+
+window.openStudioEditForm = function(docId) {
+    editingStudioDocId = String(docId || '').trim() || null;
+    showView('studio-hinzufuegen');
+};
+
+window.searchStudiosList = function(val) {
+    studioSearchTerm = String(val || '');
+    const activeEl = document.activeElement;
+    const selStart = activeEl && activeEl.id === 'studioSearchInput' ? activeEl.selectionStart : null;
+    renderStudiosManagement();
+    if (selStart !== null) {
+        const input = document.getElementById('studioSearchInput');
+        if (input) {
+            input.focus();
+            try { input.setSelectionRange(selStart, selStart); } catch (_) {}
+        }
+    }
+};
+
+window.refreshStudiosFromCloud = async function() {
+    studiosSyncMeta.loading = true;
+    studiosSyncMeta.error = '';
+    renderStudiosManagement();
+    try {
+        if (!window.FKCloud || typeof window.FKCloud.getAllStudiosAdmin !== 'function') {
+            throw new Error('Cloud-Verbindung (FKCloud) ist nicht bereit.');
+        }
+        const list = await window.FKCloud.getAllStudiosAdmin();
+        CLOUD_STUDIOS = Array.isArray(list) ? list : [];
+        STUDIOS = CLOUD_STUDIOS.map(s => s.name);
+        studiosSyncMeta = {
+            source: 'Cloud (studios)',
+            syncedAt: Date.now(),
+            loading: false,
+            error: ''
+        };
+    } catch (err) {
+        studiosSyncMeta = {
+            source: 'Cloud (studios)',
+            syncedAt: studiosSyncMeta.syncedAt,
+            loading: false,
+            error: (err && err.message) ? err.message : String(err || 'Studios konnten nicht geladen werden')
+        };
+    }
+    renderStudiosManagement();
+};
+
+window.deleteStudioEntry = async function(docId, studioName) {
+    const label = studioName || docId;
+    if (!confirm('Studio „' + label + '“ wirklich dauerhaft aus der Cloud entfernen?')) return;
+    try {
+        if (!window.FKCloud || typeof window.FKCloud.deleteStudioAdmin !== 'function') {
+            throw new Error('Cloud-Verbindung (FKCloud) ist nicht bereit.');
+        }
+        await window.FKCloud.deleteStudioAdmin(docId);
+        CLOUD_STUDIOS = CLOUD_STUDIOS.filter(s => s.docId !== docId);
+        STUDIOS = CLOUD_STUDIOS.map(s => s.name);
+        studiosSyncMeta.syncedAt = Date.now();
+        studiosSyncMeta.error = '';
+        renderStudiosManagement();
+    } catch (err) {
+        studiosSyncMeta.error = 'Löschen fehlgeschlagen: ' + ((err && err.message) ? err.message : String(err));
+        renderStudiosManagement();
+    }
+};
+
+window.handleStudioBannerFileUpload = async function(fileInput) {
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const statusEl = document.getElementById('studioFormStatus');
+    const urlInput = document.getElementById('studioBannerUrlInput');
+    const previewImg = document.getElementById('studioBannerPreview');
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.background = '#eff6ff';
+        statusEl.style.color = '#1e3a8a';
+        statusEl.style.border = '1px solid #bfdbfe';
+        statusEl.textContent = 'Lade Studio-Foto in die Cloud hoch...';
+    }
+    try {
+        if (!window.FKCloud || typeof window.FKCloud.uploadBannerMedia !== 'function') {
+            throw new Error('Cloud-Upload (uploadBannerMedia) ist nicht verfügbar.');
+        }
+        const res = await window.FKCloud.uploadBannerMedia(file, 'studios');
+        const uploadedUrl = (res && (res.url || res.previewUrl)) ? String(res.url || res.previewUrl) : '';
+        if (!uploadedUrl) throw new Error('Keine Bild-URL vom Upload erhalten.');
+        if (urlInput) urlInput.value = uploadedUrl;
+        if (previewImg) {
+            previewImg.src = uploadedUrl;
+            previewImg.style.display = 'block';
+        }
+        if (statusEl) {
+            statusEl.style.background = '#f0fdf4';
+            statusEl.style.color = '#166534';
+            statusEl.style.border = '1px solid #bbf7d0';
+            statusEl.textContent = 'Studio-Foto hochgeladen. Jetzt auf „Studio speichern“ klicken.';
+        }
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.background = '#fef2f2';
+            statusEl.style.color = '#991b1b';
+            statusEl.style.border = '1px solid #fecaca';
+            statusEl.textContent = 'Foto-Upload fehlgeschlagen: ' + ((err && err.message) ? err.message : String(err));
+        }
+    }
+};
+
+window.saveStudioFormSubmission = async function(ev) {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const statusEl = document.getElementById('studioFormStatus');
+    const saveBtn = document.getElementById('studioFormSaveBtn');
+    const docIdInput = document.getElementById('studioDocIdInput');
+    const name = String(document.getElementById('studioNameInput')?.value || '').trim();
+    const address = String(document.getElementById('studioAddressInput')?.value || '').trim();
+    const phone = String(document.getElementById('studioPhoneInput')?.value || '').trim();
+    const openingHours = String(document.getElementById('studioHoursInput')?.value || '').trim();
+    const occupancy = String(document.getElementById('studioOccupancyInput')?.value || 'gut besucht').trim();
+    const latRaw = String(document.getElementById('studioLatInput')?.value || '').replace(',', '.').trim();
+    const lngRaw = String(document.getElementById('studioLngInput')?.value || '').replace(',', '.').trim();
+    const googleMapsUrl = String(document.getElementById('studioMapsUrlInput')?.value || '').trim();
+    const reviewUrl = String(document.getElementById('studioReviewUrlInput')?.value || '').trim();
+    const bannerImageUrl = String(document.getElementById('studioBannerUrlInput')?.value || '').trim();
+
+    if (!name) {
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fef2f2';
+            statusEl.style.color = '#991b1b';
+            statusEl.style.border = '1px solid #fecaca';
+            statusEl.textContent = 'Bitte einen Studio-Namen angeben.';
+        }
+        return;
+    }
+
+    const latitude = latRaw ? Number(latRaw) : 0;
+    const longitude = lngRaw ? Number(lngRaw) : 0;
+    if ((latRaw && !Number.isFinite(latitude)) || (lngRaw && !Number.isFinite(longitude))) {
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fef2f2';
+            statusEl.style.color = '#991b1b';
+            statusEl.style.border = '1px solid #fecaca';
+            statusEl.textContent = 'Bitte gültige Zahlen für Breitengrad und Längengrad eingeben (z. B. 50.6606 und 6.7873).';
+        }
+        return;
+    }
+
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Speichert...';
+    }
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.background = '#eff6ff';
+        statusEl.style.color = '#1e3a8a';
+        statusEl.style.border = '1px solid #bfdbfe';
+        statusEl.textContent = 'Speichere Studio in der Cloud (Firestore "studios")...';
+    }
+
+    try {
+        if (!window.FKCloud || typeof window.FKCloud.saveStudioAdmin !== 'function') {
+            throw new Error('Cloud-Verbindung (FKCloud.saveStudioAdmin) ist nicht bereit.');
+        }
+        const saved = await window.FKCloud.saveStudioAdmin({
+            docId: String(docIdInput?.value || '').trim() || undefined,
+            name,
+            address,
+            phone,
+            openingHours: openingHours || 'Mo–So: 06:00 – 23:00',
+            occupancy,
+            latitude,
+            longitude,
+            googleMapsUrl,
+            reviewUrl,
+            bannerImageUrl
+        });
+        const idx = CLOUD_STUDIOS.findIndex(s => s.docId === saved.docId);
+        if (idx >= 0) CLOUD_STUDIOS[idx] = saved;
+        else CLOUD_STUDIOS.push(saved);
+        CLOUD_STUDIOS.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        STUDIOS = CLOUD_STUDIOS.map(s => s.name);
+        studiosSyncMeta.syncedAt = Date.now();
+        studiosSyncMeta.error = '';
+        editingStudioDocId = null;
+        showView('studios');
+    } catch (err) {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = editingStudioDocId ? 'Änderungen speichern' : 'Studio in Cloud speichern';
+        }
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fef2f2';
+            statusEl.style.color = '#991b1b';
+            statusEl.style.border = '1px solid #fecaca';
+            statusEl.textContent = 'Speichern fehlgeschlagen: ' + ((err && err.message) ? err.message : String(err));
+        }
+    }
+};
+
+function renderStudiosManagement() {
+    const q = studioSearchTerm.trim().toLowerCase();
+    const filtered = CLOUD_STUDIOS.filter(s => {
+        if (!q) return true;
+        return (
+            String(s.name || '').toLowerCase().includes(q) ||
+            String(s.address || '').toLowerCase().includes(q) ||
+            String(s.phone || '').toLowerCase().includes(q)
+        );
+    });
+
+    const errBanner = studiosSyncMeta.error ? `
+        <div role="alert" style="margin-bottom:14px;padding:10px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;font-weight:600;">
+            Cloud-Listener-Fehler (studios): ${escapeHomeHtml(studiosSyncMeta.error)}
+        </div>
+    ` : '';
+
+    const rowsHtml = filtered.length > 0 ? filtered.map(s => {
+        const coordsText = (s.latitude || s.longitude)
+            ? `${Number(s.latitude).toFixed(4)}, ${Number(s.longitude).toFixed(4)}`
+            : 'Nicht hinterlegt';
+        const thumbHtml = s.bannerImageUrl
+            ? `<img src="${escapeHomeHtml(s.bannerImageUrl)}" alt="${escapeHomeHtml(s.name)}" style="width:44px;height:32px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;flex-shrink:0;" onerror="this.style.display='none'">`
+            : `<div style="width:44px;height:32px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#64748b;flex-shrink:0;">FK</div>`;
+        const linksHtml = [
+            s.googleMapsUrl ? `<a href="${escapeHomeHtml(s.googleMapsUrl)}" target="_blank" rel="noopener" style="color:#b91c1c;font-weight:600;text-decoration:none;font-size:12px;">Maps</a>` : '',
+            s.reviewUrl ? `<a href="${escapeHomeHtml(s.reviewUrl)}" target="_blank" rel="noopener" style="color:#1e40af;font-weight:600;text-decoration:none;font-size:12px;">Bewertung</a>` : ''
+        ].filter(Boolean).join(' · ') || '<span style="color:#94a3b8;font-size:12px;">—</span>';
+        const safeDoc = escapeHomeHtml(s.docId).replace(/'/g, '&#39;');
+        const safeName = escapeHomeHtml(s.name).replace(/'/g, '&#39;');
+        return `
+            <tr>
+                <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${thumbHtml}
+                        <div>
+                            <div style="font-weight:700;color:#0f172a;">${escapeHomeHtml(s.name)}</div>
+                            <div style="font-size:11px;color:#64748b;">ID: ${escapeHomeHtml(s.docId)}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <div style="color:#1e293b;">${escapeHomeHtml(s.address || 'Keine Adresse')}</div>
+                    <div style="font-size:12px;color:#64748b;">${escapeHomeHtml(s.phone || 'Keine Telefonnummer')}</div>
+                </td>
+                <td>${escapeHomeHtml(s.openingHours || '—')}</td>
+                <td><span class="status-badge status-active">${escapeHomeHtml(s.occupancy || 'Aktiv')}</span></td>
+                <td>
+                    <div style="font-size:12px;color:#475569;">${escapeHomeHtml(coordsText)}</div>
+                    <div>${linksHtml}</div>
+                </td>
+                <td style="white-space:nowrap;">
+                    <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;margin-right:6px;" onclick="openStudioEditForm('${safeDoc}')">Bearbeiten</button>
+                    <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;" onclick="deleteStudioEntry('${safeDoc}', '${safeName}')">Löschen</button>
+                </td>
+            </tr>
+        `;
+    }).join('') : `
+        <tr>
+            <td colspan="6" style="text-align:center;padding:34px 16px;color:#64748b;">
+                ${CLOUD_STUDIOS.length === 0
+                    ? `<div style="font-weight:700;color:#0f172a;margin-bottom:6px;">Noch keine Studios angelegt</div>
+                       <div style="font-size:13px;margin-bottom:14px;">Die vorgegebenen Beispiel-Studios wurden entfernt. Lege jetzt über „Studio hinzufügen“ deinen ersten Standort direkt in der Cloud an.</div>
+                       <button type="button" class="toggle-btn active" onclick="openStudioCreateForm()">+ Erstes Studio hinzufügen</button>`
+                    : `<div>Keine Studios für „${escapeHomeHtml(studioSearchTerm)}“ gefunden.</div>`}
+            </td>
+        </tr>
+    `;
+
+    placeholderText.innerHTML = `
+        <div class="studios-management-view" style="text-align:left;max-width:1180px;margin:0 auto;padding:6px 4px 24px;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
+                <div>
+                    <h2 style="margin:0 0 4px;font-size:22px;color:#0f172a;">Studios</h2>
+                    <div style="font-size:12px;color:#64748b;">
+                        <strong>${CLOUD_STUDIOS.length}</strong> ${CLOUD_STUDIOS.length === 1 ? 'Studio' : 'Studios'} (Gefiltert: ${filtered.length}) · Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))}${studiosSyncMeta.loading ? ' · Lädt...' : ''}
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="toggle-btn" onclick="refreshStudiosFromCloud()">Aktualisieren</button>
+                    <button type="button" class="toggle-btn active" onclick="openStudioCreateForm()">+ Studio hinzufügen</button>
+                </div>
+            </div>
+
+            ${errBanner}
+
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+                <input id="studioSearchInput" type="text" placeholder="Studios suchen (Name, Adresse, Telefon)..." value="${escapeHomeHtml(studioSearchTerm)}" oninput="searchStudiosList(this.value)" style="flex:1;min-width:240px;max-width:440px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;color:#0f172a;">
+            </div>
+
+            <div class="table-scroll-wrapper" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;">
+                <table class="data-table" style="width:100%;margin:0;">
+                    <thead>
+                        <tr>
+                            <th>Studio</th>
+                            <th>Adresse &amp; Kontakt</th>
+                            <th>Öffnungszeiten</th>
+                            <th>Auslastung</th>
+                            <th>Standort &amp; Links</th>
+                            <th>Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function renderStudioFormView(editDocId) {
+    const existing = editDocId ? CLOUD_STUDIOS.find(s => s.docId === editDocId) : null;
+    const isEdit = !!existing;
+    const occupancyVal = existing ? (existing.occupancy || 'gut besucht') : 'gut besucht';
+
+    placeholderText.innerHTML = `
+        <div class="studio-form-view" style="text-align:left;max-width:860px;margin:0 auto;padding:6px 4px 28px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+                <div>
+                    <h2 style="margin:0 0 4px;font-size:22px;color:#0f172a;">${isEdit ? 'Studio bearbeiten' : 'Studio hinzufügen'}</h2>
+                    <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — sofort aktiv in Studiomanager, Zugangskontrolle, WebApp, Map und Android-App.</div>
+                </div>
+                <button type="button" class="toggle-btn" onclick="showView('studios')">Zurück zu Studios</button>
+            </div>
+
+            <div id="studioFormStatus" role="alert" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;"></div>
+
+            <form id="studioCreateEditForm" onsubmit="saveStudioFormSubmission(event)" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;display:grid;gap:14px;">
+                <input type="hidden" id="studioDocIdInput" value="${escapeHomeHtml(existing ? existing.docId : '')}">
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                    <div>
+                        <label for="studioNameInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Name *</label>
+                        <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div>
+                        <label for="studioPhoneInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Telefonnummer</label>
+                        <input id="studioPhoneInput" type="text" placeholder="z. B. +49 221 123456" value="${escapeHomeHtml(existing ? existing.phone : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="studioAddressInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Adresse</label>
+                    <input id="studioAddressInput" type="text" placeholder="Straße Hausnummer, PLZ Ort" value="${escapeHomeHtml(existing ? existing.address : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                    <div>
+                        <label for="studioHoursInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Öffnungszeiten</label>
+                        <input id="studioHoursInput" type="text" placeholder="Mo–So: 06:00 – 23:00" value="${escapeHomeHtml(existing ? (existing.openingHours || 'Mo–So: 06:00 – 23:00') : 'Mo–So: 06:00 – 23:00')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div>
+                        <label for="studioOccupancyInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Aktuelle Auslastung / Status</label>
+                        <select id="studioOccupancyInput" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;">
+                            <option value="wenig besucht" ${occupancyVal === 'wenig besucht' ? 'selected' : ''}>wenig besucht</option>
+                            <option value="gut besucht" ${occupancyVal === 'gut besucht' ? 'selected' : ''}>gut besucht</option>
+                            <option value="sehr voll" ${occupancyVal === 'sehr voll' ? 'selected' : ''}>sehr voll</option>
+                            <option value="geschlossen" ${occupancyVal === 'geschlossen' ? 'selected' : ''}>geschlossen</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                    <div>
+                        <label for="studioLatInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Breitengrad (Latitude, für Map)</label>
+                        <input id="studioLatInput" type="text" placeholder="z. B. 50.9375" value="${existing && existing.latitude ? escapeHomeHtml(String(existing.latitude)) : ''}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div>
+                        <label for="studioLngInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Längengrad (Longitude, für Map)</label>
+                        <input id="studioLngInput" type="text" placeholder="z. B. 6.9603" value="${existing && existing.longitude ? escapeHomeHtml(String(existing.longitude)) : ''}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+                    <div>
+                        <label for="studioMapsUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Google Maps Link</label>
+                        <input id="studioMapsUrlInput" type="url" placeholder="https://maps.google.com/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div>
+                        <label for="studioReviewUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Bewertungs-Link</label>
+                        <input id="studioReviewUrlInput" type="url" placeholder="https://g.page/..." value="${escapeHomeHtml(existing ? existing.reviewUrl : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="studioBannerUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Foto / Banner-URL</label>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <input id="studioBannerUrlInput" type="text" placeholder="https://... oder Bild hochladen" value="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" oninput="const p=document.getElementById('studioBannerPreview');if(p){p.src=this.value.trim();p.style.display=this.value.trim()?'block':'none';}" style="flex:1;min-width:220px;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <label class="toggle-btn" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;">
+                            Foto hochladen
+                            <input type="file" accept="image/*" style="display:none;" onchange="handleStudioBannerFileUpload(this)">
+                        </label>
+                    </div>
+                    <img id="studioBannerPreview" src="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" alt="Studio Vorschau" style="margin-top:10px;max-height:140px;max-width:100%;border-radius:10px;border:1px solid #e2e8f0;object-fit:cover;display:${existing && existing.bannerImageUrl ? 'block' : 'none'};" onerror="this.style.display='none'">
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;border-top:1px solid #f1f5f9;">
+                    <button type="button" class="toggle-btn" onclick="showView('studios')">Abbrechen</button>
+                    <button id="studioFormSaveBtn" type="submit" class="toggle-btn active">${isEdit ? 'Änderungen speichern' : 'Studio in Cloud speichern'}</button>
+                </div>
+            </form>
+        </div>
+    `;
 }
 
 function renderCheckIns(studios) {
