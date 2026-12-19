@@ -12175,3 +12175,168 @@ body > .um-mail-modal-scrim {
     border-color: #343444;
     color: #f3f4f6;
 }
+
+/* ================= STUDIOS & STUDIO HINZUFUEGEN FORMULAR ================= */
+.studios-management-view,
+.studio-form-view {
+    position: relative;
+    z-index: 15;
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.studio-form-card {
+    position: relative;
+    z-index: 16;
+    pointer-events: auto;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+    display: grid;
+    gap: 14px;
+    color: #0f172a;
+}
+.studio-form-card input[type="text"],
+.studio-form-card input[type="url"],
+.studio-form-card input[type="time"],
+.studio-form-card select,
+.studio-form-card textarea,
+.studios-management-view input[type="text"] {
+    position: relative;
+    z-index: 18;
+    pointer-events: auto !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    cursor: text;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13px;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.studio-form-card select,
+.studio-form-card input[type="time"] {
+    cursor: pointer;
+}
+.studio-form-card input:focus,
+.studio-form-card select:focus,
+.studios-management-view input[type="text"]:focus {
+    border-color: #dc2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+.studio-form-card input:disabled,
+.studio-form-card select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    background: #f1f5f9;
+}
+.studio-hours-box {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px;
+    background: #f8fafc;
+    display: grid;
+    gap: 10px;
+}
+.studio-hours-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.studio-hours-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    z-index: 18;
+    pointer-events: auto;
+}
+.studio-hours-check input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: #dc2626;
+    cursor: pointer;
+    pointer-events: auto;
+    margin: 0;
+}
+.studio-hours-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.studio-hours-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+    color: #0f172a;
+}
+.studio-hours-chip button {
+    border: none;
+    background: transparent;
+    color: #dc2626;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 14px;
+    line-height: 1;
+}
+.studio-hours-preview {
+    font-size: 12.5px;
+    color: #334155;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+.dark-mode .studio-form-card {
+    background: #1b1b24;
+    border-color: #343444;
+    color: #f3f4f6;
+}
+.dark-mode .studio-form-card label {
+    color: #e2e8f0 !important;
+}
+.dark-mode .studio-form-card input[type="text"],
+.dark-mode .studio-form-card input[type="url"],
+.dark-mode .studio-form-card input[type="time"],
+.dark-mode .studio-form-card select,
+.dark-mode .studios-management-view input[type="text"] {
+    background: #14141c;
+    color: #f3f4f6;
+    border-color: #3f3f52;
+}
+.dark-mode .studio-form-card input:disabled,
+.dark-mode .studio-form-card select:disabled {
+    background: #23232f;
+}
+.dark-mode .studio-hours-box {
+    background: #15151e;
+    border-color: #343444;
+}
+.dark-mode .studio-hours-check {
+    color: #f1f5f9;
+}
+.dark-mode .studio-hours-chip,
+.dark-mode .studio-hours-preview {
+    background: #1e1e2a;
+    border-color: #3f3f52;
+    color: #e2e8f0;
+}
+

@@ -2586,9 +2586,155 @@ window.refreshStudiosFromCloud = async function() {
     renderStudiosManagement();
 };
 
-window.deleteStudioEntry = async function(docId, studioName) {
-    const label = studioName || docId;
-    if (!confirm('Studio „' + label + '“ wirklich dauerhaft aus der Cloud entfernen?')) return;
+let pendingDeleteStudioDocId = null;
+let studioHoursRules = [];
+
+const STUDIO_WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+function parseOpeningHoursToState(rawText) {
+    const text = String(rawText || '').trim();
+    if (/24\s*\/\s*7|rund um die uhr/i.test(text)) {
+        return { is247: true, allWeek: true, dayFrom: 'Mo', dayTo: 'So', timeFrom: '06:00', timeTo: '23:00', rules: [] };
+    }
+    const parts = text ? text.split(/\s*\|\s*|\s*;\s*/).map(p => p.trim()).filter(Boolean) : [];
+    const parsedRules = [];
+    const re = /^(Mo|Di|Mi|Do|Fr|Sa|So)(?:\s*[–\-]\s*(Mo|Di|Mi|Do|Fr|Sa|So))?\s*:\s*(\d{2}:\d{2})\s*[–\-]\s*(\d{2}:\d{2})$/i;
+    for (const part of parts) {
+        const m = part.match(re);
+        if (m) {
+            const normDay = d => STUDIO_WEEKDAYS.find(w => w.toLowerCase() === String(d || '').toLowerCase()) || 'Mo';
+            const dFrom = normDay(m[1]);
+            const dTo = m[2] ? normDay(m[2]) : dFrom;
+            parsedRules.push({ dayFrom: dFrom, dayTo: dTo, timeFrom: m[3], timeTo: m[4] });
+        }
+    }
+    if (parsedRules.length === 1) {
+        const r = parsedRules[0];
+        return {
+            is247: false,
+            allWeek: r.dayFrom === 'Mo' && r.dayTo === 'So',
+            dayFrom: r.dayFrom,
+            dayTo: r.dayTo,
+            timeFrom: r.timeFrom,
+            timeTo: r.timeTo,
+            rules: []
+        };
+    }
+    if (parsedRules.length > 1) {
+        return {
+            is247: false,
+            allWeek: false,
+            dayFrom: 'Mo',
+            dayTo: 'Fr',
+            timeFrom: '06:00',
+            timeTo: '23:00',
+            rules: parsedRules
+        };
+    }
+    return { is247: false, allWeek: true, dayFrom: 'Mo', dayTo: 'So', timeFrom: '06:00', timeTo: '23:00', rules: [] };
+}
+
+function formatStudioHoursRule(r) {
+    const dayLabel = r.dayFrom === r.dayTo ? r.dayFrom : `${r.dayFrom}–${r.dayTo}`;
+    return `${dayLabel}: ${r.timeFrom || '06:00'} – ${r.timeTo || '23:00'}`;
+}
+
+window.syncStudioHoursBuilderUI = function() {
+    const cb247 = document.getElementById('studio247Check');
+    const cbWeek = document.getElementById('studioAllWeekCheck');
+    const selFrom = document.getElementById('studioDayFrom');
+    const selTo = document.getElementById('studioDayTo');
+    const inpTFrom = document.getElementById('studioTimeFrom');
+    const inpTTo = document.getElementById('studioTimeTo');
+    const addBtn = document.getElementById('studioAddHoursRuleBtn');
+    const hiddenInput = document.getElementById('studioHoursInput');
+    const previewEl = document.getElementById('studioHoursPreview');
+    const chipsEl = document.getElementById('studioHoursChips');
+
+    const is247 = !!(cb247 && cb247.checked);
+    const allWeek = !!(cbWeek && cbWeek.checked);
+
+    if (allWeek && selFrom && selTo) {
+        selFrom.value = 'Mo';
+        selTo.value = 'So';
+    }
+
+    if (cbWeek) cbWeek.disabled = is247;
+    if (selFrom) selFrom.disabled = is247 || allWeek;
+    if (selTo) selTo.disabled = is247 || allWeek;
+    if (inpTFrom) inpTFrom.disabled = is247;
+    if (inpTTo) inpTTo.disabled = is247;
+    if (addBtn) addBtn.disabled = is247;
+
+    let finalStr = '';
+    if (is247) {
+        finalStr = '24/7 (Rund um die Uhr)';
+    } else if (studioHoursRules.length > 0) {
+        finalStr = studioHoursRules.map(formatStudioHoursRule).join(' | ');
+    } else {
+        const curRule = {
+            dayFrom: allWeek ? 'Mo' : (selFrom ? selFrom.value : 'Mo'),
+            dayTo: allWeek ? 'So' : (selTo ? selTo.value : 'So'),
+            timeFrom: (inpTFrom && inpTFrom.value) || '06:00',
+            timeTo: (inpTTo && inpTTo.value) || '23:00'
+        };
+        finalStr = formatStudioHoursRule(curRule);
+    }
+
+    if (hiddenInput) hiddenInput.value = finalStr;
+    if (previewEl) {
+        previewEl.innerHTML = `<strong>Gespeicherte Öffnungszeiten:</strong> ${escapeHomeHtml(finalStr)}`;
+    }
+    if (chipsEl) {
+        if (is247 || studioHoursRules.length === 0) {
+            chipsEl.innerHTML = '';
+        } else {
+            chipsEl.innerHTML = studioHoursRules.map((r, idx) => `
+                <span class="studio-hours-chip">
+                    ${escapeHomeHtml(formatStudioHoursRule(r))}
+                    <button type="button" title="Entfernen" onclick="removeStudioHoursRule(${idx})">×</button>
+                </span>
+            `).join('');
+        }
+    }
+};
+
+window.addStudioHoursRule = function() {
+    const cb247 = document.getElementById('studio247Check');
+    if (cb247 && cb247.checked) return;
+    const cbWeek = document.getElementById('studioAllWeekCheck');
+    const selFrom = document.getElementById('studioDayFrom');
+    const selTo = document.getElementById('studioDayTo');
+    const inpTFrom = document.getElementById('studioTimeFrom');
+    const inpTTo = document.getElementById('studioTimeTo');
+    const allWeek = !!(cbWeek && cbWeek.checked);
+    studioHoursRules.push({
+        dayFrom: allWeek ? 'Mo' : (selFrom ? selFrom.value : 'Mo'),
+        dayTo: allWeek ? 'So' : (selTo ? selTo.value : 'So'),
+        timeFrom: (inpTFrom && inpTFrom.value) || '06:00',
+        timeTo: (inpTTo && inpTTo.value) || '23:00'
+    });
+    if (cbWeek) cbWeek.checked = false;
+    window.syncStudioHoursBuilderUI();
+};
+
+window.removeStudioHoursRule = function(idx) {
+    studioHoursRules = studioHoursRules.filter((_, i) => i !== idx);
+    window.syncStudioHoursBuilderUI();
+};
+
+window.requestDeleteStudioEntry = function(docId) {
+    pendingDeleteStudioDocId = String(docId || '');
+    renderStudiosManagement();
+};
+
+window.cancelDeleteStudioEntry = function() {
+    pendingDeleteStudioDocId = null;
+    renderStudiosManagement();
+};
+
+window.deleteStudioEntry = async function(docId) {
+    pendingDeleteStudioDocId = null;
     try {
         if (!window.FKCloud || typeof window.FKCloud.deleteStudioAdmin !== 'function') {
             throw new Error('Cloud-Verbindung (FKCloud) ist nicht bereit.');
@@ -2634,7 +2780,7 @@ window.handleStudioBannerFileUpload = async function(fileInput) {
             statusEl.style.background = '#f0fdf4';
             statusEl.style.color = '#166534';
             statusEl.style.border = '1px solid #bbf7d0';
-            statusEl.textContent = 'Studio-Foto hochgeladen. Jetzt auf „Studio speichern“ klicken.';
+            statusEl.textContent = 'Studio-Foto hochgeladen. Jetzt auf „Studio in Cloud speichern“ klicken.';
         }
     } catch (err) {
         if (statusEl) {
@@ -2648,6 +2794,7 @@ window.handleStudioBannerFileUpload = async function(fileInput) {
 
 window.saveStudioFormSubmission = async function(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (typeof window.syncStudioHoursBuilderUI === 'function') window.syncStudioHoursBuilderUI();
     const statusEl = document.getElementById('studioFormStatus');
     const saveBtn = document.getElementById('studioFormSaveBtn');
     const docIdInput = document.getElementById('studioDocIdInput');
@@ -2768,20 +2915,25 @@ function renderStudiosManagement() {
             s.reviewUrl ? `<a href="${escapeHomeHtml(s.reviewUrl)}" target="_blank" rel="noopener" style="color:#1e40af;font-weight:600;text-decoration:none;font-size:12px;">Bewertung</a>` : ''
         ].filter(Boolean).join(' · ') || '<span style="color:#94a3b8;font-size:12px;">—</span>';
         const safeDoc = escapeHomeHtml(s.docId).replace(/'/g, '&#39;');
-        const safeName = escapeHomeHtml(s.name).replace(/'/g, '&#39;');
+        const isConfirming = pendingDeleteStudioDocId === s.docId;
+        const actionHtml = isConfirming
+            ? `<button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;margin-right:6px;background:#dc2626;color:#fff;border:1px solid #dc2626;" onclick="deleteStudioEntry('${safeDoc}')">Wirklich löschen</button>
+               <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;" onclick="cancelDeleteStudioEntry()">Abbrechen</button>`
+            : `<button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;margin-right:6px;" onclick="openStudioEditForm('${safeDoc}')">Bearbeiten</button>
+               <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;" onclick="requestDeleteStudioEntry('${safeDoc}')">Löschen</button>`;
         return `
             <tr>
                 <td>
                     <div style="display:flex;align-items:center;gap:10px;">
                         ${thumbHtml}
                         <div>
-                            <div style="font-weight:700;color:#0f172a;">${escapeHomeHtml(s.name)}</div>
+                            <div style="font-weight:700;color:inherit;">${escapeHomeHtml(s.name)}</div>
                             <div style="font-size:11px;color:#64748b;">ID: ${escapeHomeHtml(s.docId)}</div>
                         </div>
                     </div>
                 </td>
                 <td>
-                    <div style="color:#1e293b;">${escapeHomeHtml(s.address || 'Keine Adresse')}</div>
+                    <div>${escapeHomeHtml(s.address || 'Keine Adresse')}</div>
                     <div style="font-size:12px;color:#64748b;">${escapeHomeHtml(s.phone || 'Keine Telefonnummer')}</div>
                 </td>
                 <td>${escapeHomeHtml(s.openingHours || '—')}</td>
@@ -2790,17 +2942,14 @@ function renderStudiosManagement() {
                     <div style="font-size:12px;color:#475569;">${escapeHomeHtml(coordsText)}</div>
                     <div>${linksHtml}</div>
                 </td>
-                <td style="white-space:nowrap;">
-                    <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;margin-right:6px;" onclick="openStudioEditForm('${safeDoc}')">Bearbeiten</button>
-                    <button type="button" class="toggle-btn" style="padding:6px 10px;font-size:12px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;" onclick="deleteStudioEntry('${safeDoc}', '${safeName}')">Löschen</button>
-                </td>
+                <td style="white-space:nowrap;">${actionHtml}</td>
             </tr>
         `;
     }).join('') : `
         <tr>
             <td colspan="6" style="text-align:center;padding:34px 16px;color:#64748b;">
                 ${CLOUD_STUDIOS.length === 0
-                    ? `<div style="font-weight:700;color:#0f172a;margin-bottom:6px;">Noch keine Studios angelegt</div>
+                    ? `<div style="font-weight:700;margin-bottom:6px;">Noch keine Studios angelegt</div>
                        <div style="font-size:13px;margin-bottom:14px;">Die vorgegebenen Beispiel-Studios wurden entfernt. Lege jetzt über „Studio hinzufügen“ deinen ersten Standort direkt in der Cloud an.</div>
                        <button type="button" class="toggle-btn active" onclick="openStudioCreateForm()">+ Erstes Studio hinzufügen</button>`
                     : `<div>Keine Studios für „${escapeHomeHtml(studioSearchTerm)}“ gefunden.</div>`}
@@ -2812,7 +2961,7 @@ function renderStudiosManagement() {
         <div class="studios-management-view" style="text-align:left;max-width:1180px;margin:0 auto;padding:6px 4px 24px;">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
                 <div>
-                    <h2 style="margin:0 0 4px;font-size:22px;color:#0f172a;">Studios</h2>
+                    <h2 style="margin:0 0 4px;font-size:22px;">Studios</h2>
                     <div style="font-size:12px;color:#64748b;">
                         <strong>${CLOUD_STUDIOS.length}</strong> ${CLOUD_STUDIOS.length === 1 ? 'Studio' : 'Studios'} (Gefiltert: ${filtered.length}) · Quelle: ${escapeHomeHtml(studiosSyncMeta.source)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(studiosSyncMeta.syncedAt))}${studiosSyncMeta.loading ? ' · Lädt...' : ''}
                     </div>
@@ -2826,10 +2975,10 @@ function renderStudiosManagement() {
             ${errBanner}
 
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
-                <input id="studioSearchInput" type="text" placeholder="Studios suchen (Name, Adresse, Telefon)..." value="${escapeHomeHtml(studioSearchTerm)}" oninput="searchStudiosList(this.value)" style="flex:1;min-width:240px;max-width:440px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;color:#0f172a;">
+                <input id="studioSearchInput" type="text" placeholder="Studios suchen (Name, Adresse, Telefon)..." value="${escapeHomeHtml(studioSearchTerm)}" oninput="searchStudiosList(this.value)" style="flex:1;min-width:240px;max-width:440px;">
             </div>
 
-            <div class="table-scroll-wrapper" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;">
+            <div class="table-scroll-wrapper" style="border:1px solid #e2e8f0;border-radius:12px;overflow:auto;">
                 <table class="data-table" style="width:100%;margin:0;">
                     <thead>
                         <tr>
@@ -2854,12 +3003,16 @@ function renderStudioFormView(editDocId) {
     const existing = editDocId ? CLOUD_STUDIOS.find(s => s.docId === editDocId) : null;
     const isEdit = !!existing;
     const occupancyVal = existing ? (existing.occupancy || 'gut besucht') : 'gut besucht';
+    const hrsState = parseOpeningHoursToState(existing ? existing.openingHours : 'Mo–So: 06:00 – 23:00');
+    studioHoursRules = hrsState.rules.slice();
+
+    const dayOpts = (selected) => STUDIO_WEEKDAYS.map(d => `<option value="${d}" ${d === selected ? 'selected' : ''}>${d}</option>`).join('');
 
     placeholderText.innerHTML = `
         <div class="studio-form-view" style="text-align:left;max-width:860px;margin:0 auto;padding:6px 4px 28px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
                 <div>
-                    <h2 style="margin:0 0 4px;font-size:22px;color:#0f172a;">${isEdit ? 'Studio bearbeiten' : 'Studio hinzufügen'}</h2>
+                    <h2 style="margin:0 0 4px;font-size:22px;">${isEdit ? 'Studio bearbeiten' : 'Studio hinzufügen'}</h2>
                     <div style="font-size:12px;color:#64748b;">Speichert direkt in Firestore („studios“) — sofort aktiv in Studiomanager, Zugangskontrolle, WebApp, Map und Android-App.</div>
                 </div>
                 <button type="button" class="toggle-btn" onclick="showView('studios')">Zurück zu Studios</button>
@@ -2867,67 +3020,93 @@ function renderStudioFormView(editDocId) {
 
             <div id="studioFormStatus" role="alert" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;"></div>
 
-            <form id="studioCreateEditForm" onsubmit="saveStudioFormSubmission(event)" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;display:grid;gap:14px;">
+            <form id="studioCreateEditForm" class="studio-form-card" onsubmit="saveStudioFormSubmission(event)">
                 <input type="hidden" id="studioDocIdInput" value="${escapeHomeHtml(existing ? existing.docId : '')}">
+                <input type="hidden" id="studioHoursInput" value="${escapeHomeHtml(existing ? (existing.openingHours || 'Mo–So: 06:00 – 23:00') : 'Mo–So: 06:00 – 23:00')}">
 
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
                     <div>
                         <label for="studioNameInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Name *</label>
-                        <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioNameInput" type="text" required placeholder="z. B. FitnessKind Köln-Süd" value="${escapeHomeHtml(existing ? existing.name : '')}" style="width:100%;">
                     </div>
                     <div>
                         <label for="studioPhoneInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Telefonnummer</label>
-                        <input id="studioPhoneInput" type="text" placeholder="z. B. +49 221 123456" value="${escapeHomeHtml(existing ? existing.phone : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioPhoneInput" type="text" placeholder="z. B. +49 221 123456" value="${escapeHomeHtml(existing ? existing.phone : '')}" style="width:100%;">
                     </div>
                 </div>
 
                 <div>
                     <label for="studioAddressInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Adresse</label>
-                    <input id="studioAddressInput" type="text" placeholder="Straße Hausnummer, PLZ Ort" value="${escapeHomeHtml(existing ? existing.address : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                    <input id="studioAddressInput" type="text" placeholder="Straße Hausnummer, PLZ Ort" value="${escapeHomeHtml(existing ? existing.address : '')}" style="width:100%;">
                 </div>
 
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
-                    <div>
-                        <label for="studioHoursInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Öffnungszeiten</label>
-                        <input id="studioHoursInput" type="text" placeholder="Mo–So: 06:00 – 23:00" value="${escapeHomeHtml(existing ? (existing.openingHours || 'Mo–So: 06:00 – 23:00') : 'Mo–So: 06:00 – 23:00')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Öffnungszeiten</label>
+                    <div class="studio-hours-box">
+                        <div class="studio-hours-row">
+                            <span style="font-size:12.5px;font-weight:600;">Von</span>
+                            <select id="studioDayFrom" onchange="syncStudioHoursBuilderUI()" style="min-width:74px;">${dayOpts(hrsState.dayFrom)}</select>
+                            <span style="font-size:12.5px;font-weight:600;">bis</span>
+                            <select id="studioDayTo" onchange="syncStudioHoursBuilderUI()" style="min-width:74px;">${dayOpts(hrsState.dayTo)}</select>
+                            <label class="studio-hours-check" style="margin-left:6px;">
+                                <input type="checkbox" id="studioAllWeekCheck" ${hrsState.allWeek ? 'checked' : ''} onchange="syncStudioHoursBuilderUI()">
+                                <span>Gesamte Woche (Mo–So)</span>
+                            </label>
+                        </div>
+                        <div class="studio-hours-row">
+                            <span style="font-size:12.5px;font-weight:600;">Uhrzeit:</span>
+                            <input type="time" id="studioTimeFrom" value="${escapeHomeHtml(hrsState.timeFrom)}" onchange="syncStudioHoursBuilderUI()" oninput="syncStudioHoursBuilderUI()">
+                            <span style="font-size:12.5px;font-weight:600;">bis</span>
+                            <input type="time" id="studioTimeTo" value="${escapeHomeHtml(hrsState.timeTo)}" onchange="syncStudioHoursBuilderUI()" oninput="syncStudioHoursBuilderUI()">
+                            <button type="button" id="studioAddHoursRuleBtn" class="toggle-btn" style="padding:7px 11px;font-size:12px;" onclick="addStudioHoursRule()">+ Zeitregel hinzufügen</button>
+                        </div>
+                        <div id="studioHoursChips" class="studio-hours-chip-list"></div>
+                        <div style="border-top:1px solid rgba(148,163,184,0.3);padding-top:9px;">
+                            <label class="studio-hours-check">
+                                <input type="checkbox" id="studio247Check" ${hrsState.is247 ? 'checked' : ''} onchange="syncStudioHoursBuilderUI()">
+                                <span>24/7 Besuch möglich (Rund um die Uhr geöffnet)</span>
+                            </label>
+                        </div>
+                        <div id="studioHoursPreview" class="studio-hours-preview"></div>
                     </div>
-                    <div>
-                        <label for="studioOccupancyInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Aktuelle Auslastung / Status</label>
-                        <select id="studioOccupancyInput" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff;">
-                            <option value="wenig besucht" ${occupancyVal === 'wenig besucht' ? 'selected' : ''}>wenig besucht</option>
-                            <option value="gut besucht" ${occupancyVal === 'gut besucht' ? 'selected' : ''}>gut besucht</option>
-                            <option value="sehr voll" ${occupancyVal === 'sehr voll' ? 'selected' : ''}>sehr voll</option>
-                            <option value="geschlossen" ${occupancyVal === 'geschlossen' ? 'selected' : ''}>geschlossen</option>
-                        </select>
-                    </div>
+                </div>
+
+                <div>
+                    <label for="studioOccupancyInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Aktuelle Auslastung / Status</label>
+                    <select id="studioOccupancyInput" style="width:100%;max-width:340px;">
+                        <option value="wenig besucht" ${occupancyVal === 'wenig besucht' ? 'selected' : ''}>wenig besucht</option>
+                        <option value="gut besucht" ${occupancyVal === 'gut besucht' ? 'selected' : ''}>gut besucht</option>
+                        <option value="sehr voll" ${occupancyVal === 'sehr voll' ? 'selected' : ''}>sehr voll</option>
+                        <option value="geschlossen" ${occupancyVal === 'geschlossen' ? 'selected' : ''}>geschlossen</option>
+                    </select>
                 </div>
 
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
                     <div>
                         <label for="studioLatInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Breitengrad (Latitude, für Map)</label>
-                        <input id="studioLatInput" type="text" placeholder="z. B. 50.9375" value="${existing && existing.latitude ? escapeHomeHtml(String(existing.latitude)) : ''}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioLatInput" type="text" placeholder="z. B. 50.9375" value="${existing && existing.latitude ? escapeHomeHtml(String(existing.latitude)) : ''}" style="width:100%;">
                     </div>
                     <div>
                         <label for="studioLngInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Längengrad (Longitude, für Map)</label>
-                        <input id="studioLngInput" type="text" placeholder="z. B. 6.9603" value="${existing && existing.longitude ? escapeHomeHtml(String(existing.longitude)) : ''}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioLngInput" type="text" placeholder="z. B. 6.9603" value="${existing && existing.longitude ? escapeHomeHtml(String(existing.longitude)) : ''}" style="width:100%;">
                     </div>
                 </div>
 
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
                     <div>
                         <label for="studioMapsUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Google Maps Link</label>
-                        <input id="studioMapsUrlInput" type="url" placeholder="https://maps.google.com/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioMapsUrlInput" type="url" placeholder="https://maps.google.com/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" style="width:100%;">
                     </div>
                     <div>
                         <label for="studioReviewUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Bewertungs-Link</label>
-                        <input id="studioReviewUrlInput" type="url" placeholder="https://g.page/..." value="${escapeHomeHtml(existing ? existing.reviewUrl : '')}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioReviewUrlInput" type="url" placeholder="https://g.page/..." value="${escapeHomeHtml(existing ? existing.reviewUrl : '')}" style="width:100%;">
                     </div>
                 </div>
 
                 <div>
                     <label for="studioBannerUrlInput" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Studio-Foto / Banner-URL</label>
                     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                        <input id="studioBannerUrlInput" type="text" placeholder="https://... oder Bild hochladen" value="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" oninput="const p=document.getElementById('studioBannerPreview');if(p){p.src=this.value.trim();p.style.display=this.value.trim()?'block':'none';}" style="flex:1;min-width:220px;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+                        <input id="studioBannerUrlInput" type="text" placeholder="https://... oder Bild hochladen" value="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" oninput="const p=document.getElementById('studioBannerPreview');if(p){p.src=this.value.trim();p.style.display=this.value.trim()?'block':'none';}" style="flex:1;min-width:220px;">
                         <label class="toggle-btn" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;">
                             Foto hochladen
                             <input type="file" accept="image/*" style="display:none;" onchange="handleStudioBannerFileUpload(this)">
@@ -2936,13 +3115,30 @@ function renderStudioFormView(editDocId) {
                     <img id="studioBannerPreview" src="${escapeHomeHtml(existing ? existing.bannerImageUrl : '')}" alt="Studio Vorschau" style="margin-top:10px;max-height:140px;max-width:100%;border-radius:10px;border:1px solid #e2e8f0;object-fit:cover;display:${existing && existing.bannerImageUrl ? 'block' : 'none'};" onerror="this.style.display='none'">
                 </div>
 
-                <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;border-top:1px solid #f1f5f9;">
+                <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.25);">
                     <button type="button" class="toggle-btn" onclick="showView('studios')">Abbrechen</button>
                     <button id="studioFormSaveBtn" type="submit" class="toggle-btn active">${isEdit ? 'Änderungen speichern' : 'Studio in Cloud speichern'}</button>
                 </div>
             </form>
         </div>
     `;
+
+    window.syncStudioHoursBuilderUI();
+    const formEl = document.getElementById('studioCreateEditForm');
+    if (formEl) {
+        formEl.addEventListener('mousedown', (ev) => {
+            const t = ev.target;
+            if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && !t.disabled && t.type !== 'checkbox' && t.type !== 'file') {
+                setTimeout(() => { try { t.focus(); } catch (_) {} }, 0);
+            }
+        });
+    }
+    setTimeout(() => {
+        const firstInput = document.getElementById('studioNameInput');
+        if (firstInput && typeof firstInput.focus === 'function') {
+            try { firstInput.focus(); } catch (_) {}
+        }
+    }, 40);
 }
 
 function renderCheckIns(studios) {
