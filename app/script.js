@@ -2873,6 +2873,20 @@ function buildAutoGoogleMapsUrl(name, address) {
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
 }
 
+window.openStudioGoogleMapsHelper = function() {
+    const mapsInput = String(document.getElementById('studioMapsUrlInput')?.value || '').trim();
+    const name = String(document.getElementById('studioNameInput')?.value || '').trim();
+    const address = buildStudioAddressString();
+    let targetUrl = 'https://www.google.com/maps';
+    if (/^https?:\/\//i.test(mapsInput)) {
+        targetUrl = mapsInput;
+    } else {
+        const autoUrl = buildAutoGoogleMapsUrl(name, address);
+        if (autoUrl) targetUrl = autoUrl;
+    }
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+};
+
 window.syncStudioMapsPreview = function(fromMapsInput) {
     const name = String(document.getElementById('studioNameInput')?.value || '').trim();
     const address = buildStudioAddressString();
@@ -3218,6 +3232,7 @@ function renderStudioFormView(editDocId) {
     studioHoursRules = hrsState.rules.slice();
 
     const dayOpts = (selected) => STUDIO_WEEKDAYS.map(d => `<option value="${d}" ${d === selected ? 'selected' : ''}>${d}</option>`).join('');
+    const externalLinkSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 
     placeholderText.innerHTML = `
         <div class="studio-form-view" style="text-align:left;max-width:860px;margin:0 auto;padding:6px 4px 28px;">
@@ -3247,7 +3262,13 @@ function renderStudioFormView(editDocId) {
                 </div>
 
                 <div>
-                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">Adresse (wie bei der Mitgliedschaftserstellung)</label>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+                        <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin:0;">Adresse (wie bei der Mitgliedschaftserstellung)</label>
+                        <button type="button" id="studioAddressOpenMapsBtn" class="toggle-btn" onclick="openStudioGoogleMapsHelper()" title="Google Maps öffnen, Adresse suchen und Link kopieren" aria-label="Google Maps öffnen" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;font-size:12px;">
+                            <span>Google Maps öffnen</span>
+                            ${externalLinkSvg}
+                        </button>
+                    </div>
                     <div style="display:grid;gap:10px;">
                         <div style="display:flex;gap:12px;flex-wrap:wrap;">
                             <div style="flex:3;min-width:210px;">
@@ -3277,8 +3298,13 @@ function renderStudioFormView(editDocId) {
                     <div class="studio-hours-box">
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
                             <div>
-                                <label for="studioMapsUrlInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Google Maps Link (optional — wird sonst automatisch aus der Adresse erzeugt)</label>
-                                <input id="studioMapsUrlInput" type="url" placeholder="https://www.google.com/maps/place/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" oninput="syncStudioMapsPreview(true)" style="width:100%;">
+                                <label for="studioMapsUrlInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Google Maps Link (optional — Icon öffnet Google Maps direkt)</label>
+                                <div style="display:flex;align-items:stretch;gap:6px;">
+                                    <input id="studioMapsUrlInput" type="url" placeholder="https://www.google.com/maps/place/..." value="${escapeHomeHtml(existing ? existing.googleMapsUrl : '')}" oninput="syncStudioMapsPreview(true)" onkeydown="if(event.key==='Enter'){event.preventDefault();syncStudioMapsPreview(true);resolveStudioMapPinFromAddress(false);}" style="flex:1;min-width:0;">
+                                    <button type="button" id="studioOpenMapsBtn" class="toggle-btn" onclick="openStudioGoogleMapsHelper()" title="Google Maps öffnen (Adresse eingeben, Enter drücken &amp; Link kopieren)" aria-label="Google Maps im Browser öffnen" style="display:inline-flex;align-items:center;justify-content:center;width:38px;min-width:38px;padding:0;flex-shrink:0;">
+                                        ${externalLinkSvg}
+                                    </button>
+                                </div>
                             </div>
                             <div>
                                 <label for="studioReviewUrlInput" style="display:block;font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:4px;">Google Bewertungs-Link (optional)</label>
