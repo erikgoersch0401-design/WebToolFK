@@ -6110,6 +6110,8 @@ function renderWebToolEnergyWave() {
 function applyWebToolUpdateProgress(p) {
     const wrap = document.getElementById('wtUpdaterProgressWrap');
     const barEl = document.getElementById('wtUpdaterProgressBar');
+    const phaseEl = document.getElementById('wtUpdaterProgressPhase');
+    const pctEl = document.getElementById('wtUpdaterProgressPercent');
     if (!wrap) return;
     if (!p) {
         if (wtEnergyAnim.rafId) {
@@ -6120,16 +6122,40 @@ function applyWebToolUpdateProgress(p) {
         wtEnergyAnim.targetPct = 0;
         wtEnergyAnim.displayPct = 0;
         if (barEl) barEl.style.width = '0%';
+        if (pctEl) pctEl.textContent = '0 %';
+        wrap.setAttribute('aria-valuenow', '0');
         wrap.style.display = 'none';
         return;
     }
     const target = Math.max(0, Math.min(100, Math.round(Number(p.percent) || 0)));
     wrap.style.display = 'block';
+    wrap.setAttribute('aria-valuenow', String(target));
+    if (pctEl) pctEl.textContent = `${target} %`;
+    if (phaseEl) {
+        phaseEl.textContent = p.label
+            ? String(p.label)
+            : (p.error ? 'Fehler beim Update' : (p.done || target >= 100 ? 'Update bereit' : 'Update wird verarbeitet…'));
+    }
     wtEnergyAnim.targetPct = target;
     wtEnergyAnim.active = Boolean(p.active && target < 100);
     if (p.done) wtEnergyAnim.displayPct = 100;
     if (!wtEnergyAnim.rafId) {
         wtEnergyAnim.rafId = requestAnimationFrame(renderWebToolEnergyWave);
+    }
+}
+
+function formatWtBerlinNow() {
+    try {
+        return new Date().toLocaleString('de-DE', {
+            timeZone: 'Europe/Berlin',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        }) + ' Uhr (MEZ)';
+    } catch (_) {
+        return new Date().toISOString();
     }
 }
 
@@ -6169,7 +6195,9 @@ function applyWebToolUpdateBadge(res) {
     }
     if (statusEl && res.remoteVersion) {
         const remSha = res.remoteShortSha ? ` (${res.remoteShortSha})` : '';
-        statusEl.textContent = `${count === 1 ? '1 neues Update' : `${count} neue Updates`} verfügbar: v${res.remoteVersion}${remSha}`;
+        const src = res.source || 'GitHub Compare API';
+        const ts = res.checkedAtBerlin || formatWtBerlinNow();
+        statusEl.textContent = `${count === 1 ? '1 neuer Commit' : `${count} neue Commits`} verfügbar: v${res.remoteVersion}${remSha} · Quelle: ${src} · Stand: ${ts}`;
     }
 }
 
@@ -6205,7 +6233,7 @@ if (btnCheckAppUpdates) {
         const msgEl = document.getElementById('wtUpdaterMsg');
         if (msgEl) msgEl.textContent = '';
         if (!window.FKDesktop || typeof window.FKDesktop.checkForUpdates !== 'function') {
-            if (statusEl) statusEl.textContent = 'Im Browser wird stets die aktuelle geladene Version angezeigt. Lade die Seite bei Bedarf neu.';
+            if (statusEl) statusEl.textContent = `Im Browser ist stets die aktuell geladene Version aktiv · Stand: ${formatWtBerlinNow()}`;
             if (btnInstallAppUpdate) {
                 btnInstallAppUpdate.textContent = 'Seite neu laden';
                 btnInstallAppUpdate.style.display = '';
@@ -6226,15 +6254,17 @@ if (btnCheckAppUpdates) {
             const remVer = res.remoteVersion || curVer;
             const remSha = res.remoteShortSha ? ` (${res.remoteShortSha})` : '';
             const msgLine = res.remoteMessage ? ` · ${res.remoteMessage}` : '';
+            const src = res.source || 'GitHub Compare API';
+            const ts = res.checkedAtBerlin || formatWtBerlinNow();
             if (res.hasUpdate) {
                 const count = Math.max(1, Number(res.updateCount) || 1);
-                if (statusEl) statusEl.textContent = `${count === 1 ? '1 neues Update' : `${count} neue Updates`} verfügbar: v${remVer}${remSha}${msgLine}`;
+                if (statusEl) statusEl.textContent = `${count === 1 ? '1 neuer Commit' : `${count} neue Commits`} verfügbar: v${remVer}${remSha}${msgLine} · Quelle: ${src} · Stand: ${ts}`;
                 if (btnInstallAppUpdate) {
                     btnInstallAppUpdate.textContent = res.canAutoUpdate ? 'Update jetzt installieren' : 'Auf GitHub öffnen';
                     btnInstallAppUpdate.style.display = '';
                 }
             } else {
-                if (statusEl) statusEl.textContent = `Du nutzt bereits den aktuellsten Stand (v${curVer}${remSha}${msgLine}).`;
+                if (statusEl) statusEl.textContent = `Du nutzt bereits den aktuellsten Stand (v${curVer}${remSha}${msgLine}) · Quelle: ${src} · Stand: ${ts}`;
                 if (btnInstallAppUpdate) {
                     btnInstallAppUpdate.style.display = res.canAutoUpdate ? '' : 'none';
                     btnInstallAppUpdate.textContent = 'Setup / Sync erneut ausführen';

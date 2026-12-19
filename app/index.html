@@ -351,6 +351,10 @@
             <div class="sys-status-box" id="wtUpdaterVersionInfo">Version wird ermittelt…</div>
             <div class="sys-update-detail" id="wtUpdaterStatusText">Klicke auf „Nach Updates suchen“, um den aktuellen GitHub-Stand zu prüfen.</div>
             <div class="sys-prog-wrap" id="wtUpdaterProgressWrap" style="display:none;" aria-live="polite" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px;">
+                    <span id="wtUpdaterProgressPhase" style="color:#9ca3af;">Update wird geladen…</span>
+                    <strong id="wtUpdaterProgressPercent" style="color:#e50914;">0 %</strong>
+                </div>
                 <div class="sys-prog-track fk-energy-track">
                     <div class="sys-prog-bar fk-energy-fill" id="wtUpdaterProgressBar" style="width:0%;"></div>
                     <canvas class="fk-energy-wave" id="wtUpdaterWaveCanvas" width="380" height="26" aria-hidden="true"></canvas>
