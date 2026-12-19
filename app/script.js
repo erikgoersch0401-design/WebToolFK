@@ -3676,6 +3676,7 @@ function renderStudiosManagement() {
                     </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="toggle-btn" onclick="openStudioManagerMap()">Studios- &amp; Heatmap-Karte</button>
                     <button type="button" class="toggle-btn" onclick="refreshStudiosFromCloud()">Aktualisieren</button>
                     <button type="button" class="toggle-btn active" onclick="openStudioCreateForm()">+ Studio hinzufügen</button>
                 </div>
@@ -3707,6 +3708,53 @@ function renderStudiosManagement() {
         </div>
     `;
 }
+
+window.openStudioManagerMap = function openStudioManagerMap() {
+    placeholderText.innerHTML = `
+        <div class="studios-map-manager-wrap" style="text-align:left;max-width:1180px;margin:0 auto;padding:6px 4px 18px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+                <div>
+                    <h2 style="margin:0 0 2px;font-size:20px;">Studios- &amp; Heatmap-Karte (Studio Manager)</h2>
+                    <div style="font-size:12px;color:#64748b;">Gleiche Map-Logik wie Member-App — zeigt Studios, Live-Wetter, 3D-Globus und anonymisierte Heatmap (ab 3 Personen). Keine privaten Kundenstandorte.</div>
+                </div>
+                <button type="button" class="toggle-btn" onclick="renderStudiosManagement()">Zurück zur Studio-Liste</button>
+            </div>
+            <div id="wtUnifiedMapHost" style="width:100%;height:560px;border-radius:14px;overflow:hidden;border:1px solid #1f2937;background:#070a12;"></div>
+        </div>
+    `;
+    const host = document.getElementById('wtUnifiedMapHost');
+    if (host && window.FKUnifiedMap && typeof window.FKUnifiedMap.init === 'function') {
+        window.FKUnifiedMap.init({
+            hostEl: host,
+            getStudiosData: () => CLOUD_STUDIOS.map(s => ({
+                docId: s.docId,
+                name: s.name,
+                address: s.address,
+                phone: s.phone,
+                occupancy: s.occupancy,
+                openingHours: s.openingHours,
+                bannerImageUrl: s.bannerImageUrl,
+                googleMapsUrl: s.googleMapsUrl,
+                reviewUrl: s.reviewUrl,
+                lat: s.latitude,
+                lng: s.longitude,
+                updatedAt: s.updatedAt
+            })),
+            getCurrentUser: () => null,
+            isCloudConnected: () => true,
+            getFriends: () => [],
+            getActiveCheckIn: () => null,
+            onClose: () => renderStudiosManagement(),
+            toast: msg => { if (typeof showToast === 'function') showToast(msg); }
+        });
+        window.FKUnifiedMap.setStudiosMeta({
+            source: studiosSyncMeta.source || 'Cloud (studios)',
+            syncedAt: studiosSyncMeta.syncedAt || Date.now(),
+            error: studiosSyncMeta.error || ''
+        });
+        window.FKUnifiedMap.open('manager', host);
+    }
+};
 
 function renderStudioFormView(editDocId) {
     const existing = editDocId ? CLOUD_STUDIOS.find(s => s.docId === editDocId) : null;
