@@ -858,6 +858,16 @@
           </div>
         ` : `<div style="padding:9px 12px;border-radius:10px;background:#dcfce7;border:1px solid #22c55e;color:#166534;font-size:12.5px;font-weight:700;margin-bottom:12px;">Alle Pflichtangaben (Marke, getrennte Adresse &amp; Pflicht-Rechtstexte) sind vollständig ausgefüllt.</div>`}
 
+        ${(() => {
+          const mst = (global.FKMapApiSettings && typeof global.FKMapApiSettings.getStatusSummary === "function")
+            ? global.FKMapApiSettings.getStatusSummary()
+            : { active: false, label: "Karten-API: nicht eingerichtet – im Studio Manager unter Einstellungen → Karten & API einrichten" };
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:10px;margin-bottom:12px;font-size:12.5px;border:1px solid ${mst.active ? "#86efac" : "#fca5a5"};background:${mst.active ? "#f0fdf4" : "#fef2f2"};color:${mst.active ? "#166534" : "#991b1b"};">
+            <span><strong>C.Map Karten-Status:</strong> ${esc(mst.label)}</span>
+            ${canEdit ? `<button type="button" class="toggle-btn" id="fkBrJumpMapApiBtn" style="padding:4px 10px;font-size:12px;">Einstellungen → Karten &amp; API öffnen</button>` : ""}
+          </div>`;
+        })()}
+
         ${canEdit ? `
           <div class="home-dash-panel" style="margin-bottom:14px;">
             <div class="home-dash-panel-head" style="margin-bottom:6px;">
@@ -1154,6 +1164,12 @@
     });
     container.querySelector("#fkBrBackStartBtn")?.addEventListener("click", () => {
       if (typeof global.showView === "function") global.showView("home");
+    });
+    container.querySelector("#fkBrJumpMapApiBtn")?.addEventListener("click", () => {
+      if (hasUnsavedChanges() && !global.confirm("Es gibt ungespeicherte Änderungen in „Mein Fitnessstudio“. Trotzdem zu Einstellungen → Karten & API wechseln?")) return;
+      state.dirtyBrand = false; state.dirtyLegal = false;
+      if (typeof global.selectPlatform === "function") global.selectPlatform("einstellungen", "einstellungen-karten-api");
+      else if (typeof global.showView === "function") global.showView("einstellungen-karten-api");
     });
 
     // Direkt-Sprung aus "Fehlt noch"-Checkliste

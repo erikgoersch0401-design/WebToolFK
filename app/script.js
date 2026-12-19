@@ -410,6 +410,9 @@ function enterWebToolDashboard(userObj, loginInputUser) {
     if (window.FKBrandHub && typeof window.FKBrandHub.startListeners === 'function') {
         window.FKBrandHub.startListeners();
     }
+    if (window.FKMapApiSettings && typeof window.FKMapApiSettings.startListener === 'function') {
+        window.FKMapApiSettings.startListener();
+    }
 }
 
 // View-Eye Buttons im Admin-Einrichtungsformular
@@ -973,11 +976,13 @@ const PLATFORM_LABELS = {
     anwendungen: 'Anwendungen Übersicht',
     inhalte: 'Inhalte',
     nutzer: 'Nutzer verwalten',
-    studios: 'Studio verwalten'
+    studios: 'Studio verwalten',
+    einstellungen: 'Einstellungen'
 };
 
 function normalizePlatformKey(platform) {
     if (platform === 'mein-studio' || platform === 'anwendungen-mein-studio') return { platform: 'mein-studio', defaultTarget: 'anwendungen-mein-studio' };
+    if (platform === 'einstellungen' || platform === 'einstellungen-karten-api') return { platform: 'einstellungen', defaultTarget: 'einstellungen-karten-api' };
     if (platform === 'webapp') return { platform: 'anwendungen', defaultTarget: 'anwendungen-webapp' };
     if (platform === 'android') return { platform: 'anwendungen', defaultTarget: 'android-daten' };
     if (platform === 'ios') return { platform: 'anwendungen', defaultTarget: 'anwendungen-ios' };
@@ -1029,7 +1034,14 @@ function updateRightMenuForPlatform(platform) {
         const missingTotal = (window.FKBrandHub && typeof window.FKBrandHub.getMissingChecklist === 'function')
             ? window.FKBrandHub.getMissingChecklist().length : 0;
         const brandWarn = bd.missingLegalCount > 0 ? ` · Fehlt: ${bd.missingLegalCount} Rechtstext(e)` : '';
-        // Eigener Reiter „Mein Fitnessstudio“ direkt ueber „Anwendungen Übersicht“
+        const mapSt = (window.FKMapApiSettings && typeof window.FKMapApiSettings.getStatusSummary === 'function')
+            ? window.FKMapApiSettings.getStatusSummary()
+            : { active: false, configured: false };
+        const mapBadgeText = mapSt.active ? '' : '!';
+        const mapSubText = mapSt.active
+            ? 'Karten & API (CARTO aktiv)'
+            : 'Karten & API (Schlüssel einrichten)';
+        // Eigener Reiter „Mein Fitnessstudio“ direkt ueber „Anwendungen Übersicht“ + Einstellungen -> Karten & API
         rightMenuEl.innerHTML = `
             <div class="right-menu-header">
                 <div class="right-menu-platform-label">Startscreen · Bereiche</div>
@@ -1059,6 +1071,13 @@ function updateRightMenuForPlatform(platform) {
                     <span class="rm-home-tab-title">Studio verwalten</span>
                     <span class="rm-home-tab-sub">Studios, Dashboard Themen, RFID &amp; Bezahlung</span>
                 </button>
+                <button type="button" class="rm-home-tab" data-home-platform="einstellungen">
+                    <span class="rm-home-tab-title" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <span>Einstellungen</span>
+                        <span id="rmMapApiWarnBadge" style="display:${mapBadgeText ? 'inline-flex' : 'none'};align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;">${mapBadgeText}</span>
+                    </span>
+                    <span class="rm-home-tab-sub">${escapeHomeHtml(mapSubText)}</span>
+                </button>
             </div>
         `;
         rightMenuEl.querySelectorAll('[data-home-platform]').forEach(btn => {
@@ -1074,7 +1093,15 @@ function updateRightMenuForPlatform(platform) {
     const label = PLATFORM_LABELS[resolvedPlatform] || resolvedPlatform;
     const greyDivider = '<div class="right-menu-divider" style="height:2px;background:#9ca3af;margin:6px 14px;border-radius:1px;"></div>';
     let itemsHtml = '';
-    if (resolvedPlatform === 'mein-studio') {
+    if (resolvedPlatform === 'einstellungen') {
+        itemsHtml = `
+            ${greyDivider}
+            <div class="right-menu-item active" data-target="einstellungen-karten-api">Karten &amp; API</div>
+            ${greyDivider}
+            <div class="right-menu-item" data-target="anwendungen-mein-studio">Mein Fitnessstudio</div>
+            <div class="right-menu-item" data-target="studios">Studios</div>
+        `;
+    } else if (resolvedPlatform === 'mein-studio') {
         const bd = (window.FKBrandHub && typeof window.FKBrandHub.getBrandDisplay === 'function')
             ? window.FKBrandHub.getBrandDisplay()
             : { fullLegalName: 'FitnessKind', shortName: 'FitnessKind', mediaCount: 0, syncedAt: 0 };
@@ -1087,6 +1114,7 @@ function updateRightMenuForPlatform(platform) {
                 <div>Medien: ${Number(bd.mediaCount || 0)} · Stand: ${escapeHomeHtml(formatBerlinTimestamp(bd.syncedAt))}</div>
             </div>
             ${greyDivider}
+            <div class="right-menu-item" data-target="einstellungen-karten-api">Einstellungen → Karten &amp; API</div>
             <div class="right-menu-item" data-target="inhalte-briefkopf">Briefkopf (PDF)</div>
             <div class="right-menu-item" data-target="anwendungen-uebersicht">Anwendungen Übersicht</div>
         `;
@@ -2308,6 +2336,9 @@ window.showView = function(target) {
     if (target === 'anwendungen-mein-studio' && activePlatform !== 'mein-studio') {
         activePlatform = 'mein-studio';
         updateRightMenuForPlatform('mein-studio');
+    } else if (target === 'einstellungen-karten-api' && activePlatform !== 'einstellungen') {
+        activePlatform = 'einstellungen';
+        updateRightMenuForPlatform('einstellungen');
     } else if (appTargets.includes(target) && activePlatform !== 'anwendungen') {
         activePlatform = 'anwendungen';
         updateRightMenuForPlatform('anwendungen');
@@ -2332,6 +2363,15 @@ window.showView = function(target) {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
         renderApplicationsOverview();
+    } else if (target === 'einstellungen-karten-api') {
+        studioSubNav.style.display = 'none';
+        document.body.classList.remove('has-sub-nav');
+        if (window.FKMapApiSettings && typeof window.FKMapApiSettings.renderSettingsView === 'function') {
+            window.FKMapApiSettings.renderSettingsView(placeholderText, {
+                currentUser,
+                onNavigate: nextTarget => showView(nextTarget)
+            });
+        }
     } else if (target === 'anwendungen-mein-studio') {
         studioSubNav.style.display = 'none';
         document.body.classList.remove('has-sub-nav');
@@ -3791,6 +3831,8 @@ window.openStudioManagerMap = function openStudioManagerMap() {
             isCloudConnected: () => true,
             getFriends: () => [],
             getActiveCheckIn: () => null,
+            isAdminManager: true,
+            onOpenMapApiSettings: () => selectPlatform('einstellungen', 'einstellungen-karten-api'),
             onClose: () => renderStudiosManagement(),
             toast: msg => { if (typeof showToast === 'function') showToast(msg); }
         });

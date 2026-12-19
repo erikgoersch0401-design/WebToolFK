@@ -128,6 +128,7 @@ rules_version = '2';
 // Collection: admin_config/{docId}  (EXPLICIT PER-DOCUMENT RULES ONLY; NO WILDCARD)
 //   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
 //   - legal_texts: centrally managed legal documents map (texts <= 15 keys, updatedAt, updatedBy, createdAt; standard user read, admin write; createdAt immutable; delete denied)
+//   - map_config: central Map API-Key config for CARTO Basemaps (provider, providerLabel, apiKey <= 512, apiKeyMasked, test status & audit fields; standard user read, admin create/update/delete)
 //   - studio_bank: masked studio bank account & SEPA creditor metadata (FINANCE-ADMIN ONLY read/write; createdAt immutable; delete denied; forbids full IBAN/card/secrets)
 //   - global_dashboard / app_content: app banner & dashboard config (standard user read, admin write; delete denied)
 //
@@ -1462,6 +1463,47 @@ service cloud.firestore {
         isValidTimestampOrMillis(data.updatedAt) &&
         isValidOptionalString(data, 'updatedBy', 0, 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidMapConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().hasOnly([
+          'provider', 'providerLabel', 'apiKey', 'apiKeyMasked',
+          'lastTestOk', 'lastTestMessage', 'lastTestedAt',
+          'unrestrictedWarningAck', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['provider', 'updatedAt']) &&
+        data.provider is string &&
+        data.provider in ['carto'] &&
+        isValidOptionalString(data, 'providerLabel', 0, 80) &&
+        (
+          !('apiKey' in data) || (
+            data.apiKey is string &&
+            data.apiKey.size() <= 512 &&
+            (
+              data.apiKey == '' || (
+                !data.apiKey.matches('.*[\\s<>"\'`].*') &&
+                data.apiKey.matches('^[^\\s<>"\'`]+$')
+              )
+            )
+          )
+        ) &&
+        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
+        (!('lastTestOk' in data) || data.lastTestOk == null || data.lastTestOk is bool) &&
+        isValidOptionalString(data, 'lastTestMessage', 0, 400) &&
+        (!('lastTestedAt' in data) || data.lastTestedAt == null || isValidTimestampOrMillis(data.lastTestedAt)) &&
+        isValidOptionalBool(data, 'unrestrictedWarningAck') &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        (
+          !('updatedBy' in data) || (
+            data.updatedBy is string &&
+            data.updatedBy.size() <= 120 &&
+            !data.updatedBy.matches('.*@.*') &&
+            data.updatedBy.matches('^[^@\\r\\n]*$')
+          )
+        );
     }
 
     function isValidStudioBankConfig(data) {
@@ -2956,6 +2998,14 @@ service cloud.firestore {
         isValidLegalTextsConfig(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt']);
       allow delete: if false;
+    }
+
+    match /admin_config/map_config {
+      // Central Map API-Key config (e.g. CARTO Basemaps): signed-in studio members/apps
+      // read live config to load tiles without hardcoding keys in Git; strictly Admin-only writes/deletes.
+      allow read: if isStandardUser();
+      allow create, update: if isAdmin() && isValidMapConfig(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     match /admin_config/studio_bank {
